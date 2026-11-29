@@ -20,7 +20,9 @@ import {
   QuranCharComparisonResult,
 } from './quranDiffEngine';
 
-const BASMALAH_RAW = 'بسم الله الرحمن الرحيم';
+export const BASMALAH_RAW = 'بسم الله الرحمن الرحيم';
+export const CANONICAL_UTHMANI_BASMALAH =
+  'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
 
 const UTHMANI_ORTHOGRAPHY_EQUIVALENTS: Record<string, string> = {
   الرحمن: 'الرحمان',
@@ -111,6 +113,63 @@ export function stripOptionalLeadingBasmalah(
   return uthmaniText;
 }
 
+export function isSurahAlTawbah(
+  surahNumber?: number,
+  surahName?: string
+): boolean {
+  if (surahNumber === 9) return true;
+  if (!surahName) return false;
+  const norm = normalizeArabicForComparison(surahName);
+  return norm.includes('التوبه');
+}
+
+export function startsWithBasmalahText(text: string): boolean {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 4) return false;
+  return (
+    normalizeArabicForComparison(words.slice(0, 4).join(' ')) ===
+    normalizeArabicForComparison(BASMALAH_RAW)
+  );
+}
+
+export function countLeadingIstiadhahTokens(words: string[]): number {
+  const normWords = words.map((w) => normalizeArabicForComparison(w));
+  const longForm = [
+    'اعوذ',
+    'بالله',
+    'السميع',
+    'العليم',
+    'من',
+    'الشيطان',
+    'الرجيم',
+  ];
+  if (
+    normWords.length >= longForm.length &&
+    longForm.every((target, idx) => normWords[idx] === target)
+  ) {
+    return longForm.length;
+  }
+  const shortForm = ['اعوذ', 'بالله', 'من', 'الشيطان', 'الرجيم'];
+  if (
+    normWords.length >= shortForm.length &&
+    shortForm.every((target, idx) => normWords[idx] === target)
+  ) {
+    return shortForm.length;
+  }
+  return 0;
+}
+
+export function countTrailingTasdiqTokens(words: string[]): number {
+  if (words.length < 3) return 0;
+  const tail = words
+    .slice(-3)
+    .map((w) => normalizeArabicForComparison(w));
+  if (tail[0] === 'صدق' && tail[1] === 'الله' && tail[2] === 'العظيم') {
+    return 3;
+  }
+  return 0;
+}
+
 export function splitDisplayWords(uthmaniText: string): string[] {
   return uthmaniText
     .trim()
@@ -194,6 +253,8 @@ interface CandidateSlot {
   allSurahAyahs: QuranAyah[];
   juzNumber: number;
   positionInSurah: 'beginning' | 'middle' | 'end';
+  planFromAyah?: number;
+  planToAyah?: number;
   planLevel?: MemorizationLevel;
   priorityScore: number;
 }
@@ -434,95 +495,208 @@ function buildResumeFromStopQuestion(slot: CandidateSlot): QuizQuestion | null {
   return buildNextAyahWriteQuestion(slot);
 }
 
-function buildFreeRecitationQuestion(slot: CandidateSlot): QuizQuestion {
-  const next1 = slot.allSurahAyahs.find(
-    (a) => a.numberInSurah === slot.ayah.numberInSurah + 1
-  );
-  const a1Clean = stripOptionalLeadingBasmalah(
-    slot.ayah.text,
-    slot.surahNumber,
-    slot.ayah.numberInSurah
-  );
-  const passageAyahs = next1
-    ? [
-        a1Clean,
-        stripOptionalLeadingBasmalah(
-          next1.text,
-          slot.surahNumber,
-          next1.numberInSurah
-        ),
-      ]
-    : [a1Clean];
+type RecitationLengthTier = 'short' | 'medium' | 'long';
 
-  const endNum = next1 ? next1.numberInSurah : slot.ayah.numberInSurah;
-  const targetText = passageAyahs.join(' ');
-  const fullFormatted = next1
-    ? `(${slot.ayah.numberInSurah}) ${a1Clean} ۝ (${next1.numberInSurah}) ${passageAyahs[1]}`
-    : a1Clean;
+const LENGTH_TIER_LABELS: Record<RecitationLengthTier, string> = {
+  short: 'مقطع قصير',
+  medium: 'مقطع متوسط',
+  long: 'مقطع طويل',
+};
+
+function selectRecitationPassageSlice(
+  slot: CandidateSlot,
+  lengthTier: RecitationLengthTier
+): { slice: QuranAyah[]; cleanTexts: string[]; effectiveTier: RecitationLengthTier } {
+  const minBound = slot.planFromAyah ?? 1;
+  const maxBound =
+    slot.planToAyah ??
+    slot.allSurahAyahs[slot.allSurahAyahs.length - 1]?.numberInSurah ??
+    slot.ayah.numberInSurah;
+
+  const bounded = slot.allSurahAyahs.filter(
+    (a) => a.numberInSurah >= minBound && a.numberInSurah <= maxBound
+  );
+  const pool = bounded.length > 0 ? bounded : [slot.ayah];
+
+  const desiredSpan =
+    lengthTier === 'short'
+      ? Math.min(pool.length, Math.max(2, Math.min(3, pool.length)))
+      : lengthTier === 'medium'
+        ? Math.min(pool.length, Math.max(3, Math.min(5, pool.length)))
+        : Math.min(pool.length, Math.max(5, Math.min(9, pool.length)));
+
+  const anchorIdx = Math.max(
+    0,
+    pool.findIndex((a) => a.numberInSurah === slot.ayah.numberInSurah)
+  );
+  const startIdx = Math.max(
+    0,
+    Math.min(anchorIdx, Math.max(0, pool.length - desiredSpan))
+  );
+  const slice = pool.slice(startIdx, startIdx + desiredSpan);
+
+  const cleanTexts = slice.map((a) =>
+    stripOptionalLeadingBasmalah(a.text, slot.surahNumber, a.numberInSurah)
+  );
+
+  // Calibrate effective label if memorized range itself is smaller
+  const effectiveTier: RecitationLengthTier =
+    slice.length >= 6 ? 'long' : slice.length >= 4 ? 'medium' : 'short';
+
+  return { slice, cleanTexts, effectiveTier };
+}
+
+function extractBoundaryCueWords(
+  firstClean: string,
+  lastClean: string,
+  sameAyah: boolean
+): { startCueWords: string; endCueWords: string } {
+  const startWords = splitDisplayWords(firstClean);
+  const endWords = splitDisplayWords(lastClean);
+
+  if (sameAyah) {
+    const sc = startWords.length >= 6 ? 2 : 1;
+    const ec = endWords.length >= 6 ? 2 : 1;
+    return {
+      startCueWords: startWords.slice(0, sc).join(' '),
+      endCueWords: endWords.slice(-ec).join(' '),
+    };
+  }
+
+  const startCount =
+    startWords.length >= 4 ? 3 : Math.min(2, startWords.length);
+  const endCount = endWords.length >= 5 ? 3 : Math.min(2, endWords.length);
 
   return {
-    id: `q-free-${slot.surahNumber}-${slot.ayah.numberInSurah}-${endNum}`,
-    type: 'free_recitation',
-    difficulty: 'hard',
-    difficultyLabel: 'تسميع حر من الذاكرة',
-    typeLabel: 'التسميع الحر',
-    surahNumber: slot.surahNumber,
-    surahName: slot.surahName,
-    targetAyahNumber: slot.ayah.numberInSurah,
-    endAyahNumber: endNum,
-    juzNumber: slot.juzNumber,
-    riwayahLabel: 'رواية حفص عن عاصم',
-    positionInSurah: slot.positionInSurah,
-    memorizationAgeLabel: getLevelAgeLabel(slot.planLevel),
-    promptTitle:
-      endNum > slot.ayah.numberInSurah
-        ? `التسميع الحر: سمّع من الآية (${slot.ayah.numberInSurah}) إلى (${endNum}) من ${slot.surahName} دون ظهور النص`
-        : `التسميع الحر: سمّع الآية (${slot.ayah.numberInSurah}) من ${slot.surahName} دون ظهور النص`,
-    promptBody: `${slot.surahName} · الجزء (${slot.juzNumber}) · النطاق المطلوب: (${slot.ayah.numberInSurah}${endNum > slot.ayah.numberInSurah ? ` – ${endNum}` : ''})`,
-    hintText: `أول كلمة: «${splitDisplayWords(a1Clean)[0] ?? ''}»`,
-    correctAnswerText: targetText,
-    fullAyahText: fullFormatted,
+    startCueWords: startWords.slice(0, startCount).join(' '),
+    endCueWords: endWords.slice(-endCount).join(' '),
   };
 }
 
-function buildVoiceRecitationQuestion(slot: CandidateSlot): QuizQuestion {
-  const next1 = slot.allSurahAyahs.find(
-    (a) => a.numberInSurah === slot.ayah.numberInSurah + 1
+function buildHiddenPassageRecitationPayload(
+  slot: CandidateSlot,
+  lengthTier: RecitationLengthTier
+) {
+  const { slice, cleanTexts, effectiveTier } = selectRecitationPassageSlice(
+    slot,
+    lengthTier
   );
-  const a1Clean = stripOptionalLeadingBasmalah(
-    slot.ayah.text,
-    slot.surahNumber,
-    slot.ayah.numberInSurah
+  const fromAyah = slice[0].numberInSurah;
+  const toAyah = slice[slice.length - 1].numberInSurah;
+  const { startCueWords, endCueWords } = extractBoundaryCueWords(
+    cleanTexts[0],
+    cleanTexts[cleanTexts.length - 1],
+    fromAyah === toAyah
   );
-  const passage = next1
-    ? `${a1Clean} ${stripOptionalLeadingBasmalah(next1.text, slot.surahNumber, next1.numberInSurah)}`
-    : a1Clean;
-  const endNum = next1 ? next1.numberInSurah : slot.ayah.numberInSurah;
+
+  const lengthLabel = LENGTH_TIER_LABELS[effectiveTier];
+  const targetText = cleanTexts.join(' ');
+  const fullFormatted = slice
+    .map((a, idx) => `(${a.numberInSurah}) ${cleanTexts[idx]}`)
+    .join(' ۝ ');
 
   return {
-    id: `q-voice-${slot.surahNumber}-${slot.ayah.numberInSurah}-${endNum}`,
-    type: 'voice_recitation',
-    difficulty: 'medium',
-    difficultyLabel: 'تسميع صوتي',
-    typeLabel: 'التسميع الصوتي',
+    fromAyah,
+    toAyah,
+    startCueWords,
+    endCueWords,
+    effectiveTier,
+    lengthLabel,
+    targetText,
+    fullFormatted,
+    ayahBoundaries: slice.map((a, idx) => ({
+      ayahNumber: a.numberInSurah,
+      text: cleanTexts[idx],
+    })),
+  };
+}
+
+function buildFreeRecitationQuestion(
+  slot: CandidateSlot,
+  lengthTier: RecitationLengthTier = 'medium'
+): QuizQuestion {
+  const p = buildHiddenPassageRecitationPayload(slot, lengthTier);
+
+  return {
+    id: `q-free-${slot.surahNumber}-${p.fromAyah}-${p.toAyah}-${p.effectiveTier}`,
+    type: 'free_recitation',
+    difficulty: 'hard',
+    difficultyLabel: `${p.lengthLabel} · استرجاع من الذاكرة`,
+    typeLabel: 'التسميع الحر',
     surahNumber: slot.surahNumber,
     surahName: slot.surahName,
-    targetAyahNumber: slot.ayah.numberInSurah,
-    endAyahNumber: endNum,
+    targetAyahNumber: p.fromAyah,
+    endAyahNumber: p.toAyah,
     juzNumber: slot.juzNumber,
     riwayahLabel: 'رواية حفص عن عاصم',
     positionInSurah: slot.positionInSurah,
     memorizationAgeLabel: getLevelAgeLabel(slot.planLevel),
     promptTitle:
-      endNum > slot.ayah.numberInSurah
-        ? `اقرأ بصوتك من الآية (${slot.ayah.numberInSurah}) إلى (${endNum}) من ${slot.surahName}`
-        : `اقرأ بصوتك الآية رقم (${slot.ayah.numberInSurah}) من ${slot.surahName}`,
-    promptBody: `${slot.surahName} · الآية (${slot.ayah.numberInSurah}${endNum > slot.ayah.numberInSurah ? `–${endNum}` : ''}) · الجزء (${slot.juzNumber}) — سجّل تلاوتك للمقارنة الذكية`,
-    hintText: `تبدأ التلاوة بـ: «${splitDisplayWords(a1Clean).slice(0, 2).join(' ')}»`,
-    correctAnswerText: passage,
-    fullAyahText: next1
-      ? `(${slot.ayah.numberInSurah}) ${a1Clean} ۝ (${next1.numberInSurah}) ${stripOptionalLeadingBasmalah(next1.text, slot.surahNumber, next1.numberInSurah)}`
-      : a1Clean,
+      p.toAyah > p.fromAyah
+        ? `التسميع من الذاكرة: ${slot.surahName} (من الآية ${p.fromAyah} إلى الآية ${p.toAyah})`
+        : `التسميع من الذاكرة: ${slot.surahName} (الآية ${p.fromAyah})`,
+    promptBody: `${slot.surahName} · ابدأ من (${p.fromAyah}): «${p.startCueWords}» · انتهِ عند (${p.toAyah}): «${p.endCueWords}»`,
+    correctAnswerText: p.targetText,
+    fullAyahText: p.fullFormatted,
+    recitationRange: {
+      surahNumber: slot.surahNumber,
+      surahName: slot.surahName,
+      fromAyah: p.fromAyah,
+      toAyah: p.toAyah,
+      startCueWords: p.startCueWords,
+      endCueWords: p.endCueWords,
+      lengthCategory: p.effectiveTier,
+      lengthLabel: p.lengthLabel,
+      hideFullPassage: true,
+    },
+    ayahBoundaries: p.ayahBoundaries,
+  };
+}
+
+function buildVoiceRecitationQuestion(
+  slot: CandidateSlot,
+  lengthTier: RecitationLengthTier = 'short'
+): QuizQuestion {
+  const p = buildHiddenPassageRecitationPayload(slot, lengthTier);
+
+  return {
+    id: `q-voice-${slot.surahNumber}-${p.fromAyah}-${p.toAyah}-${p.effectiveTier}`,
+    type: 'voice_recitation',
+    difficulty:
+      p.effectiveTier === 'long'
+        ? 'hard'
+        : p.effectiveTier === 'medium'
+          ? 'medium'
+          : 'easy',
+    difficultyLabel: `${p.lengthLabel} · تسميع من الذاكرة`,
+    typeLabel: 'التسميع الصوتي',
+    surahNumber: slot.surahNumber,
+    surahName: slot.surahName,
+    targetAyahNumber: p.fromAyah,
+    endAyahNumber: p.toAyah,
+    juzNumber: slot.juzNumber,
+    riwayahLabel: 'رواية حفص عن عاصم',
+    positionInSurah: slot.positionInSurah,
+    memorizationAgeLabel: getLevelAgeLabel(slot.planLevel),
+    promptTitle:
+      p.toAyah > p.fromAyah
+        ? `سمّع بصوتك من الذاكرة: ${slot.surahName} (من الآية ${p.fromAyah} إلى ${p.toAyah})`
+        : `سمّع بصوتك من الذاكرة: ${slot.surahName} (الآية ${p.fromAyah})`,
+    promptBody: `${slot.surahName} · ابدأ من (${p.fromAyah}): «${p.startCueWords}» · انتهِ عند (${p.toAyah}): «${p.endCueWords}»`,
+    correctAnswerText: p.targetText,
+    fullAyahText: p.fullFormatted,
+    recitationRange: {
+      surahNumber: slot.surahNumber,
+      surahName: slot.surahName,
+      fromAyah: p.fromAyah,
+      toAyah: p.toAyah,
+      startCueWords: p.startCueWords,
+      endCueWords: p.endCueWords,
+      lengthCategory: p.effectiveTier,
+      lengthLabel: p.lengthLabel,
+      hideFullPassage: true,
+    },
+    ayahBoundaries: p.ayahBoundaries,
   };
 }
 
@@ -765,6 +939,8 @@ export function generateProgressiveQuiz(
     allSurahAyahs,
     juzNumber: a.juz ?? getJuzNumberForSurahAyah(surahNumber, a.numberInSurah),
     positionInSurah: getSurahPosition(a.numberInSurah, allSurahAyahs.length),
+    planFromAyah: fromAyah,
+    planToAyah: toAyah,
     priorityScore: 1,
   });
 
@@ -806,6 +982,7 @@ export interface SmartComprehensiveQuizParams {
   weights: QuizDistributionWeights;
   smartMemory: SmartReviewMemory;
   mistakeQueue: MistakeQueueItem[];
+  voiceRecitationOnly?: boolean;
   seed?: number;
 }
 
@@ -824,6 +1001,7 @@ export function generateSmartComprehensiveQuiz(
     weights,
     smartMemory,
     mistakeQueue,
+    voiceRecitationOnly = false,
     seed = Date.now(),
   } = params;
 
@@ -926,6 +1104,8 @@ export function generateSmartComprehensiveQuiz(
           allSurahAyahs: allAyahs,
           juzNumber: juz,
           positionInSurah: getSurahPosition(ayah.numberInSurah, allAyahs.length),
+          planFromAyah: fromBound,
+          planToAyah: toBound,
           planLevel: plan.level,
           priorityScore:
             mCount * 10 +
@@ -1015,11 +1195,14 @@ export function generateSmartComprehensiveQuiz(
   const usedIds = new Set<string>();
   const usedAyahKeys = new Set<string>();
 
+  const lengthCycle: RecitationLengthTier[] = ['short', 'medium', 'long'];
+
   const tryCreateForType = (
     slot: CandidateSlot,
     type: QuizQuestionType,
     idxSeed: number
   ): QuizQuestion | null => {
+    const rotatedLengthTier = lengthCycle[idxSeed % lengthCycle.length];
     switch (type) {
       case 'complete_ayah_write':
         return buildCompleteAyahWriteQuestion(slot);
@@ -1032,13 +1215,13 @@ export function generateSmartComprehensiveQuiz(
       case 'complete_passage_write':
         return buildCompletePassageWriteQuestion(slot);
       case 'free_recitation':
-        return buildFreeRecitationQuestion(slot);
+        return buildFreeRecitationQuestion(slot, rotatedLengthTier);
       case 'resume_from_stop':
         return buildResumeFromStopQuestion(slot);
       case 'order_ayahs':
         return buildOrderAyahsQuestion(slot);
       case 'voice_recitation':
-        return buildVoiceRecitationQuestion(slot);
+        return buildVoiceRecitationQuestion(slot, rotatedLengthTier);
       case 'spot_mistake':
         return buildSpotMistakeQuestion(slot);
       case 'mutashabihat_review': {
@@ -1086,6 +1269,50 @@ export function generateSmartComprehensiveQuiz(
     }
     return null;
   };
+
+  // Dedicated Memory-Recall Voice Recitation Session:
+  // Diverse across Surahs, Juz, and short / medium / long passage lengths.
+  if (voiceRecitationOnly) {
+    const usedSurahsInSession = new Set<number>();
+    const totalAvailableSurahs = new Set(diversePool.map((s) => s.surahNumber)).size;
+    for (let idx = 0; idx < questionCount; idx++) {
+      const targetTier = lengthCycle[idx % lengthCycle.length];
+      // Prefer a Surah not yet picked in this cycle
+      const preferredSlots = [
+        ...diversePool.filter(
+          (s) =>
+            (!usedSurahsInSession.has(s.surahNumber) ||
+              usedSurahsInSession.size >= totalAvailableSurahs) &&
+            !usedAyahKeys.has(`${s.surahNumber}:${s.ayah.numberInSurah}`)
+        ),
+        ...diversePool,
+      ];
+
+      let chosen: QuizQuestion | null = null;
+      for (const slot of preferredSlots) {
+        const candidate = buildVoiceRecitationQuestion(slot, targetTier);
+        if (!usedIds.has(candidate.id)) {
+          chosen = candidate;
+          usedIds.add(candidate.id);
+          usedSurahsInSession.add(slot.surahNumber);
+          for (
+            let a = candidate.targetAyahNumber;
+            a <= (candidate.endAyahNumber ?? candidate.targetAyahNumber);
+            a++
+          ) {
+            usedAyahKeys.add(`${slot.surahNumber}:${a}`);
+          }
+          break;
+        }
+      }
+      if (chosen) {
+        generated.push(chosen);
+      } else {
+        break;
+      }
+    }
+    return generated;
+  }
 
   // Interleave Writing (70%), Recitation/Recall (20%), Mutashabihat (10%) gracefully
   let wRemaining = writeCount;
@@ -1152,11 +1379,16 @@ export interface MemoryCheckAnalysis {
 
 export function analyzeTypedAyahMistake(
   userInput: string,
-  exactUthmaniAyah: string
+  exactUthmaniAyah: string,
+  options?: { allowOptionalLeadingBasmalah?: boolean }
 ): MemoryCheckAnalysis {
   const charComparison = compareAyahWithCharacterDiff(
     userInput,
-    exactUthmaniAyah
+    exactUthmaniAyah,
+    {
+      allowOptionalLeadingBasmalah:
+        options?.allowOptionalLeadingBasmalah ?? true,
+    }
   );
 
   const wordDiffs: WordDiffResult[] = charComparison.alignedWords

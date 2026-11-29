@@ -6,7 +6,8 @@ export type ScreenId =
   | 'recitation'
   | 'hadith_dua'
   | 'achievements'
-  | 'profile';
+  | 'profile'
+  | 'auth';
 
 export type FontScale = 'normal' | 'large' | 'xlarge';
 
@@ -19,6 +20,7 @@ export interface UserSettings {
   wirdReminder: boolean;
   adhkarReminder: boolean;
   audioGuide: boolean;
+  autoAdvanceQuranPages?: boolean;
 }
 
 export interface SurahSummary {
@@ -109,6 +111,18 @@ export interface SpotMistakeExercise {
   mixupSourceNote: string;
 }
 
+export interface QuizRecitationRangeMeta {
+  surahNumber: number;
+  surahName: string;
+  fromAyah: number;
+  toAyah: number;
+  startCueWords: string;
+  endCueWords: string;
+  lengthCategory: 'short' | 'medium' | 'long';
+  lengthLabel: string;
+  hideFullPassage: boolean;
+}
+
 export interface QuizQuestion {
   id: string;
   type: QuizQuestionType;
@@ -136,6 +150,8 @@ export interface QuizQuestion {
   correctOrderNumbers?: number[];
   fullAyahText: string;
   previousAyahText?: string;
+  recitationRange?: QuizRecitationRangeMeta;
+  ayahBoundaries?: { ayahNumber: number; text: string }[];
 }
 
 export interface AyahReviewStat {
@@ -278,11 +294,26 @@ export interface TajweedPracticeItem {
   feedbackText: string;
 }
 
+export type TajweedQuestionType =
+  | 'multiple_choice'
+  | 'true_false'
+  | 'example_analysis';
+
+export type TajweedQuestionDifficulty = 'easy' | 'medium' | 'hard';
+
+export type TajweedGradingMethod = 'exact_choice_index';
+
 export interface TajweedQuizQuestion {
   id: string;
+  lessonId: string;
+  topic: string;
+  questionType: TajweedQuestionType;
   question: string;
   options: string[];
   correctIndex: number;
+  correctAnswerText: string;
+  gradingMethod: TajweedGradingMethod;
+  difficulty: TajweedQuestionDifficulty;
   explanation: string;
 }
 
@@ -297,7 +328,9 @@ export interface TajweedLesson {
   learningObjectives: string[];
   simpleDefinition: string;
   explanation: string;
+  applicationConditions?: string;
   lettersOrPoints: string;
+  lessonSummary?: string;
   scientificReference: string;
   reviewStatus: ScientificReviewStatus;
   durationMinutes: number;
@@ -330,15 +363,148 @@ export interface PotentialDifferenceItem {
   note: string;
 }
 
+export interface RecognizedWordTiming {
+  word: string;
+  confidence?: number;
+  startMs?: number;
+  endMs?: number;
+  isFinal?: boolean;
+}
+
+export interface RecitationWordOrderItem {
+  wordIndex: number;
+  expectedWord: string;
+  heardWord: string;
+  status:
+    | 'recognized'
+    | 'different'
+    | 'missing_forgotten'
+    | 'uncertain_audio'
+    | 'extra'
+    | 'out_of_order';
+  detailNote?: string;
+  confidence?: number;
+  startMs?: number;
+  endMs?: number;
+}
+
+export interface AcceptableNarrationOption {
+  id: string;
+  bookTitle: string;
+  text: string;
+}
+
+export interface RecitationPositionItem {
+  positionLabel: string;
+  ayahNumber?: number | null;
+  wordIndex?: number;
+  expectedWord: string;
+  heardAs?: string;
+  note?: string;
+}
+
+export interface RecitationTimingMetrics {
+  asrFinalizeMs?: number;
+  comparisonMs?: number;
+  totalStopToResultMs?: number;
+  micAndWsReadyMs?: number;
+  firstWordMs?: number;
+}
+
 export interface RecitationAnalysisReport {
   audioClarity: 'clear' | 'moderate' | 'unclear';
+  confidenceScore?: number;
+  evaluationStatus?: 'passed' | 'needs_review' | 'unclear_retry_needed';
+  canFinalizeScore?: boolean;
+  sttProvider?: 'cloud_stt_v2' | 'web_speech_api' | 'client_programmatic';
+  confirmedErrorCount?: number;
+  maxAllowedConfirmedErrors?: number;
+  pageDecision?: 'approved' | 'retry_required' | 'uncertain_audio';
+  subjectMode?: 'quran' | 'hadith';
+  matchedNarrationId?: string;
+  matchedNarrationBook?: string;
   clarityNote: string;
   transcribedText: string;
   recognizedWords: string[];
   unclearWords: string[];
+  forgottenWords?: string[];
   potentialDifferences: PotentialDifferenceItem[];
+  wordOrderComparison?: RecitationWordOrderItem[];
+  wordTimings?: RecognizedWordTiming[];
+  memorizationScorePct?: number;
+  memorizationSummary?: string;
+  tajweedSectionNote?: string;
   readingTips: string[];
   tajweedInitialNotes: string[];
+  completedPassage?: boolean;
+  reachedPassageEnd?: boolean;
+  stoppedAtAyah?: number | null;
+  stoppedAtWord?: string;
+  stoppedAtDescription?: string;
+  mistakesWithPositions?: RecitationPositionItem[];
+  forgottenWithPositions?: RecitationPositionItem[];
+  timingMetrics?: RecitationTimingMetrics;
+}
+
+export type QuranMemorizationDirection = 'desc' | 'asc';
+
+export interface QuranPageSegment {
+  pageNumber: number;
+  surahNumber: number;
+  surahName: string;
+  fromAyah: number;
+  toAyah: number;
+  ayahs: QuranAyah[];
+  referenceText: string;
+  ayahBoundaries: { ayahNumber: number; text: string }[];
+}
+
+export type QuranPageStatus =
+  | 'new'
+  | 'in_progress'
+  | 'initially_mastered'
+  | 'needs_review';
+
+export interface QuranPageMasteryRecord {
+  key: string; // `${surahNumber}:${pageNumber}`
+  surahNumber: number;
+  surahName: string;
+  pageNumber: number;
+  fromAyah: number;
+  toAyah: number;
+  recitedUpToAyah?: number | null;
+  stoppedAtWord?: string;
+  approved: boolean;
+  status: QuranPageStatus;
+  lastScorePct: number;
+  bestScorePct: number;
+  confirmedErrorCount: number;
+  unclearWordsCount: number;
+  attemptsCount: number;
+  reviewStage?: number;
+  nextReviewAt?: string | null;
+  lastReviewedAt?: string | null;
+  lastEvaluatedAt: string;
+  approvedAt?: string;
+}
+
+export interface QuranSurahProgressRecord {
+  surahNumber: number;
+  surahName: string;
+  totalPagesCount: number;
+  approvedPagesCount: number;
+  completed: boolean;
+  completedAt?: string;
+  lastUpdatedAt: string;
+}
+
+export interface QuranPageHifzState {
+  direction: QuranMemorizationDirection;
+  currentSurahNumber: number;
+  currentPageNumber: number;
+  autoAdvanceEnabled: boolean;
+  masteredPages: Record<string, QuranPageMasteryRecord>;
+  surahRecords: Record<number, QuranSurahProgressRecord>;
 }
 
 export type HadithCollectionSlug =
@@ -540,4 +706,242 @@ export interface SuggestedGoalTemplate {
   unitLabel: string;
   reason: string;
 }
+
+export interface UserProfileMeta {
+  userId: string;
+  userName: string;
+  createdAt: string;
+}
+
+export interface HadithSourceReference {
+  id: string;
+  bookId: HadithBookId;
+  bookTitle: string;
+  hadithNumber: number;
+  internationalNumber: number | null;
+  chapterName: string;
+  authenticityGrade: string;
+  gradingScholar: string;
+  companionNarrator: string;
+  sourceUrl: string;
+}
+
+export interface HadithAlternateNarration {
+  id: string;
+  bookId: HadithBookId;
+  bookTitle: string;
+  hadithNumber: number;
+  fullArabicText: string;
+  isnad: string | null;
+  matn: string;
+  cleanMatn: string;
+  companionNarrator: string;
+  authenticityGrade: string;
+}
+
+export interface HadithVocabularyNote {
+  term: string;
+  meaning: string;
+}
+
+export interface HadithCurriculumItem {
+  curriculumIndex: number; // 1-based position in unified deduplicated library
+  unifiedId: string; // Primary record id (e.g. bukhari:1)
+  primaryBookId: HadithBookId;
+  primaryBookTitle: string;
+  hadithNumber: number;
+  internationalNumber: number | null;
+  chapterId: number;
+  chapterName: string;
+  companionNarrator: string;
+  authenticityGrade: string;
+  gradingScholar: string;
+  topicCategories: string[];
+  sourceUrl: string;
+  fullArabicText: string;
+  isnad: string | null;
+  matn: string;
+  cleanMatnForTest: string;
+  wordCount: number;
+  allSources: HadithSourceReference[];
+  alternateNarrations: HadithAlternateNarration[];
+  briefMeaningSummary: string;
+  vocabularyNotes: HadithVocabularyNote[];
+}
+
+export interface HadithCurriculumManifest {
+  totalUnifiedCount: number;
+  countsByBook: Record<HadithBookId, number>;
+  rawTotalPropheticCount: number;
+  deduplicatedMergedCount: number;
+  builtAt: string;
+}
+
+export type HadithQuizQuestionType =
+  | 'full_write'
+  | 'complete_next'
+  | 'complete_missing_part'
+  | 'recall_from_cues'
+  | 'order_parts'
+  | 'spot_forgotten_words'
+  | 'voice_recitation'
+  | 'continue_from_stop'
+  | 'narration_distinction';
+
+export type HadithMemorizationStatus =
+  | 'unstarted'
+  | 'reading'
+  | 'testing_1'
+  | 'testing_2'
+  | 'initial_mastered'
+  | 'needs_stabilization'
+  | 'failed_in_progress';
+
+export interface HadithWordDiffDetail {
+  expectedWord: string;
+  userWord: string;
+  position: number;
+  status: 'correct' | 'missing' | 'extra' | 'substituted' | 'keyboard_variant' | 'out_of_order';
+  note: string;
+}
+
+export interface HadithGradingResult {
+  scorePct: number;
+  passed: boolean;
+  matchedWordsCount: number;
+  totalExpectedWords: number;
+  missingWords: string[];
+  extraWords: string[];
+  substitutedWords: { expected: string; written: string; position: number }[];
+  outOfOrderCount: number;
+  missingCoreWords: string[];
+  keyboardVariantCount: number;
+  alignedWords: HadithWordDiffDetail[];
+  matchedNarrationId: string;
+  matchedNarrationBook: string;
+  summaryAr: string;
+}
+
+export interface HadithExamAttempt {
+  attemptId: string;
+  examRole: 'exam_1' | 'exam_2' | 'review';
+  questionType: HadithQuizQuestionType;
+  promptSummary: string;
+  answerMethod: 'written' | 'voice' | 'interactive';
+  userAnswerText: string;
+  scorePct: number;
+  passed: boolean;
+  missingCoreWords: string[];
+  missedWords: string[];
+  summaryAr: string;
+  completedAt: string;
+}
+
+export interface HadithRecordProgress {
+  unifiedId: string;
+  curriculumIndex: number;
+  bookTitle: string;
+  hadithNumber: number;
+  chapterName: string;
+  firstLinePreview: string;
+  status: HadithMemorizationStatus;
+  startedAt: string;
+  readCount: number;
+  exam1Passed: boolean;
+  exam1ScorePct: number | null;
+  exam1Type: HadithQuizQuestionType | null;
+  exam2Passed: boolean;
+  exam2ScorePct: number | null;
+  exam2Type: HadithQuizQuestionType | null;
+  bestScorePct: number;
+  initialMasteredAt: string | null;
+  masteredAt: string | null;
+  reviewStageIndex: number;
+  nextReviewAt: string | null;
+  lastReviewedAt: string | null;
+  recurringMissedWords: string[];
+  attempts: HadithExamAttempt[];
+}
+
+export interface HadithProgramSettings {
+  dailyNewLimit: 1 | 2;
+  minPassScore: number;
+  reviewIntervalDays: number[];
+}
+
+export interface HadithUserProgressState {
+  userId: string;
+  activeCurriculumIndex: number;
+  secondaryDailyIndex: number | null;
+  dailySlotDateKey: string;
+  newHadithsStartedToday: number;
+  newHadithsMasteredToday: number;
+  todayAssignedIndices: number[];
+  records: Record<string, HadithRecordProgress>;
+  settings: HadithProgramSettings;
+}
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  provider: 'password' | 'google';
+  createdAt: string;
+}
+
+export interface AuthProvidersInfo {
+  emailPassword: boolean;
+  googleConfigured: boolean;
+  googleClientId?: string;
+}
+
+export interface PointsLedger {
+  totalPoints: number;
+  dailyPoints: number;
+  dailyDateKey: string;
+  weeklyPoints: number;
+  weekKey: string;
+  hijriMonthlyPoints: number;
+  hijriMonthKey: string;
+  hijriYearlyPoints: number;
+  hijriYearKey: string;
+  lastAwardedAt?: string | null;
+}
+
+export interface VoiceRecitationResultRecord {
+  id: string;
+  subjectMode: 'quran' | 'hadith';
+  title: string;
+  scorePct: number;
+  confirmedErrorCount: number;
+  evaluationStatus: 'passed' | 'needs_review' | 'unclear_retry_needed';
+  summary: string;
+  recordedAt: string;
+}
+
+export interface AccountProgressSnapshot {
+  version: number;
+  updatedAt: string;
+  settings: UserSettings;
+  pointsLedger: PointsLedger;
+  plans: MemorizationPlan[];
+  activePlanId: string;
+  mistakeQueue: MistakeQueueItem[];
+  completedSessions: CompletedSessionRecord[];
+  smartMemory: SmartReviewMemory;
+  quranPageHifzState: QuranPageHifzState;
+  tajweedProgress: TajweedProgressMap;
+  hadithUserState: HadithUserProgressState;
+  favoriteHadithDuaIds: string[];
+  savedLibraryRecords: HadithLibraryRecord[];
+  dailyCheckin: DailyMotivationCheckin;
+  activeDaysCount: number;
+  lastActiveDate: string;
+  recitationSessionsCount: number;
+  personalGoals: PersonalGoal[];
+  voiceRecitationResults: VoiceRecitationResultRecord[];
+  progressLevelLabel: string;
+}
+
+
 

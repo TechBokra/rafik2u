@@ -11,7 +11,9 @@ import {
   EyeOff,
   GraduationCap,
   HelpCircle,
+  Keyboard,
   Loader2,
+  Mic,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -30,6 +32,7 @@ import {
   QuizDistributionWeights,
   QuizQuestion,
   QuizScopeMode,
+  RecitationAnalysisReport,
   SmartReviewMemory,
   SurahSummary,
 } from '../types';
@@ -44,10 +47,16 @@ import { isWordMatchingUthmaniWord } from '../utils/quranDiffEngine';
 import { AyahComparisonFeedback } from './AyahComparisonFeedback';
 import { ComprehensiveQuizSetup } from './ComprehensiveQuizSetup';
 import {
+  evaluateVoiceQuestionAnswer,
+  evaluateWrittenQuestionAnswer,
+  getAnswerMethodLabelAr,
   QuestionAttemptOutcome,
-  QuizEndReportCard,
-} from './QuizEndReportCard';
+  upsertQuestionOutcome,
+} from '../utils/quizUnifiedScoring';
+import { QuizEndReportCard } from './QuizEndReportCard';
 import { QuizVoiceRecitationInput } from './QuizVoiceRecitationInput';
+import { useAuth } from '../contexts/AuthContext';
+import { QuranPageMemorizationPanel } from './QuranPageMemorizationPanel';
 
 interface MemorizationScreenProps {
   plans: MemorizationPlan[];
@@ -68,10 +77,17 @@ interface MemorizationScreenProps {
   onAddMistake: (item: MistakeQueueItem) => void;
   onResolveMistake: (mistakeId: string) => void;
   fontSizeClass: string;
+  activeUserId?: string;
+  autoAdvanceQuranPages?: boolean;
+  onToggleAutoAdvanceQuranPages?: (enabled: boolean) => void;
+  quranPageHifzState?: import('../types').QuranPageHifzState;
+  onUpdateQuranPageHifzState?: (next: import('../types').QuranPageHifzState) => void;
+  onRecordVoiceResult?: (report: RecitationAnalysisReport, title: string) => void;
 }
 
 type MemorizationSubView =
   | 'schedule'
+  | 'pages'
   | 'comprehensive'
   | 'setup'
   | 'reader'
@@ -113,6 +129,12 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
   onAddMistake,
   onResolveMistake,
   fontSizeClass,
+  activeUserId,
+  autoAdvanceQuranPages = true,
+  onToggleAutoAdvanceQuranPages,
+  quranPageHifzState,
+  onUpdateQuranPageHifzState,
+  onRecordVoiceResult,
 }) => {
   const activePlan =
     plans.find((p) => p.id === activePlanId) ?? plans[0] ?? null;
@@ -159,6 +181,13 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
     { ayahNumber: number; text: string }[]
   >([]);
   const [typedAnswer, setTypedAnswer] = useState('');
+  const { isAuthenticated, openVoiceAuthPrompt } = useAuth();
+  const [answerMode, setAnswerMode] = useState<'write' | 'voice'>('write');
+  const [preferredAnswerMode, setPreferredAnswerMode] = useState<
+    'write' | 'voice'
+  >('write');
+  const [voiceReport, setVoiceReport] =
+    useState<RecitationAnalysisReport | null>(null);
   const [spotSelectedTokenIdx, setSpotSelectedTokenIdx] = useState<
     number | null
   >(null);
@@ -169,13 +198,35 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
   const [mistakeExplanation, setMistakeExplanation] = useState('');
   const [mistakePositionLabel, setMistakePositionLabel] = useState('');
   const [memoryDiff, setMemoryDiff] = useState<MemoryCheckAnalysis | null>(null);
-  const [quizCorrectCount, setQuizCorrectCount] = useState(0);
   const [quizOutcomes, setQuizOutcomes] = useState<QuestionAttemptOutcome[]>(
     []
   );
+  const [writtenDraftByQId, setWrittenDraftByQId] = useState<
+    Record<string, string>
+  >({});
+  const [voiceReportByQId, setVoiceReportByQId] = useState<
+    Record<string, RecitationAnalysisReport | null>
+  >({});
+  const [attemptCountByQId, setAttemptCountByQId] = useState<
+    Record<string, number>
+  >({});
   const [quizFinished, setQuizFinished] = useState(false);
   const [sessionSaved, setSessionSaved] = useState(false);
   const [activeMistakeIds, setActiveMistakeIds] = useState<string[]>([]);
+
+  const exactQuizCorrectCount = useMemo(
+    () => quizOutcomes.filter((o) => o.isCorrect).length,
+    [quizOutcomes]
+  );
+
+  const currentOutcome = useMemo(
+    () =>
+      quizQuestions[quizIndex]
+        ? quizOutcomes.find((o) => o.question.id === quizQuestions[quizIndex].id) ??
+          null
+        : null,
+    [quizOutcomes, quizQuestions, quizIndex]
+  );
 
   // Load 114 Surahs list on mount
   const loadSurahs = async () => {
@@ -216,6 +267,27 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
       setAyahsLoading(false);
     }
   };
+
+  // Pre-warm next question's Surah reference cache silently right after question loads or saves
+  const prewarmNextQuestion = (fromIndex: number, list: QuizQuestion[] = quizQuestions) => {
+    const nextQ = list[fromIndex + 1];
+    if (!nextQ || ayahsCache[nextQ.surahNumber]) return;
+    void fetchSurahAyahsUthmani(nextQ.surahNumber)
+      .then((ayahs) => {
+        setAyahsCache((prev) =>
+          prev[nextQ.surahNumber] ? prev : { ...prev, [nextQ.surahNumber]: ayahs }
+        );
+      })
+      .catch(() => {
+        // Silent pre-warm: QuizQuestion already embeds its own verified reference & boundaries
+      });
+  };
+
+  useEffect(() => {
+    if (subView === 'quiz' && quizQuestions.length > 0 && !quizFinished) {
+      prewarmNextQuestion(quizIndex, quizQuestions);
+    }
+  }, [subView, quizIndex, quizQuestions, quizFinished]);
 
   // Fetch ayahs automatically for setup preview & active plan
   useEffect(() => {
@@ -347,7 +419,17 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
 
   const initializeQuestionState = (q: QuizQuestion | undefined) => {
     setSelectedOption('');
-    setTypedAnswer('');
+    const savedDraft = q ? writtenDraftByQId[q.id] ?? '' : '';
+    const savedVoice = q ? voiceReportByQId[q.id] ?? null : null;
+    setTypedAnswer(savedDraft);
+    setVoiceReport(savedVoice);
+    setAnswerMode(
+      q?.type === 'voice_recitation' && isAuthenticated
+        ? 'voice'
+        : isAuthenticated
+          ? preferredAnswerMode
+          : 'write'
+    );
     setSpotSelectedTokenIdx(null);
     setSpotCorrectionInput('');
     setShowHint(false);
@@ -363,14 +445,20 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
     }
   };
 
+  const resetPerQuestionMaps = () => {
+    setWrittenDraftByQId({});
+    setVoiceReportByQId({});
+    setAttemptCountByQId({});
+  };
+
   const startPlanDayQuiz = async (day: DailyScheduleDay) => {
     if (!activePlan) return;
     setActiveDayNumber(day.dayNumber);
     setQuizMode('plan_day');
     setSessionSaved(false);
     setQuizFinished(false);
-    setQuizCorrectCount(0);
     setQuizOutcomes([]);
+    resetPerQuestionMaps();
     setActiveMistakeIds([]);
 
     try {
@@ -398,8 +486,8 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
     setActiveMistakeIds(mistakeQueue.map((m) => m.id));
     setQuizQuestions(questions);
     setQuizIndex(0);
-    setQuizCorrectCount(0);
     setQuizOutcomes([]);
+    resetPerQuestionMaps();
     setQuizFinished(false);
     setSessionSaved(false);
     initializeQuestionState(questions[0]);
@@ -469,7 +557,7 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
         if (!surahNamesMap[s.surahNumber]) surahNamesMap[s.surahNumber] = s.surahName;
       }
 
-      let generated = generateSmartComprehensiveQuiz({
+      const generated = generateSmartComprehensiveQuiz({
         scopeMode: config.scopeMode,
         plans,
         ayahsBySurah,
@@ -481,20 +569,8 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
         weights: config.weights,
         smartMemory,
         mistakeQueue,
+        voiceRecitationOnly: Boolean(config.freeRecitationOnly),
       });
-
-      if (config.freeRecitationOnly) {
-        // Ensure free recitation questions focus purely on recall without text visible
-        generated = generated.map((q) => ({
-          ...q,
-          type: 'free_recitation',
-          typeLabel: 'التسميع الحر',
-          difficultyLabel: 'تسميع حر من الذاكرة',
-          promptTitle: `التسميع الحر: سمّع الآية (${q.targetAyahNumber}) من ${q.surahName} دون ظهور النص`,
-          promptBody: `${q.surahName} · الجزء (${q.juzNumber}) · الآية (${q.targetAyahNumber})`,
-          correctAnswerText: q.fullAyahText,
-        }));
-      }
 
       if (generated.length === 0) {
         setComprehensiveError(
@@ -506,8 +582,8 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
       setQuizMode('comprehensive_review');
       setQuizQuestions(generated);
       setQuizIndex(0);
-      setQuizCorrectCount(0);
       setQuizOutcomes([]);
+      resetPerQuestionMaps();
       setQuizFinished(false);
       setSessionSaved(false);
       setActiveMistakeIds([]);
@@ -545,6 +621,53 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
     type === 'resume_from_stop' ||
     type === 'write_from_memory';
 
+  const supportsBothWriteAndVoice = (type: QuizQuestion['type']) =>
+    isTypedQuestionType(type) || type === 'voice_recitation';
+
+  const isHiddenPassageQuestion = (q: QuizQuestion | undefined) =>
+    Boolean(
+      q?.recitationRange?.hideFullPassage ||
+        q?.type === 'voice_recitation' ||
+        q?.type === 'free_recitation'
+    );
+
+  const getRecitationBoundariesForDisplay = (q: QuizQuestion) => {
+    if (q.recitationRange) {
+      return q.recitationRange;
+    }
+    const cleanWords = q.correctAnswerText
+      .replace(/[\u06DD\u06DE۝()0-9٠-٩]/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    const sameAyah = !q.endAyahNumber || q.endAyahNumber <= q.targetAyahNumber;
+    const sc = sameAyah
+      ? cleanWords.length >= 6
+        ? 2
+        : 1
+      : cleanWords.length >= 4
+        ? 3
+        : Math.min(2, cleanWords.length);
+    const ec = sameAyah
+      ? cleanWords.length >= 6
+        ? 2
+        : 1
+      : cleanWords.length >= 5
+        ? 3
+        : Math.min(2, cleanWords.length);
+    return {
+      surahNumber: q.surahNumber,
+      surahName: q.surahName,
+      fromAyah: q.targetAyahNumber,
+      toAyah: q.endAyahNumber ?? q.targetAyahNumber,
+      startCueWords: cleanWords.slice(0, sc).join(' '),
+      endCueWords: cleanWords.slice(-ec).join(' '),
+      lengthCategory: 'short' as const,
+      lengthLabel: 'مقطع قصير',
+      hideFullPassage: true,
+    };
+  };
+
   const isChoiceQuestionType = (type: QuizQuestion['type']) =>
     type === 'mutashabihat_review' ||
     type === 'multiple_choice' ||
@@ -553,17 +676,18 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
 
   const recordOutcomeAndMistake = (
     q: QuizQuestion,
-    correct: boolean,
-    explanation: string
+    outcome: QuestionAttemptOutcome
   ) => {
-    onRecordSmartOutcome(q, correct);
-    setQuizOutcomes((prev) => {
-      const filtered = prev.filter((o) => o.question.id !== q.id);
-      return [...filtered, { question: q, isCorrect: correct }];
-    });
+    onRecordSmartOutcome(q, outcome.isCorrect);
+    setQuizOutcomes((prev) => upsertQuestionOutcome(prev, outcome));
+    setAttemptCountByQId((prev) => ({
+      ...prev,
+      [q.id]: outcome.attemptNumber,
+    }));
 
-    if (correct) {
-      setQuizCorrectCount((c) => c + 1);
+    if (outcome.isCorrect) {
+      // Clear any previous mistake entry for this question (e.g., if user converted or re-recited and succeeded)
+      onResolveMistake(`mistake-${q.id}`);
       if (quizMode === 'mistake_review' && activeMistakeIds[quizIndex]) {
         onResolveMistake(activeMistakeIds[quizIndex]);
       }
@@ -576,36 +700,57 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
         juzNumber: q.juzNumber,
         questionType: q.type,
         questionTypeLabel: q.typeLabel,
-        errorSummary: explanation,
+        errorSummary: outcome.explanation || 'موضع يحتاج لمراجعة وتثبيت.',
         question: q,
         addedAt: new Date().toISOString(),
         attempts: 1,
       });
     }
+
+    // Immediately pre-prepare the next question's Quranic data while user reviews current result
+    prewarmNextQuestion(quizIndex);
   };
 
   const handleSubmitQuizAnswer = () => {
     if (!currentQuestion || quizSubmitted) return;
 
-    let correct = false;
+    const priorAttempts = attemptCountByQId[currentQuestion.id] ?? 0;
+    let outcome: QuestionAttemptOutcome | null = null;
     let positionLabel = '';
-    let explanation = '';
 
     if (isChoiceQuestionType(currentQuestion.type)) {
-      correct = selectedOption === currentQuestion.correctAnswerText;
+      const correct = selectedOption === currentQuestion.correctAnswerText;
+      const explanation = correct
+        ? ''
+        : currentQuestion.mutashabihDifferenceNote ??
+          `النص الصحيح الموافق لهذا الموضع هو: «${currentQuestion.correctAnswerText}».`;
       if (!correct) {
         positionLabel = `موضع التمييز: ${currentQuestion.surahName} · الآية (${currentQuestion.targetAyahNumber})`;
-        explanation =
-          currentQuestion.mutashabihDifferenceNote ??
-          `النص الصحيح الموافق لهذا الموضع هو: «${currentQuestion.correctAnswerText}».`;
       }
+      outcome = {
+        question: currentQuestion,
+        isCorrect: correct,
+        answerMethod: 'choice',
+        userAnswerText: selectedOption,
+        attemptNumber: priorAttempts + 1,
+        updatedAt: new Date().toISOString(),
+        metrics: {
+          diffCharCount: 0,
+          keyboardVariantCount: 0,
+          missingWordsCount: 0,
+          extraWordsCount: 0,
+          uncertainWordsCount: 0,
+        },
+        explanation,
+      };
     } else if (currentQuestion.type === 'order_ayahs') {
       const expected = currentQuestion.correctOrderNumbers ?? [];
       const userOrder = orderList.map((item) => item.ayahNumber);
-      correct =
+      const correct =
         expected.length === userOrder.length &&
         expected.every((num, idx) => num === userOrder[idx]);
 
+      let explanation = '';
       if (!correct) {
         const firstWrongIdx = expected.findIndex(
           (num, idx) => num !== userOrder[idx]
@@ -615,7 +760,26 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
         positionLabel = `موضع الخطأ: الترتيب رقم (${firstWrongIdx + 1})`;
         explanation = `في الموضع رقم (${firstWrongIdx + 1}) وضعت الآية رقم (${placedAyahNum})، بينما الصحيح أن تأتي الآية رقم (${expectedAyahNum}) أولاً حسب ترتيب السورة.`;
       }
-    } else if (currentQuestion.type === 'spot_mistake' && currentQuestion.spotMistake) {
+      outcome = {
+        question: currentQuestion,
+        isCorrect: correct,
+        answerMethod: 'order',
+        userAnswerText: orderList.map((i) => i.ayahNumber).join(' -> '),
+        attemptNumber: priorAttempts + 1,
+        updatedAt: new Date().toISOString(),
+        metrics: {
+          diffCharCount: 0,
+          keyboardVariantCount: 0,
+          missingWordsCount: 0,
+          extraWordsCount: 0,
+          uncertainWordsCount: 0,
+        },
+        explanation,
+      };
+    } else if (
+      currentQuestion.type === 'spot_mistake' &&
+      currentQuestion.spotMistake
+    ) {
       const sm = currentQuestion.spotMistake;
       const idxMatch = spotSelectedTokenIdx === sm.mistakenTokenIndex;
       const wordMatch = isWordMatchingUthmaniWord(
@@ -623,54 +787,108 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
         sm.correctWord,
         true
       );
-      correct = idxMatch && wordMatch;
+      const correct = idxMatch && wordMatch;
+      let explanation = '';
       if (!correct) {
         positionLabel = `موضع الاختلاف في الكلمة رقم (${sm.mistakenTokenIndex + 1})`;
         explanation = `${sm.mixupSourceNote} الكلمة الصحيحة هي: «${sm.correctWord}».`;
       }
-    } else if (isTypedQuestionType(currentQuestion.type)) {
+      outcome = {
+        question: currentQuestion,
+        isCorrect: correct,
+        answerMethod: 'spot',
+        userAnswerText: spotCorrectionInput,
+        attemptNumber: priorAttempts + 1,
+        updatedAt: new Date().toISOString(),
+        metrics: {
+          diffCharCount: correct ? 0 : 1,
+          keyboardVariantCount: 0,
+          missingWordsCount: 0,
+          extraWordsCount: 0,
+          uncertainWordsCount: 0,
+        },
+        explanation,
+      };
+    } else if (supportsBothWriteAndVoice(currentQuestion.type)) {
       const analysis = analyzeTypedAyahMistake(
         typedAnswer,
-        currentQuestion.correctAnswerText
+        currentQuestion.correctAnswerText,
+        { allowOptionalLeadingBasmalah: currentQuestion.surahNumber !== 9 }
       );
       setMemoryDiff(analysis);
-      correct = analysis.isCorrect;
-      if (!correct) {
+      setWrittenDraftByQId((prev) => ({
+        ...prev,
+        [currentQuestion.id]: typedAnswer,
+      }));
+      outcome = evaluateWrittenQuestionAnswer(
+        currentQuestion,
+        typedAnswer,
+        priorAttempts
+      );
+      if (!outcome.isCorrect) {
         positionLabel = analysis.firstErrorPosition
           ? `موضع الخطأ: الكلمة رقم (${analysis.firstErrorPosition}) من ${currentQuestion.surahName} (${currentQuestion.targetAyahNumber})`
           : `موضع الخطأ: ${currentQuestion.surahName} (${currentQuestion.targetAyahNumber})`;
-        explanation = analysis.explanation;
       }
     }
 
-    setIsCurrentCorrect(correct);
+    if (!outcome) return;
+    setIsCurrentCorrect(outcome.isCorrect);
     setMistakePositionLabel(positionLabel);
-    setMistakeExplanation(explanation);
+    setMistakeExplanation(outcome.explanation || '');
     setQuizSubmitted(true);
-    recordOutcomeAndMistake(currentQuestion, correct, explanation);
+    recordOutcomeAndMistake(currentQuestion, outcome);
   };
 
   const handleCompleteVoiceEvaluation = (
     isCorrect: boolean,
-    summaryNote: string
+    summaryNote: string,
+    report?: RecitationAnalysisReport | null
   ) => {
-    if (!currentQuestion || quizSubmitted) return;
-    setIsCurrentCorrect(isCorrect);
+    if (!currentQuestion) return;
+    if (
+      report?.canFinalizeScore === false ||
+      report?.evaluationStatus === 'unclear_retry_needed'
+    ) {
+      return;
+    }
+    const priorAttempts = attemptCountByQId[currentQuestion.id] ?? 0;
+    const nextReport = report ?? null;
+    setVoiceReport(nextReport);
+    setVoiceReportByQId((prev) => ({
+      ...prev,
+      [currentQuestion.id]: nextReport,
+    }));
+
+    const outcome = evaluateVoiceQuestionAnswer(
+      currentQuestion,
+      isCorrect,
+      summaryNote,
+      nextReport,
+      priorAttempts
+    );
+
+    setIsCurrentCorrect(outcome.isCorrect);
     setMistakePositionLabel(
-      isCorrect
-        ? 'تم تأكيد التسميع الصوتي'
+      outcome.isCorrect
+        ? 'تم اعتماد التسميع الصوتي بنجاح'
         : `موضع يحتاج تثبيتاً: ${currentQuestion.surahName} (${currentQuestion.targetAyahNumber})`
     );
-    setMistakeExplanation(summaryNote);
+    setMistakeExplanation(outcome.explanation || summaryNote);
     setQuizSubmitted(true);
-    recordOutcomeAndMistake(currentQuestion, isCorrect, summaryNote);
+    recordOutcomeAndMistake(currentQuestion, outcome);
   };
 
-  const handleRetryCurrentQuestion = () => {
+  const handleRetryCurrentQuestion = (targetMode?: 'write' | 'voice') => {
     if (!currentQuestion) return;
-    // Allow user to retry answering immediately without double-counting prior attempt
-    if (isCurrentCorrect) {
-      setQuizCorrectCount((c) => Math.max(0, c - 1));
+    if (targetMode) {
+      setAnswerMode(targetMode);
+      setPreferredAnswerMode(targetMode);
+      if (targetMode === 'voice') {
+        setVoiceReport(null);
+      }
+    } else if (answerMode === 'voice') {
+      setVoiceReport(null);
     }
     setQuizSubmitted(false);
     setIsCurrentCorrect(false);
@@ -692,7 +910,7 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
   const handleSaveQuizCompletion = () => {
     if (sessionSaved) return;
     const total = quizQuestions.length || 1;
-    const scorePct = Math.round((quizCorrectCount / total) * 100);
+    const scorePct = Math.round((exactQuizCorrectCount / total) * 100);
     const surahsTested = Array.from(
       new Set(quizQuestions.map((q) => q.surahName))
     );
@@ -709,7 +927,7 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
         toAyah: currentReadingDay.toAyah,
         scorePct,
         totalQuestions: total,
-        correctQuestions: quizCorrectCount,
+        correctQuestions: exactQuizCorrectCount,
         completedAt: new Date().toISOString(),
         mode: 'quiz',
         surahsTested,
@@ -728,7 +946,7 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
           quizQuestions[quizQuestions.length - 1]?.targetAyahNumber ?? 1,
         scorePct,
         totalQuestions: total,
-        correctQuestions: quizCorrectCount,
+        correctQuestions: exactQuizCorrectCount,
         completedAt: new Date().toISOString(),
         mode:
           quizMode === 'comprehensive_review'
@@ -782,6 +1000,7 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
         <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EAE2D2] dark:bg-[#193729] self-start">
           {[
             { id: 'schedule', label: 'الجدول اليومي' },
+            { id: 'pages', label: 'التسميع بالصفحات' },
             { id: 'comprehensive', label: 'الاختبار الشامل الذكي' },
             { id: 'setup', label: 'خطة جديدة' },
             { id: 'reader', label: 'القراءة والتسميع' },
@@ -818,6 +1037,20 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
           })}
         </div>
       </div>
+
+      {/* VIEW 1A: PAGE-BY-PAGE MEMORIZATION & ZERO-GEMINI AUTO-ADVANCE */}
+      {subView === 'pages' && (
+        <QuranPageMemorizationPanel
+          fontSizeClass={fontSizeClass}
+          onRecordSession={onRecordSession}
+          activeUserId={activeUserId}
+          autoAdvanceEnabled={autoAdvanceQuranPages}
+          onToggleAutoAdvance={onToggleAutoAdvanceQuranPages}
+          controlledHifzState={quranPageHifzState}
+          onUpdateHifzState={onUpdateQuranPageHifzState}
+          onVoiceResultRecorded={onRecordVoiceResult}
+        />
+      )}
 
       {/* VIEW 1B: SMART COMPREHENSIVE QUIZ CONFIGURATOR */}
       {subView === 'comprehensive' && (
@@ -1616,17 +1849,68 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
                 </div>
 
                 {/* Question Prompt */}
-                <div className="space-y-3">
-                  <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#133A2A] dark:text-[#F7F3EA]">
-                    {currentQuestion.promptTitle}
-                  </h3>
-                  <div
-                    dir="rtl"
-                    className="p-5 sm:p-6 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#E6DEC9] dark:border-[#224434] font-quran text-2xl sm:text-3xl leading-[2.45] text-[#1A2A22] dark:text-[#F7F3EA]"
-                  >
-                    {currentQuestion.promptBody}
+                {isHiddenPassageQuestion(currentQuestion) ? (
+                  (() => {
+                    const rr = getRecitationBoundariesForDisplay(currentQuestion);
+                    return (
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#133A2A] dark:text-[#F7F3EA]">
+                            سمّع المقطع كاملًا من الذاكرة
+                          </h3>
+                          <span className="text-xs sm:text-sm font-bold text-[#9C6F21] dark:text-[#D6A954]">
+                            {rr.lengthLabel}
+                          </span>
+                        </div>
+
+                        <div
+                          dir="rtl"
+                          className="p-5 sm:p-6 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#E6DEC9] dark:border-[#224434] space-y-4"
+                        >
+                          <div className="text-base sm:text-lg font-bold text-[#133A2A] dark:text-[#D6A954]">
+                            {rr.surahName}
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="p-4 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] space-y-1.5">
+                              <div className="text-xs font-bold text-[#1B6B46] dark:text-[#6EE7B7] tabular-nums">
+                                ابدأ من (الآية {rr.fromAyah}):
+                              </div>
+                              <div className="font-quran text-2xl sm:text-3xl leading-[2.3] text-[#1A2A22] dark:text-[#F7F3EA]">
+                                {rr.startCueWords}
+                              </div>
+                            </div>
+
+                            <div className="p-4 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] space-y-1.5">
+                              <div className="text-xs font-bold text-[#9C6F21] dark:text-[#D6A954] tabular-nums">
+                                انتهِ عند (الآية {rr.toAyah}):
+                              </div>
+                              <div className="font-quran text-2xl sm:text-3xl leading-[2.3] text-[#1A2A22] dark:text-[#F7F3EA]">
+                                {rr.endCueWords}
+                              </div>
+                            </div>
+                          </div>
+
+                          <p className="text-xs sm:text-sm text-[#46524B] dark:text-[#D8D0C0]">
+                            لا يظهر نص الآيات بين موضع البداية وموضع النهاية لاختبار الحفظ والاسترجاع الفعلي من الذاكرة.
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <div className="space-y-3">
+                    <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#133A2A] dark:text-[#F7F3EA]">
+                      {currentQuestion.promptTitle}
+                    </h3>
+                    <div
+                      dir="rtl"
+                      className="p-5 sm:p-6 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#E6DEC9] dark:border-[#224434] font-quran text-2xl sm:text-3xl leading-[2.45] text-[#1A2A22] dark:text-[#F7F3EA]"
+                    >
+                      {currentQuestion.promptBody}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* A. Mutashabihat & Discrimination Choice (Only authentic verses) */}
                 {isChoiceQuestionType(currentQuestion.type) &&
@@ -1804,96 +2088,184 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
                     </div>
                   )}
 
-                {/* D. Voice Recitation (In-Quiz Audio + Gemini Analysis) */}
-                {currentQuestion.type === 'voice_recitation' && (
-                  <QuizVoiceRecitationInput
-                    surahName={currentQuestion.surahName}
-                    fromAyah={currentQuestion.targetAyahNumber}
-                    toAyah={
-                      currentQuestion.endAyahNumber ??
-                      currentQuestion.targetAyahNumber
-                    }
-                    referenceText={currentQuestion.correctAnswerText}
-                    quizSubmitted={quizSubmitted}
-                    onCompleteEvaluation={handleCompleteVoiceEvaluation}
-                  />
-                )}
-
-                {/* E. All Writing & Recall from Memory Types */}
-                {isTypedQuestionType(currentQuestion.type) && (
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label
-                        htmlFor="memory-textarea"
-                        className="text-sm font-bold text-[#133A2A] dark:text-[#F7F3EA]"
-                      >
-                        اكتب الإجابة من الذاكرة (بدون التزام بالتشكيل أو المسافات الزائدة أو علامات الوقف):
-                      </label>
-                      {currentQuestion.hintText && (
+                {/* D & E. All Writing, Recall & Voice Recitation Questions Support BOTH Writing and Voice Modes */}
+                {supportsBothWriteAndVoice(currentQuestion.type) && (
+                  <div className="space-y-4">
+                    {/* Answer Mode Selector (1. الإجابة بالكتابة | 2. الإجابة بالتسميع الصوتي) */}
+                    <div className="p-3 rounded-2xl bg-[#F4EDE0] dark:bg-[#173326] border border-[#E5DEC9] dark:border-[#244736] flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-xs sm:text-sm font-bold text-[#133A2A] dark:text-[#F7F3EA]">
+                        اختر طريقة الإجابة المناسبة لك:
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setShowHint((h) => !h)}
-                          className="min-h-[36px] text-xs font-semibold text-[#9C6F21] dark:text-[#D6A954] inline-flex items-center gap-1 cursor-pointer"
+                          disabled={quizSubmitted}
+                          onClick={() => {
+                            setAnswerMode('write');
+                            setPreferredAnswerMode('write');
+                          }}
+                          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 ${
+                            answerMode === 'write'
+                              ? 'bg-[#133A2A] text-[#F7F3EA] dark:bg-[#C69749] dark:text-[#133A2A]'
+                              : 'bg-[#FFFDF9] dark:bg-[#0F241A] text-[#1A2A22] dark:text-[#F7F3EA] border border-[#DFD6C5] dark:border-[#244736]'
+                          }`}
                         >
-                          <HelpCircle className="w-4 h-4" />
-                          <span>{showHint ? 'إخفاء التلميح' : 'تلميح بداية الموضع'}</span>
+                          <Keyboard className="w-4 h-4" aria-hidden="true" />
+                          <span>١. الإجابة بالكتابة</span>
                         </button>
-                      )}
+
+                        <button
+                          type="button"
+                          disabled={quizSubmitted}
+                          onClick={() => {
+                            if (!isAuthenticated) {
+                              openVoiceAuthPrompt(() => {
+                                setAnswerMode('write');
+                                setPreferredAnswerMode('write');
+                              });
+                              return;
+                            }
+                            setAnswerMode('voice');
+                            setPreferredAnswerMode('voice');
+                          }}
+                          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 ${
+                            answerMode === 'voice'
+                              ? 'bg-[#133A2A] text-[#F7F3EA] dark:bg-[#C69749] dark:text-[#133A2A]'
+                              : 'bg-[#FFFDF9] dark:bg-[#0F241A] text-[#1A2A22] dark:text-[#F7F3EA] border border-[#DFD6C5] dark:border-[#244736]'
+                          }`}
+                        >
+                          <Mic className="w-4 h-4" aria-hidden="true" />
+                          <span>٢. الإجابة بالتسميع الصوتي</span>
+                        </button>
+                      </div>
                     </div>
 
-                    {showHint && currentQuestion.hintText && (
-                      <div
-                        dir="rtl"
-                        className="p-3.5 rounded-xl bg-[#F4EDE0] dark:bg-[#173326] font-quran text-xl leading-[2.3] text-[#133A2A] dark:text-[#D6A954]"
-                      >
-                        {currentQuestion.hintText}
+                    {answerMode === 'voice' ? (
+                      <QuizVoiceRecitationInput
+                        key={`${currentQuestion.id}-${quizSubmitted ? 'submitted' : 'active'}`}
+                        surahName={currentQuestion.surahName}
+                        fromAyah={currentQuestion.targetAyahNumber}
+                        toAyah={
+                          currentQuestion.endAyahNumber ??
+                          currentQuestion.targetAyahNumber
+                        }
+                        referenceText={currentQuestion.correctAnswerText}
+                        ayahBoundaries={currentQuestion.ayahBoundaries}
+                        hidePassageText={isHiddenPassageQuestion(currentQuestion)}
+                        quizSubmitted={quizSubmitted}
+                        initialReport={voiceReport}
+                        onCompleteEvaluation={handleCompleteVoiceEvaluation}
+                        onSwitchToWrite={() => {
+                          setAnswerMode('write');
+                          setPreferredAnswerMode('write');
+                        }}
+                      />
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="memory-textarea"
+                            className="text-sm font-bold text-[#133A2A] dark:text-[#F7F3EA]"
+                          >
+                            اكتب الإجابة من الذاكرة (بدون التزام بالتشكيل أو المسافات الزائدة أو علامات الوقف):
+                          </label>
+                          {!isHiddenPassageQuestion(currentQuestion) &&
+                            currentQuestion.hintText && (
+                              <button
+                                type="button"
+                                onClick={() => setShowHint((h) => !h)}
+                                className="min-h-[36px] text-xs font-semibold text-[#9C6F21] dark:text-[#D6A954] inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <HelpCircle className="w-4 h-4" />
+                                <span>{showHint ? 'إخفاء التلميح' : 'تلميح بداية الموضع'}</span>
+                              </button>
+                            )}
+                        </div>
+
+                        {showHint && currentQuestion.hintText && (
+                          <div
+                            dir="rtl"
+                            className="p-3.5 rounded-xl bg-[#F4EDE0] dark:bg-[#173326] font-quran text-xl leading-[2.3] text-[#133A2A] dark:text-[#D6A954]"
+                          >
+                            {currentQuestion.hintText}
+                          </div>
+                        )}
+
+                        <textarea
+                          id="memory-textarea"
+                          dir="rtl"
+                          autoComplete="off"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          rows={
+                            currentQuestion.correctAnswerText.split(/\s+/).length > 22
+                              ? 6
+                              : currentQuestion.type === 'complete_passage_write' ||
+                                currentQuestion.type === 'free_recitation' ||
+                                currentQuestion.type === 'voice_recitation'
+                              ? 5
+                              : 4
+                          }
+                          disabled={quizSubmitted}
+                          value={typedAnswer}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setTypedAnswer(val);
+                            setWrittenDraftByQId((prev) => ({
+                              ...prev,
+                              [currentQuestion.id]: val,
+                            }));
+                          }}
+                          placeholder="اكتب الآيات الكريمة من ذاكرتك بلوحة المفاتيح العربية (لا يلزم إدخال الحركات والتشكيل)..."
+                          className="w-full p-4 sm:p-5 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#DFD6C5] dark:border-[#244736] font-quran text-2xl sm:text-[26px] leading-[2.3] text-[#1A2A22] dark:text-[#F7F3EA] focus:outline-2 focus:outline-[#C69749] resize-y disabled:opacity-90"
+                        />
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B6254] dark:text-[#BFB6A4]">
+                          <span className="tabular-nums">
+                            الكلمات المكتوبة:{' '}
+                            {typedAnswer.trim()
+                              ? typedAnswer.trim().split(/\s+/).length
+                              : 0}{' '}
+                            كلمة
+                            {!quizSubmitted && ' · يمكنك مراجعة كتابتك وتعديلها قبل الاعتماد'}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-3">
+                            {!quizSubmitted && typedAnswer.trim().length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTypedAnswer('');
+                                  setWrittenDraftByQId((prev) => ({
+                                    ...prev,
+                                    [currentQuestion.id]: '',
+                                  }));
+                                }}
+                                className="font-semibold text-[#9C6F21] dark:text-[#D6A954] hover:underline cursor-pointer"
+                              >
+                                مسح النص
+                              </button>
+                            )}
+                            {!quizSubmitted && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAnswerMode('voice');
+                                  setPreferredAnswerMode('voice');
+                                }}
+                                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#133A2A] hover:bg-[#1B4D38] dark:bg-[#C69749] text-[#F7F3EA] dark:text-[#133A2A] font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Mic className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>أجب بالتسميع الصوتي بدلًا من الكتابة</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     )}
-
-                    <textarea
-                      id="memory-textarea"
-                      dir="rtl"
-                      autoComplete="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      rows={
-                        currentQuestion.correctAnswerText.split(/\s+/).length > 22
-                          ? 6
-                          : currentQuestion.type === 'complete_passage_write' ||
-                            currentQuestion.type === 'free_recitation'
-                          ? 5
-                          : 4
-                      }
-                      disabled={quizSubmitted}
-                      value={typedAnswer}
-                      onChange={(e) => setTypedAnswer(e.target.value)}
-                      placeholder="اكتب الآيات الكريمة من ذاكرتك بلوحة المفاتيح العربية (لا يلزم إدخال الحركات والتشكيل)..."
-                      className="w-full p-4 sm:p-5 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#DFD6C5] dark:border-[#244736] font-quran text-2xl sm:text-[26px] leading-[2.3] text-[#1A2A22] dark:text-[#F7F3EA] focus:outline-2 focus:outline-[#C69749] resize-y disabled:opacity-90"
-                    />
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B6254] dark:text-[#BFB6A4]">
-                      <span className="tabular-nums">
-                        الكلمات المكتوبة:{' '}
-                        {typedAnswer.trim()
-                          ? typedAnswer.trim().split(/\s+/).length
-                          : 0}{' '}
-                        كلمة
-                        {!quizSubmitted && ' · يمكنك مراجعة كتابتك وتعديلها قبل الاعتماد'}
-                      </span>
-                      {!quizSubmitted && typedAnswer.trim().length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setTypedAnswer('')}
-                          className="font-semibold text-[#9C6F21] dark:text-[#D6A954] hover:underline cursor-pointer"
-                        >
-                          مسح النص
-                        </button>
-                      )}
-                    </div>
                   </div>
                 )}
 
-                {/* Grading Feedback, Word-by-Word Analysis, Retry & Verified Uthmani Text */}
+                {/* Grading Feedback, Word-by-Word Analysis, Retry / Re-Recitation & Verified Uthmani Text */}
                 {quizSubmitted && (
                   <div
                     className={`rounded-2xl p-5 border space-y-4 ${
@@ -1912,9 +2284,22 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
                         <div className="space-y-1.5">
                           <div className="font-bold text-base text-[#133A2A] dark:text-[#F7F3EA]">
                             {isCurrentCorrect
-                              ? 'إجابة صحيحة! أحسنت وبارك الله في حفظك.'
+                              ? isHiddenPassageQuestion(currentQuestion)
+                                ? 'تم التسميع بنجاح'
+                                : 'إجابة صحيحة! أحسنت وبارك الله في حفظك.'
                               : mistakePositionLabel || 'إجابة تحتاج لمراجعة'}
                           </div>
+
+                          {currentOutcome && (
+                            <div className="text-xs font-semibold text-[#6B6254] dark:text-[#BFB6A4] tabular-nums">
+                              طريقة الإجابة المعتمدة:{' '}
+                              <span className="text-[#133A2A] dark:text-[#D6A954]">
+                                {getAnswerMethodLabelAr(currentOutcome.answerMethod)}
+                              </span>
+                              {currentOutcome.attemptNumber > 1 &&
+                                ` (المحاولة ${currentOutcome.attemptNumber} — حُسب السؤال مرة واحدة فقط)`}
+                            </div>
+                          )}
 
                           {!isCurrentCorrect && (
                             <p className="text-sm text-[#46524B] dark:text-[#E5DDCC]">
@@ -1931,44 +2316,132 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
                         </div>
                       </div>
 
-                      {!isCurrentCorrect &&
-                        currentQuestion.type !== 'voice_recitation' && (
-                          <button
-                            type="button"
-                            onClick={handleRetryCurrentQuestion}
-                            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#EFE8D8] hover:bg-[#E4DAC4] dark:bg-[#1B3A2C] text-[#133A2A] dark:text-[#F7F3EA] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                          >
-                            <RotateCcw className="w-4 h-4" />
-                            <span>إعادة المحاولة</span>
-                          </button>
+                      {/* Retry / Convert Between Writing and Voice Without Double Counting */}
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {supportsBothWriteAndVoice(currentQuestion.type) ? (
+                          <>
+                            {!isCurrentCorrect && answerMode === 'write' && (
+                              <button
+                                type="button"
+                                onClick={() => handleRetryCurrentQuestion('write')}
+                                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#EFE8D8] hover:bg-[#E4DAC4] dark:bg-[#1B3A2C] text-[#133A2A] dark:text-[#F7F3EA] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <RotateCcw className="w-4 h-4" />
+                                <span>إعادة المحاولة بالكتابة</span>
+                              </button>
+                            )}
+                            {(!isCurrentCorrect || answerMode === 'voice') && (
+                              <button
+                                type="button"
+                                onClick={() => handleRetryCurrentQuestion('voice')}
+                                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#133A2A] hover:bg-[#1B4D38] dark:bg-[#C69749] text-[#F7F3EA] dark:text-[#133A2A] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Mic className="w-4 h-4" />
+                                <span>
+                                  {answerMode === 'write'
+                                    ? 'أجب بالتسميع الصوتي بدلًا من الكتابة'
+                                    : 'إعادة التسميع الصوتي'}
+                                </span>
+                              </button>
+                            )}
+                            {!isCurrentCorrect && answerMode === 'voice' && (
+                              <button
+                                type="button"
+                                onClick={() => handleRetryCurrentQuestion('write')}
+                                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#EFE8D8] hover:bg-[#E4DAC4] dark:bg-[#1B3A2C] text-[#133A2A] dark:text-[#F7F3EA] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Keyboard className="w-4 h-4" />
+                                <span>التحويل إلى الكتابة</span>
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          !isCurrentCorrect && (
+                            <button
+                              type="button"
+                              onClick={() => handleRetryCurrentQuestion()}
+                              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#EFE8D8] hover:bg-[#E4DAC4] dark:bg-[#1B3A2C] text-[#133A2A] dark:text-[#F7F3EA] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <RotateCcw className="w-4 h-4" />
+                              <span>إعادة المحاولة</span>
+                            </button>
+                          )
                         )}
+                      </div>
                     </div>
 
-                    {/* Character-by-character & Word-by-word Comparison for Typed Questions */}
-                    {isTypedQuestionType(currentQuestion.type) && memoryDiff && (
-                      <AyahComparisonFeedback
-                        comparison={memoryDiff.charComparison}
-                        userRawInput={typedAnswer}
-                      />
-                    )}
+                    {/* Character-by-character & Word-by-word Comparison for Normal Written Questions (Hidden when full passage is protected) */}
+                    {supportsBothWriteAndVoice(currentQuestion.type) &&
+                      answerMode === 'write' &&
+                      !isHiddenPassageQuestion(currentQuestion) &&
+                      memoryDiff && (
+                        <AyahComparisonFeedback
+                          comparison={memoryDiff.charComparison}
+                          userRawInput={typedAnswer}
+                        />
+                      )}
 
-                    {/* Exact Verified Full Ayah Reference (shown for non-typed questions or when full context differs from prompt answer) */}
-                    {(!isTypedQuestionType(currentQuestion.type) ||
-                      currentQuestion.fullAyahText !==
-                        currentQuestion.correctAnswerText) && (
-                      <div className="p-4 rounded-xl bg-[#FFFDF9] dark:bg-[#0F241A] border border-[#E5DEC9] dark:border-[#224434] space-y-1">
-                        <div className="text-xs font-bold text-[#9C6F21] dark:text-[#D6A954]">
-                          النص القرآني الموثق كاملاً بالتشكيل ({currentQuestion.surahName} · آية{' '}
-                          {currentQuestion.targetAyahNumber}):
+                    {/* Error-position-only list when hidden-passage question was answered via written fallback */}
+                    {supportsBothWriteAndVoice(currentQuestion.type) &&
+                      answerMode === 'write' &&
+                      isHiddenPassageQuestion(currentQuestion) &&
+                      memoryDiff &&
+                      !memoryDiff.isCorrect && (
+                        <div className="p-4 rounded-xl bg-[#FFFDF9] dark:bg-[#0F241A] border border-[#E5DEC9] dark:border-[#224434] space-y-2 text-xs sm:text-sm">
+                          <div className="font-bold text-[#9E2A1C] dark:text-[#FCA5A5]">
+                            مواضع الأخطاء والكلمات الصحيحة فقط (دون كشف بقية الآيات):
+                          </div>
+                          <ul className="space-y-1">
+                            {memoryDiff.charComparison.alignedWords
+                              .filter(
+                                (w) =>
+                                  w.status === 'partial_error' ||
+                                  w.status === 'missing_word' ||
+                                  w.status === 'extra_word'
+                              )
+                              .map((w) => (
+                                <li key={w.id}>
+                                  <span className="font-semibold text-[#6B6254] dark:text-[#BFB6A4]">
+                                    {w.wordIndex
+                                      ? `موضع الكلمة رقم (${w.wordIndex})`
+                                      : 'كلمة زائدة'}
+                                    :
+                                  </span>{' '}
+                                  {w.status === 'extra_word' ? (
+                                    <span>كلمة زائدة «{w.userWordDisplay}»</span>
+                                  ) : (
+                                    <span>
+                                      الصحيح «{w.expectedWordDisplay}»
+                                      {w.status === 'partial_error'
+                                        ? ` (كتبت: «${w.userWordDisplay}»)`
+                                        : ' (ناقصة/منسية)'}
+                                    </span>
+                                  )}
+                                </li>
+                              ))}
+                          </ul>
                         </div>
-                        <p
-                          dir="rtl"
-                          className="font-quran text-2xl sm:text-3xl leading-[2.45] text-[#1A2A22] dark:text-[#F7F3EA]"
-                        >
-                          {currentQuestion.fullAyahText}
-                        </p>
-                      </div>
-                    )}
+                      )}
+
+                    {/* Exact Verified Full Ayah Reference (Strictly suppressed for Hidden-Passage Memory Tests) */}
+                    {!isHiddenPassageQuestion(currentQuestion) &&
+                      (!supportsBothWriteAndVoice(currentQuestion.type) ||
+                        answerMode === 'voice' ||
+                        currentQuestion.fullAyahText !==
+                          currentQuestion.correctAnswerText) && (
+                        <div className="p-4 rounded-xl bg-[#FFFDF9] dark:bg-[#0F241A] border border-[#E5DEC9] dark:border-[#224434] space-y-1">
+                          <div className="text-xs font-bold text-[#9C6F21] dark:text-[#D6A954]">
+                            النص القرآني الموثق كاملاً بالتشكيل ({currentQuestion.surahName} · آية{' '}
+                            {currentQuestion.targetAyahNumber}):
+                          </div>
+                          <p
+                            dir="rtl"
+                            className="font-quran text-2xl sm:text-3xl leading-[2.45] text-[#1A2A22] dark:text-[#F7F3EA]"
+                          >
+                            {currentQuestion.fullAyahText}
+                          </p>
+                        </div>
+                      )}
 
                     {!isCurrentCorrect && (
                       <div className="text-xs font-bold text-[#9C6F21] dark:text-[#D6A954] flex items-center gap-1.5">
@@ -1984,13 +2457,16 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
                 {/* Quiz Bottom Action Button */}
                 <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
                   {!quizSubmitted ? (
-                    currentQuestion.type !== 'voice_recitation' ? (
+                    !(
+                      supportsBothWriteAndVoice(currentQuestion.type) &&
+                      answerMode === 'voice'
+                    ) ? (
                       <button
                         type="button"
                         disabled={
                           isChoiceQuestionType(currentQuestion.type)
                             ? !selectedOption
-                            : isTypedQuestionType(currentQuestion.type)
+                            : supportsBothWriteAndVoice(currentQuestion.type)
                             ? !typedAnswer.trim()
                             : currentQuestion.type === 'spot_mistake'
                             ? spotSelectedTokenIdx === null ||
@@ -2004,7 +2480,7 @@ export const MemorizationScreen: React.FC<MemorizationScreenProps> = ({
                       </button>
                     ) : (
                       <span className="text-xs text-[#6B6254] dark:text-[#BFB6A4]">
-                        سجّل تلاوتك ثم اختر نتيجة التقييم أعلاه للمتابعة
+                        اقرأ تلاوتك بصوت واضح (يبدأ التعرف لحظياً أثناء التلاوة) ثم اعتمد النتيجة أعلاه دون الحاجة للكتابة.
                       </span>
                     )
                   ) : (

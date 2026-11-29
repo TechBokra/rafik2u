@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AchievementsScreen } from './components/AchievementsScreen';
-import { HadithDuaScreen } from './components/HadithDuaScreen';
+import { AuthScreen } from './components/AuthScreen';
+import {
+  HadithDuaScreen,
+  HadithScreenViewMode,
+} from './components/HadithDuaScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { MemorizationScreen } from './components/MemorizationScreen';
 import { NavigationShell } from './components/NavigationShell';
@@ -8,6 +12,7 @@ import { ProfileSettingsScreen } from './components/ProfileSettingsScreen';
 import { RecitationScreen } from './components/RecitationScreen';
 import { TajweedScreen } from './components/TajweedScreen';
 import { WelcomeScreen } from './components/WelcomeScreen';
+import { useAuth } from './contexts/AuthContext';
 import { DEFAULT_DAILY_HADITH_DUA } from './data/hadithDuaData';
 import {
   DEFAULT_PERSONAL_GOALS,
@@ -18,64 +23,56 @@ import {
 } from './data/sampleData';
 import { DEFAULT_TAJWEED_CURRICULUM } from './data/tajweedCurriculum';
 import {
+  AccountProgressSnapshot,
+  AuthUser,
   CompletedSessionRecord,
   DailyHadithDuaEntry,
   DailyMotivationCheckin,
   HadithLibraryRecord,
+  HadithUserProgressState,
   MemorizationLevel,
   MemorizationPlan,
   MistakeQueueItem,
   PersonalGoal,
+  PointsLedger,
   QuizQuestion,
+  QuranPageHifzState,
+  RecitationAnalysisReport,
   ScreenId,
   SmartReviewMemory,
   TajweedLesson,
   TajweedProgressMap,
+  UserProfileMeta,
   UserSettings,
+  VoiceRecitationResultRecord,
 } from './types';
+import {
+  createCleanDefaultPlan,
+  createEmptyQuranPageState,
+  createEmptySmartMemory,
+  createGuestUserSettings,
+  createZeroHadithUserState,
+} from './utils/accountSnapshotFactory';
+import {
+  awardPointsToLedger,
+  computeProgressLevelLabel,
+  createZeroPointsLedger,
+  normalizePointsLedgerForDate,
+} from './utils/hijriCalendar';
 import {
   calculateDailyWirdProgress,
   createDefaultDailyCheckin,
   getGentleEncouragement,
   getTodayDateKey,
 } from './utils/motivationEngine';
-import { generateDailySchedule } from './utils/quranQuizGenerator';
 
-const STORAGE_PLANS_KEY = 'rifq_memorization_plans_v1';
-const STORAGE_ACTIVE_PLAN_KEY = 'rifq_active_plan_id_v1';
-const STORAGE_MISTAKES_KEY = 'rifq_mistake_queue_v1';
-const STORAGE_SESSIONS_KEY = 'rifq_completed_sessions_v1';
 const STORAGE_TAJWEED_LESSONS_KEY = 'rifq_tajweed_curriculum_v2';
 const STORAGE_TAJWEED_LESSONS_V1_KEY = 'rifq_tajweed_curriculum_v1';
-const STORAGE_TAJWEED_PROGRESS_KEY = 'rifq_tajweed_progress_v1';
+const STORAGE_TAJWEED_CURRICULUM_REV_KEY = 'rifq_tajweed_curriculum_rev_v1';
+const CURRENT_TAJWEED_CURRICULUM_REV = 'v3-audited-39-lessons';
 const STORAGE_HADITH_ENTRIES_KEY = 'rifq_hadith_dua_entries_v1';
-const STORAGE_HADITH_FAVORITES_KEY = 'rifq_hadith_dua_favorites_v1';
-const STORAGE_SAVED_LIBRARY_HADITHS_KEY = 'rifq_saved_library_hadiths_v1';
-const STORAGE_DAILY_CHECKIN_KEY = 'rifq_daily_checkin_v1';
-const STORAGE_BASE_POINTS_KEY = 'rifq_base_gentle_points_v1';
-const STORAGE_ACTIVE_DAYS_KEY = 'rifq_active_days_count_v1';
-const STORAGE_LAST_ACTIVE_DATE_KEY = 'rifq_last_active_date_v1';
-const STORAGE_PERSONAL_GOALS_KEY = 'rifq_personal_goals_v1';
-const STORAGE_SMART_MEMORY_KEY = 'rifq_smart_review_v1';
-
-const DEFAULT_SMART_MEMORY: SmartReviewMemory = {
-  ayahStats: {},
-  surahLastReviewed: {},
-  confusedMutashabihIds: {},
-  recentQuestionIds: [],
-};
-
-const DEFAULT_INITIAL_PLAN: MemorizationPlan = {
-  id: 'plan-default-112',
-  surahNumber: 112,
-  surahName: 'سُورَةُ ٱلْإِخْلَاصِ',
-  fromAyah: 1,
-  toAyah: 4,
-  ayahsPerDay: 2,
-  level: 'new',
-  createdAt: new Date().toISOString(),
-  schedule: generateDailySchedule(1, 4, 2, 'new'),
-};
+const STORAGE_HADITH_ENTRIES_REV_KEY = 'rifq_hadith_dua_entries_rev_v1';
+const CURRENT_HADITH_ENTRIES_REV = 'v2-complete-canonical-hadiths';
 
 function loadJsonStorage<T>(key: string, fallback: T): T {
   try {
@@ -87,129 +84,418 @@ function loadJsonStorage<T>(key: string, fallback: T): T {
   }
 }
 
+function normalizeTajweedLessonQuestions(lesson: TajweedLesson): TajweedLesson {
+  return {
+    ...lesson,
+    quizQuestions: (lesson.quizQuestions ?? []).map((q) => {
+      const opts = Array.isArray(q.options) ? q.options : [];
+      const safeIdx =
+        opts.length > 0
+          ? Math.max(0, Math.min(opts.length - 1, q.correctIndex ?? 0))
+          : 0;
+      return {
+        ...q,
+        lessonId: lesson.id,
+        topic: q.topic?.trim() || lesson.title,
+        questionType: q.questionType ?? 'multiple_choice',
+        correctIndex: safeIdx,
+        correctAnswerText: opts[safeIdx] ?? q.correctAnswerText ?? '',
+        gradingMethod: 'exact_choice_index' as const,
+        difficulty: q.difficulty ?? 'medium',
+      };
+    }),
+  };
+}
+
+function countHadithAttempts(state: HadithUserProgressState): {
+  attempts: number;
+  reads: number;
+  mastered: number;
+} {
+  let attempts = 0;
+  let reads = 0;
+  let mastered = 0;
+  for (const rec of Object.values(state.records)) {
+    attempts += rec.attempts?.length ?? 0;
+    reads += rec.readCount ?? 0;
+    if (rec.initialMasteredAt) mastered += 1;
+  }
+  return { attempts, reads, mastered };
+}
+
 export default function App() {
+  const {
+    user: authUser,
+    isAuthenticated,
+    setActiveScreen,
+    navigateToAuth,
+    openPointsAuthPrompt,
+    authFetch,
+    logout,
+    subscribeAuthSync,
+  } = useAuth();
+
   const [currentScreen, setCurrentScreen] = useState<ScreenId>('welcome');
-  const [settings, setSettings] = useState<UserSettings>(INITIAL_SETTINGS);
+  const [requestedHadithViewMode, setRequestedHadithViewMode] =
+    useState<HadithScreenViewMode | null>(null);
 
-  const [plans, setPlans] = useState<MemorizationPlan[]>(() =>
-    loadJsonStorage<MemorizationPlan[]>(STORAGE_PLANS_KEY, [DEFAULT_INITIAL_PLAN])
+  const navigateTo = useCallback(
+    (screen: ScreenId) => {
+      setCurrentScreen(screen);
+      setActiveScreen(screen);
+    },
+    [setActiveScreen]
   );
-  const [activePlanId, setActivePlanId] = useState<string>(() =>
-    loadJsonStorage<string>(STORAGE_ACTIVE_PLAN_KEY, DEFAULT_INITIAL_PLAN.id)
-  );
-  const [mistakeQueue, setMistakeQueue] = useState<MistakeQueueItem[]>(() =>
-    loadJsonStorage<MistakeQueueItem[]>(STORAGE_MISTAKES_KEY, [])
-  );
-  const [completedSessions, setCompletedSessions] = useState<
-    CompletedSessionRecord[]
-  >(() => loadJsonStorage<CompletedSessionRecord[]>(STORAGE_SESSIONS_KEY, []));
 
+  // Content libraries (shared non-user-specific curriculum & canonical references)
   const [tajweedLessons, setTajweedLessons] = useState<TajweedLesson[]>(() => {
+    let storedRev: string | null = null;
+    try {
+      storedRev = localStorage.getItem(STORAGE_TAJWEED_CURRICULUM_REV_KEY);
+    } catch {
+      storedRev = null;
+    }
+
     const v2 = loadJsonStorage<TajweedLesson[] | null>(
       STORAGE_TAJWEED_LESSONS_KEY,
       null
     );
-    if (v2 && Array.isArray(v2) && v2.length > 0 && v2[0].unitId) {
-      return v2;
-    }
     const v1 = loadJsonStorage<TajweedLesson[]>(
       STORAGE_TAJWEED_LESSONS_V1_KEY,
       []
     );
-    const customV1 = v1
-      .filter((l) => l.id.startsWith('taj-custom-'))
-      .map((l) => ({
-        ...l,
-        unitId: l.unitId ?? 'unit-01',
-        unitNumber: l.unitNumber ?? 1,
-        unitTitle: l.unitTitle ?? 'أساسيات علم التجويد',
-        category: l.category ?? ('tajweed_phonetics' as const),
-        learningObjectives: l.learningObjectives ?? [],
-        mutunWitnesses: l.mutunWitnesses ?? [],
-      }));
-    return [...DEFAULT_TAJWEED_CURRICULUM, ...customV1];
+
+    const extractCustom = (list: TajweedLesson[] | null): TajweedLesson[] =>
+      (Array.isArray(list) ? list : [])
+        .filter((l) => l && typeof l.id === 'string' && l.id.startsWith('taj-custom-'))
+        .map((l) =>
+          normalizeTajweedLessonQuestions({
+            ...l,
+            unitId: l.unitId ?? 'unit-01',
+            unitNumber: l.unitNumber ?? 1,
+            unitTitle: l.unitTitle ?? 'أساسيات علم التجويد',
+            category: l.category ?? ('tajweed_phonetics' as const),
+            learningObjectives: l.learningObjectives ?? [],
+            mutunWitnesses: l.mutunWitnesses ?? [],
+          })
+        );
+
+    if (
+      storedRev === CURRENT_TAJWEED_CURRICULUM_REV &&
+      v2 &&
+      Array.isArray(v2) &&
+      v2.length >= DEFAULT_TAJWEED_CURRICULUM.length &&
+      v2[0]?.unitId
+    ) {
+      return v2.map(normalizeTajweedLessonQuestions);
+    }
+
+    const customLessonsMap = new Map<string, TajweedLesson>();
+    for (const c of extractCustom(v1)) customLessonsMap.set(c.id, c);
+    for (const c of extractCustom(v2)) customLessonsMap.set(c.id, c);
+
+    try {
+      localStorage.setItem(
+        STORAGE_TAJWEED_CURRICULUM_REV_KEY,
+        CURRENT_TAJWEED_CURRICULUM_REV
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    return [
+      ...DEFAULT_TAJWEED_CURRICULUM,
+      ...Array.from(customLessonsMap.values()),
+    ];
   });
-  const [tajweedProgress, setTajweedProgress] = useState<TajweedProgressMap>(
-    () => loadJsonStorage<TajweedProgressMap>(STORAGE_TAJWEED_PROGRESS_KEY, {})
-  );
+
   const [selectedTajweedId, setSelectedTajweedId] = useState(
     DEFAULT_TAJWEED_CURRICULUM[0].id
   );
 
   const [hadithEntries, setHadithEntries] = useState<DailyHadithDuaEntry[]>(
-    () =>
-      loadJsonStorage<DailyHadithDuaEntry[]>(
+    () => {
+      let storedRev: string | null = null;
+      try {
+        storedRev = localStorage.getItem(STORAGE_HADITH_ENTRIES_REV_KEY);
+      } catch {
+        storedRev = null;
+      }
+
+      const stored = loadJsonStorage<DailyHadithDuaEntry[] | null>(
         STORAGE_HADITH_ENTRIES_KEY,
-        DEFAULT_DAILY_HADITH_DUA
-      )
+        null
+      );
+
+      if (
+        storedRev === CURRENT_HADITH_ENTRIES_REV &&
+        Array.isArray(stored) &&
+        stored.length > 0
+      ) {
+        return stored;
+      }
+
+      const customEntries = (Array.isArray(stored) ? stored : []).filter(
+        (e) =>
+          e &&
+          typeof e.id === 'string' &&
+          !DEFAULT_DAILY_HADITH_DUA.some((d) => d.id === e.id)
+      );
+
+      try {
+        localStorage.setItem(
+          STORAGE_HADITH_ENTRIES_REV_KEY,
+          CURRENT_HADITH_ENTRIES_REV
+        );
+      } catch {
+        // Ignore storage errors
+      }
+
+      return [...DEFAULT_DAILY_HADITH_DUA, ...customEntries];
+    }
   );
+
+  // User-scoped state: defaults cleanly to Transient Guest Mode (0 points, no permanent records)
+  const [settings, setSettings] = useState<UserSettings>(() =>
+    createGuestUserSettings()
+  );
+  const [pointsLedger, setPointsLedger] = useState<PointsLedger>(() =>
+    createZeroPointsLedger()
+  );
+  const [plans, setPlans] = useState<MemorizationPlan[]>(() => [
+    createCleanDefaultPlan(),
+  ]);
+  const [activePlanId, setActivePlanId] = useState<string>('plan-default-112');
+  const [mistakeQueue, setMistakeQueue] = useState<MistakeQueueItem[]>([]);
+  const [completedSessions, setCompletedSessions] = useState<
+    CompletedSessionRecord[]
+  >([]);
+  const [smartMemory, setSmartMemory] = useState<SmartReviewMemory>(() =>
+    createEmptySmartMemory()
+  );
+  const [quranPageHifzState, setQuranPageHifzState] =
+    useState<QuranPageHifzState>(() => createEmptyQuranPageState());
+  const [tajweedProgress, setTajweedProgress] = useState<TajweedProgressMap>(
+    {}
+  );
+  const [hadithUserState, setHadithUserState] =
+    useState<HadithUserProgressState>(() => createZeroHadithUserState('guest'));
   const [favoriteHadithDuaIds, setFavoriteHadithDuaIds] = useState<string[]>(
-    () =>
-      loadJsonStorage<string[]>(STORAGE_HADITH_FAVORITES_KEY, [
-        'hadith:day-entry-1',
-        'dua:day-entry-1',
-      ])
+    []
   );
   const [savedLibraryRecords, setSavedLibraryRecords] = useState<
     HadithLibraryRecord[]
-  >(() =>
-    loadJsonStorage<HadithLibraryRecord[]>(
-      STORAGE_SAVED_LIBRARY_HADITHS_KEY,
-      []
-    )
+  >([]);
+  const [dailyCheckin, setDailyCheckin] = useState<DailyMotivationCheckin>(() =>
+    createDefaultDailyCheckin(getTodayDateKey())
   );
-  const [recitationSessionsCount, setRecitationSessionsCount] = useState(3);
-
-  const [initialMotivation] = useState(() => {
-    const today = getTodayDateKey();
-    const storedBase = loadJsonStorage<number>(STORAGE_BASE_POINTS_KEY, 145);
-    const storedCheckin = loadJsonStorage<DailyMotivationCheckin | null>(
-      STORAGE_DAILY_CHECKIN_KEY,
-      null
-    );
-    if (!storedCheckin) {
-      return {
-        basePoints: storedBase,
-        checkin: createDefaultDailyCheckin(today),
-      };
-    }
-    if (storedCheckin.dateKey !== today) {
-      const prevSummary = calculateDailyWirdProgress(storedCheckin);
-      return {
-        basePoints: storedBase + prevSummary.pointsToday,
-        checkin: createDefaultDailyCheckin(today),
-      };
-    }
-    return {
-      basePoints: storedBase,
-      checkin: storedCheckin,
-    };
-  });
-
-  const [baseGentlePoints] = useState<number>(initialMotivation.basePoints);
-  const [activeDaysCount, setActiveDaysCount] = useState<number>(() =>
-    loadJsonStorage<number>(STORAGE_ACTIVE_DAYS_KEY, 7)
-  );
-  const [lastActiveDate, setLastActiveDate] = useState<string>(() =>
-    loadJsonStorage<string>(STORAGE_LAST_ACTIVE_DATE_KEY, '')
-  );
-  const [dailyCheckin, setDailyCheckin] = useState<DailyMotivationCheckin>(
-    initialMotivation.checkin
-  );
-
+  const [activeDaysCount, setActiveDaysCount] = useState<number>(0);
+  const [lastActiveDate, setLastActiveDate] = useState<string>('');
+  const [recitationSessionsCount, setRecitationSessionsCount] =
+    useState<number>(0);
   const [personalGoals, setPersonalGoals] = useState<PersonalGoal[]>(() =>
-    loadJsonStorage<PersonalGoal[]>(
-      STORAGE_PERSONAL_GOALS_KEY,
-      DEFAULT_PERSONAL_GOALS
-    )
+    DEFAULT_PERSONAL_GOALS.map((g) => ({
+      ...g,
+      currentCount: 0,
+      completed: false,
+    }))
   );
-  const [smartMemory, setSmartMemory] = useState<SmartReviewMemory>(() =>
-    loadJsonStorage<SmartReviewMemory>(
-      STORAGE_SMART_MEMORY_KEY,
-      DEFAULT_SMART_MEMORY
-    )
+  const [voiceRecitationResults, setVoiceRecitationResults] = useState<
+    VoiceRecitationResultRecord[]
+  >([]);
+
+  // Track whether authenticated snapshot has finished hydrating to avoid overwriting server state during login switch
+  const hydratedAccountRef = useRef<string | null>(null);
+  const syncTimeoutRef = useRef<number | null>(null);
+
+  const buildCurrentSnapshot = useCallback((): AccountProgressSnapshot => {
+    const approvedPages = Object.values(quranPageHifzState.masteredPages).filter(
+      (p) => p.approved
+    ).length;
+    const masteredHadiths = Object.values(hadithUserState.records).filter(
+      (r) => r.initialMasteredAt !== null
+    ).length;
+    const passedTajweed = Object.values(tajweedProgress).filter(
+      (t) => t.passed
+    ).length;
+    const normalizedLedger = normalizePointsLedgerForDate(pointsLedger);
+
+    return {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      settings,
+      pointsLedger: normalizedLedger,
+      plans,
+      activePlanId,
+      mistakeQueue,
+      completedSessions,
+      smartMemory,
+      quranPageHifzState,
+      tajweedProgress,
+      hadithUserState,
+      favoriteHadithDuaIds,
+      savedLibraryRecords,
+      dailyCheckin,
+      activeDaysCount,
+      lastActiveDate,
+      recitationSessionsCount,
+      personalGoals,
+      voiceRecitationResults,
+      progressLevelLabel: computeProgressLevelLabel({
+        totalPoints: normalizedLedger.totalPoints,
+        approvedPages,
+        masteredHadiths,
+        passedTajweed,
+      }),
+    };
+  }, [
+    settings,
+    pointsLedger,
+    plans,
+    activePlanId,
+    mistakeQueue,
+    completedSessions,
+    smartMemory,
+    quranPageHifzState,
+    tajweedProgress,
+    hadithUserState,
+    favoriteHadithDuaIds,
+    savedLibraryRecords,
+    dailyCheckin,
+    activeDaysCount,
+    lastActiveDate,
+    recitationSessionsCount,
+    personalGoals,
+    voiceRecitationResults,
+  ]);
+
+  const hydrateFromServerSnapshot = useCallback(
+    (user: AuthUser, snapshot: AccountProgressSnapshot) => {
+      hydratedAccountRef.current = null;
+      const today = getTodayDateKey();
+      const loadedCheckin = snapshot.dailyCheckin
+        ? snapshot.dailyCheckin.dateKey === today
+          ? snapshot.dailyCheckin
+          : createDefaultDailyCheckin(today)
+        : createDefaultDailyCheckin(today);
+
+      setSettings({
+        ...INITIAL_SETTINGS,
+        ...(snapshot.settings ?? {}),
+        userName: snapshot.settings?.userName || user.name,
+      });
+      setPointsLedger(
+        normalizePointsLedgerForDate(
+          snapshot.pointsLedger ?? createZeroPointsLedger()
+        )
+      );
+      setPlans(
+        Array.isArray(snapshot.plans) && snapshot.plans.length > 0
+          ? snapshot.plans
+          : [createCleanDefaultPlan()]
+      );
+      setActivePlanId(snapshot.activePlanId || 'plan-default-112');
+      setMistakeQueue(
+        Array.isArray(snapshot.mistakeQueue) ? snapshot.mistakeQueue : []
+      );
+      setCompletedSessions(
+        Array.isArray(snapshot.completedSessions)
+          ? snapshot.completedSessions
+          : []
+      );
+      setSmartMemory(snapshot.smartMemory ?? createEmptySmartMemory());
+      setQuranPageHifzState(
+        snapshot.quranPageHifzState ?? createEmptyQuranPageState()
+      );
+      setTajweedProgress(snapshot.tajweedProgress ?? {});
+      setHadithUserState({
+        ...(snapshot.hadithUserState ?? createZeroHadithUserState(user.id)),
+        userId: user.id,
+      });
+      setFavoriteHadithDuaIds(
+        Array.isArray(snapshot.favoriteHadithDuaIds)
+          ? snapshot.favoriteHadithDuaIds
+          : []
+      );
+      setSavedLibraryRecords(
+        Array.isArray(snapshot.savedLibraryRecords)
+          ? snapshot.savedLibraryRecords
+          : []
+      );
+      setDailyCheckin(loadedCheckin);
+      setActiveDaysCount(snapshot.activeDaysCount ?? 0);
+      setLastActiveDate(snapshot.lastActiveDate ?? '');
+      setRecitationSessionsCount(snapshot.recitationSessionsCount ?? 0);
+      setPersonalGoals(
+        Array.isArray(snapshot.personalGoals) && snapshot.personalGoals.length > 0
+          ? snapshot.personalGoals
+          : DEFAULT_PERSONAL_GOALS.map((g) => ({
+              ...g,
+              currentCount: 0,
+              completed: false,
+            }))
+      );
+      setVoiceRecitationResults(
+        Array.isArray(snapshot.voiceRecitationResults)
+          ? snapshot.voiceRecitationResults
+          : []
+      );
+
+      // Enable syncing after React applies state
+      window.setTimeout(() => {
+        hydratedAccountRef.current = user.id;
+      }, 0);
+    },
+    []
   );
 
+  const resetToCleanGuestState = useCallback(() => {
+    hydratedAccountRef.current = null;
+    if (syncTimeoutRef.current !== null) {
+      window.clearTimeout(syncTimeoutRef.current);
+      syncTimeoutRef.current = null;
+    }
+    setSettings(createGuestUserSettings());
+    setPointsLedger(createZeroPointsLedger());
+    setPlans([createCleanDefaultPlan()]);
+    setActivePlanId('plan-default-112');
+    setMistakeQueue([]);
+    setCompletedSessions([]);
+    setSmartMemory(createEmptySmartMemory());
+    setQuranPageHifzState(createEmptyQuranPageState());
+    setTajweedProgress({});
+    setHadithUserState(createZeroHadithUserState('guest'));
+    setFavoriteHadithDuaIds([]);
+    setSavedLibraryRecords([]);
+    setDailyCheckin(createDefaultDailyCheckin(getTodayDateKey()));
+    setActiveDaysCount(0);
+    setLastActiveDate('');
+    setRecitationSessionsCount(0);
+    setPersonalGoals(
+      DEFAULT_PERSONAL_GOALS.map((g) => ({
+        ...g,
+        currentCount: 0,
+        completed: false,
+      }))
+    );
+    setVoiceRecitationResults([]);
+    navigateTo('home');
+  }, [navigateTo]);
+
+  useEffect(() => {
+    return subscribeAuthSync({
+      onHydrateSnapshot: hydrateFromServerSnapshot,
+      onResetToGuest: resetToCleanGuestState,
+      onNavigateToScreen: navigateTo,
+    });
+  }, [
+    subscribeAuthSync,
+    hydrateFromServerSnapshot,
+    resetToCleanGuestState,
+    navigateTo,
+  ]);
+
+  // Persist dark mode class
   useEffect(() => {
     const root = document.documentElement;
     if (settings.darkMode) {
@@ -219,79 +505,85 @@ export default function App() {
     }
   }, [settings.darkMode]);
 
+  // Persist non-user-specific curriculum customizations cleanly
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_PLANS_KEY, JSON.stringify(plans));
-      localStorage.setItem(STORAGE_ACTIVE_PLAN_KEY, JSON.stringify(activePlanId));
-      localStorage.setItem(STORAGE_MISTAKES_KEY, JSON.stringify(mistakeQueue));
-      localStorage.setItem(
-        STORAGE_SESSIONS_KEY,
-        JSON.stringify(completedSessions)
-      );
       localStorage.setItem(
         STORAGE_TAJWEED_LESSONS_KEY,
         JSON.stringify(tajweedLessons)
       );
       localStorage.setItem(
-        STORAGE_TAJWEED_PROGRESS_KEY,
-        JSON.stringify(tajweedProgress)
+        STORAGE_TAJWEED_CURRICULUM_REV_KEY,
+        CURRENT_TAJWEED_CURRICULUM_REV
       );
       localStorage.setItem(
         STORAGE_HADITH_ENTRIES_KEY,
         JSON.stringify(hadithEntries)
       );
-      localStorage.setItem(
-        STORAGE_HADITH_FAVORITES_KEY,
-        JSON.stringify(favoriteHadithDuaIds)
-      );
-      localStorage.setItem(
-        STORAGE_SAVED_LIBRARY_HADITHS_KEY,
-        JSON.stringify(savedLibraryRecords)
-      );
-      localStorage.setItem(
-        STORAGE_DAILY_CHECKIN_KEY,
-        JSON.stringify(dailyCheckin)
-      );
-      localStorage.setItem(
-        STORAGE_BASE_POINTS_KEY,
-        JSON.stringify(baseGentlePoints)
-      );
-      localStorage.setItem(
-        STORAGE_ACTIVE_DAYS_KEY,
-        JSON.stringify(activeDaysCount)
-      );
-      localStorage.setItem(
-        STORAGE_LAST_ACTIVE_DATE_KEY,
-        JSON.stringify(lastActiveDate)
-      );
-      localStorage.setItem(
-        STORAGE_PERSONAL_GOALS_KEY,
-        JSON.stringify(personalGoals)
-      );
-      localStorage.setItem(
-        STORAGE_SMART_MEMORY_KEY,
-        JSON.stringify(smartMemory)
-      );
     } catch {
       // Ignore storage quota errors
     }
-  }, [
-    plans,
-    activePlanId,
-    mistakeQueue,
-    completedSessions,
-    tajweedLessons,
-    tajweedProgress,
-    hadithEntries,
-    favoriteHadithDuaIds,
-    savedLibraryRecords,
-    dailyCheckin,
-    baseGentlePoints,
-    activeDaysCount,
-    lastActiveDate,
-    personalGoals,
-    smartMemory,
-  ]);
+  }, [tajweedLessons, hadithEntries]);
+
+  // Debounced server sync strictly for authenticated user account
+  useEffect(() => {
+    if (!isAuthenticated || !authUser) return;
+    if (hydratedAccountRef.current !== authUser.id) return;
+
+    if (syncTimeoutRef.current !== null) {
+      window.clearTimeout(syncTimeoutRef.current);
+    }
+    const snapshot = buildCurrentSnapshot();
+    syncTimeoutRef.current = window.setTimeout(() => {
+      void authFetch('/api/account/data', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ snapshot }),
+      }).catch(() => {});
+    }, 350);
+
+    return () => {
+      if (syncTimeoutRef.current !== null) {
+        window.clearTimeout(syncTimeoutRef.current);
+        syncTimeoutRef.current = null;
+      }
+    };
+  }, [isAuthenticated, authUser, buildCurrentSnapshot, authFetch]);
+
+  const flushAndLogout = useCallback(async () => {
+    await logout(async () => {
+      if (!isAuthenticated || !authUser) return;
+      const snapshot = buildCurrentSnapshot();
+      await authFetch('/api/account/data', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ snapshot }),
+      });
+    });
+  }, [logout, isAuthenticated, authUser, buildCurrentSnapshot, authFetch]);
+
+  const awardPointsIfAuthenticated = useCallback(
+    (delta: number) => {
+      if (!isAuthenticated) {
+        openPointsAuthPrompt();
+        return false;
+      }
+      if (delta > 0) {
+        setPointsLedger((prev) => awardPointsToLedger(prev, delta));
+      }
+      return true;
+    },
+    [isAuthenticated, openPointsAuthPrompt]
+  );
+
+  const markTodayActiveIfAuthenticated = useCallback(() => {
+    if (!isAuthenticated) return;
+    const today = getTodayDateKey();
+    if (lastActiveDate !== today) {
+      setLastActiveDate(today);
+      setActiveDaysCount((c) => c + 1);
+    }
+  }, [isAuthenticated, lastActiveDate]);
 
   const fontSizeClass = useMemo(() => {
     if (settings.fontScale === 'xlarge') return 'text-xl';
@@ -318,6 +610,27 @@ export default function App() {
     return Math.min(100, Math.round(planRatio + tajweedRatio));
   }, [completedDaysCount, totalDaysCount, completedTajweedCount]);
 
+  const progressLevelLabel = useMemo(() => {
+    const approvedPages = Object.values(quranPageHifzState.masteredPages).filter(
+      (p) => p.approved
+    ).length;
+    const masteredHadiths = Object.values(hadithUserState.records).filter(
+      (r) => r.initialMasteredAt !== null
+    ).length;
+    return computeProgressLevelLabel({
+      totalPoints: isAuthenticated ? pointsLedger.totalPoints : 0,
+      approvedPages,
+      masteredHadiths,
+      passedTajweed: completedTajweedCount,
+    });
+  }, [
+    isAuthenticated,
+    pointsLedger.totalPoints,
+    quranPageHifzState.masteredPages,
+    hadithUserState.records,
+    completedTajweedCount,
+  ]);
+
   const handleCreatePlan = (newPlan: MemorizationPlan) => {
     setPlans((prev) => [newPlan, ...prev]);
     setActivePlanId(newPlan.id);
@@ -339,25 +652,26 @@ export default function App() {
     });
   };
 
-  const markTodayActive = () => {
-    const today = getTodayDateKey();
-    if (lastActiveDate !== today) {
-      setLastActiveDate(today);
-      setActiveDaysCount((c) => c + 1);
-    }
-  };
-
   const handleRecordSession = (
     planId: string | null,
     dayNumber: number | null,
     record: CompletedSessionRecord
   ) => {
+    // Allow transient UI feedback in guest mode, but DO NOT earn/save points or permanent completion records
+    if (!isAuthenticated) {
+      openPointsAuthPrompt();
+      return;
+    }
+
     setCompletedSessions((prev) => [record, ...prev]);
     setDailyCheckin((prev) => ({
       ...prev,
       wirdMemorizationDone: true,
     }));
-    markTodayActive();
+    markTodayActiveIfAuthenticated();
+    const earned = record.mode === 'reading' ? 20 : 30;
+    setPointsLedger((prev) => awardPointsToLedger(prev, earned));
+
     if (planId && dayNumber !== null) {
       setPlans((prev) =>
         prev.map((plan) => {
@@ -447,6 +761,9 @@ export default function App() {
   };
 
   const handleMarkTajweedPractice = (lessonId: string) => {
+    if (!awardPointsIfAuthenticated(15)) {
+      return;
+    }
     setTajweedProgress((prev) => ({
       ...prev,
       [lessonId]: {
@@ -459,7 +776,7 @@ export default function App() {
       ...prev,
       wirdTajweedDone: true,
     }));
-    markTodayActive();
+    markTodayActiveIfAuthenticated();
   };
 
   const handleRecordTajweedQuiz = (
@@ -467,6 +784,9 @@ export default function App() {
     scorePct: number,
     passed: boolean
   ) => {
+    if (!awardPointsIfAuthenticated(passed ? 25 : 10)) {
+      return;
+    }
     setTajweedProgress((prev) => {
       const current = prev[lessonId];
       return {
@@ -482,15 +802,16 @@ export default function App() {
       ...prev,
       wirdTajweedDone: true,
     }));
-    markTodayActive();
+    markTodayActiveIfAuthenticated();
   };
 
   const handleSaveTajweedLesson = (lesson: TajweedLesson, isNew: boolean) => {
+    const normalized = normalizeTajweedLessonQuestions(lesson);
     setTajweedLessons((prev) => {
-      if (isNew) return [...prev, lesson];
-      return prev.map((l) => (l.id === lesson.id ? lesson : l));
+      if (isNew) return [...prev, normalized];
+      return prev.map((l) => (l.id === normalized.id ? normalized : l));
     });
-    setSelectedTajweedId(lesson.id);
+    setSelectedTajweedId(normalized.id);
   };
 
   const handleDeleteTajweedLesson = (lessonId: string) => {
@@ -514,11 +835,13 @@ export default function App() {
         ? prev.filter((k) => k !== favoriteKey)
         : [...prev, favoriteKey]
     );
-    setDailyCheckin((prev) => ({
-      ...prev,
-      wirdHadithDuaDone: true,
-    }));
-    markTodayActive();
+    if (isAuthenticated) {
+      setDailyCheckin((prev) => ({
+        ...prev,
+        wirdHadithDuaDone: true,
+      }));
+      markTodayActiveIfAuthenticated();
+    }
   };
 
   const handleToggleSaveLibraryRecord = (record: HadithLibraryRecord) => {
@@ -527,11 +850,13 @@ export default function App() {
         ? prev.filter((r) => r.id !== record.id)
         : [record, ...prev]
     );
-    setDailyCheckin((prev) => ({
-      ...prev,
-      wirdHadithDuaDone: true,
-    }));
-    markTodayActive();
+    if (isAuthenticated) {
+      setDailyCheckin((prev) => ({
+        ...prev,
+        wirdHadithDuaDone: true,
+      }));
+      markTodayActiveIfAuthenticated();
+    }
   };
 
   const handleSaveHadithDuaEntry = (
@@ -555,6 +880,72 @@ export default function App() {
     setHadithEntries(DEFAULT_DAILY_HADITH_DUA);
   };
 
+  const handleUpdateSettings = (next: UserSettings) => {
+    setSettings(next);
+  };
+
+  const handleUpdateHadithUserState = (next: HadithUserProgressState) => {
+    const prevCounts = countHadithAttempts(hadithUserState);
+    const nextCounts = countHadithAttempts(next);
+    const hasNewAttempt = nextCounts.attempts > prevCounts.attempts;
+    const hasNewMastery = nextCounts.mastered > prevCounts.mastered;
+    const hasNewRead = nextCounts.reads > prevCounts.reads;
+
+    if (!isAuthenticated) {
+      // Guest may browse and practice written tests transiently in memory, but cannot earn points or permanent mastery progress
+      setHadithUserState(next);
+      if (hasNewAttempt || hasNewMastery) {
+        openPointsAuthPrompt();
+      }
+      return;
+    }
+
+    setHadithUserState(next);
+    let earned = 0;
+    if (hasNewMastery) earned = 30;
+    else if (hasNewAttempt) earned = 20;
+    else if (hasNewRead) earned = 5;
+
+    if (earned > 0) {
+      setPointsLedger((prev) => awardPointsToLedger(prev, earned));
+      setDailyCheckin((prev) => ({
+        ...prev,
+        wirdHadithDuaDone: true,
+      }));
+      markTodayActiveIfAuthenticated();
+    }
+  };
+
+  const handleRecordVoiceResult = (
+    report: RecitationAnalysisReport,
+    title: string
+  ) => {
+    if (!isAuthenticated) return;
+    const record: VoiceRecitationResultRecord = {
+      id: `vr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      subjectMode: report.subjectMode === 'hadith' ? 'hadith' : 'quran',
+      title,
+      scorePct: report.memorizationScorePct ?? 0,
+      confirmedErrorCount: report.confirmedErrorCount ?? 0,
+      evaluationStatus: report.evaluationStatus ?? 'needs_review',
+      summary:
+        report.memorizationSummary ||
+        `درجة التسميع الصوتي: ${report.memorizationScorePct ?? 0}%`,
+      recordedAt: new Date().toISOString(),
+    };
+    setVoiceRecitationResults((prev) => [record, ...prev].slice(0, 60));
+    if (report.canFinalizeScore !== false) {
+      setPointsLedger((prev) => awardPointsToLedger(prev, 25));
+      markTodayActiveIfAuthenticated();
+    }
+  };
+
+  const handleOpenHadithMemorize = () => {
+    setRequestedHadithViewMode('memorize');
+    navigateTo('hadith_dua');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleToggleWirdItem = (
     key:
       | 'wirdMemorizationDone'
@@ -562,26 +953,49 @@ export default function App() {
       | 'wirdRecitationDone'
       | 'wirdHadithDuaDone'
   ) => {
-    setDailyCheckin((prev) => {
-      const nextValue = !prev[key];
-      if (nextValue) markTodayActive();
-      return {
-        ...prev,
-        [key]: nextValue,
-      };
-    });
+    if (!isAuthenticated) {
+      openPointsAuthPrompt();
+      return;
+    }
+    const ptsMap: Record<typeof key, number> = {
+      wirdMemorizationDone: 30,
+      wirdTajweedDone: 25,
+      wirdRecitationDone: 25,
+      wirdHadithDuaDone: 20,
+    };
+    const wasDone = dailyCheckin[key];
+    setDailyCheckin((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+    if (!wasDone) {
+      setPointsLedger((prev) => awardPointsToLedger(prev, ptsMap[key]));
+      markTodayActiveIfAuthenticated();
+    }
   };
 
   const handleToggleRestDay = () => {
+    if (!isAuthenticated) {
+      openPointsAuthPrompt();
+      return;
+    }
+    const wasTaken = dailyCheckin.restDayTaken;
     setDailyCheckin((prev) => ({
       ...prev,
       restDayTaken: !prev.restDayTaken,
     }));
+    if (!wasTaken) {
+      setPointsLedger((prev) => awardPointsToLedger(prev, 10));
+    }
   };
 
   const handleAddPersonalGoal = (
     goalData: Omit<PersonalGoal, 'id' | 'createdAt' | 'completed'>
   ) => {
+    if (!isAuthenticated) {
+      openPointsAuthPrompt();
+      return;
+    }
     const newGoal: PersonalGoal = {
       ...goalData,
       id: `pg-${Date.now()}`,
@@ -592,6 +1006,10 @@ export default function App() {
   };
 
   const handleIncrementPersonalGoal = (goalId: string, delta: number) => {
+    if (!isAuthenticated) {
+      openPointsAuthPrompt();
+      return;
+    }
     setPersonalGoals((prev) =>
       prev.map((goal) => {
         if (goal.id !== goalId) return goal;
@@ -609,16 +1027,31 @@ export default function App() {
         ...prev,
         bonusPoints: prev.bonusPoints + 5,
       }));
-      markTodayActive();
+      setPointsLedger((prev) => awardPointsToLedger(prev, 10));
+      markTodayActiveIfAuthenticated();
     }
   };
 
   const handleDeletePersonalGoal = (goalId: string) => {
+    if (!isAuthenticated) {
+      openPointsAuthPrompt();
+      return;
+    }
     setPersonalGoals((prev) => prev.filter((g) => g.id !== goalId));
   };
 
   const handleResetPersonalGoals = () => {
-    setPersonalGoals(DEFAULT_PERSONAL_GOALS);
+    if (!isAuthenticated) {
+      openPointsAuthPrompt();
+      return;
+    }
+    setPersonalGoals(
+      DEFAULT_PERSONAL_GOALS.map((g) => ({
+        ...g,
+        currentCount: 0,
+        completed: false,
+      }))
+    );
   };
 
   const dailySummary = useMemo(
@@ -626,7 +1059,14 @@ export default function App() {
     [dailyCheckin]
   );
 
-  const totalGentlePoints = baseGentlePoints + dailySummary.pointsToday;
+  const normalizedPointsLedger = useMemo(
+    () => normalizePointsLedgerForDate(pointsLedger),
+    [pointsLedger]
+  );
+
+  const totalGentlePoints = isAuthenticated
+    ? normalizedPointsLedger.totalPoints
+    : 0;
 
   const encouragement = useMemo(
     () =>
@@ -649,9 +1089,10 @@ export default function App() {
     return INITIAL_ACHIEVEMENTS.map((badge) => {
       if (badge.id === 'ach-1') {
         const unlocked =
-          completedSessions.length > 0 ||
-          completedDaysCount > 0 ||
-          dailySummary.completedItems > 0;
+          isAuthenticated &&
+          (completedSessions.length > 0 ||
+            completedDaysCount > 0 ||
+            dailySummary.completedItems > 0);
         return {
           ...badge,
           unlocked,
@@ -659,45 +1100,45 @@ export default function App() {
         };
       }
       if (badge.id === 'ach-daily-wird') {
-        const unlocked = dailySummary.completedItems >= 3;
+        const unlocked = isAuthenticated && dailySummary.completedItems >= 3;
         return {
           ...badge,
           unlocked,
           progressLabel: unlocked
             ? 'مكتمل اليوم'
-            : `${dailySummary.completedItems} / 3 عناصر`,
+            : `${isAuthenticated ? dailySummary.completedItems : 0} / 3 عناصر`,
         };
       }
       if (badge.id === 'ach-2') {
-        const unlocked = activeDaysCount >= 5;
+        const unlocked = isAuthenticated && activeDaysCount >= 5;
         return {
           ...badge,
           unlocked,
-          progressLabel: unlocked ? `${activeDaysCount} / 5 أيام` : `${activeDaysCount} / 5 أيام`,
+          progressLabel: `${isAuthenticated ? activeDaysCount : 0} / 5 أيام`,
         };
       }
       if (badge.id === 'ach-3') {
-        const unlocked = completedTajweedCount >= 3;
+        const unlocked = isAuthenticated && completedTajweedCount >= 3;
         return {
           ...badge,
           unlocked,
           progressLabel: unlocked
             ? 'مكتمل'
-            : `${completedTajweedCount} / 3 دروس`,
+            : `${isAuthenticated ? completedTajweedCount : 0} / 3 دروس`,
         };
       }
       if (badge.id === 'ach-4') {
-        const unlocked = recitationSessionsCount >= 5;
+        const unlocked = isAuthenticated && recitationSessionsCount >= 5;
         return {
           ...badge,
           unlocked,
           progressLabel: unlocked
             ? 'مكتمل'
-            : `${recitationSessionsCount} / 5 جلسات`,
+            : `${isAuthenticated ? recitationSessionsCount : 0} / 5 جلسات`,
         };
       }
       if (badge.id === 'ach-monthly-companion') {
-        const unlocked = totalGentlePoints >= 200;
+        const unlocked = isAuthenticated && totalGentlePoints >= 200;
         return {
           ...badge,
           unlocked,
@@ -707,26 +1148,27 @@ export default function App() {
         };
       }
       if (badge.id === 'ach-monthly-goals') {
-        const unlocked = completedGoalsCount >= 2;
+        const unlocked = isAuthenticated && completedGoalsCount >= 2;
         return {
           ...badge,
           unlocked,
           progressLabel: unlocked
             ? 'مكتمل'
-            : `${completedGoalsCount} / 2 هدف`,
+            : `${isAuthenticated ? completedGoalsCount : 0} / 2 هدف`,
         };
       }
       if (badge.id === 'ach-monthly-tajweed') {
-        const unlocked = tajweedPct >= 50;
+        const unlocked = isAuthenticated && tajweedPct >= 50;
         return {
           ...badge,
           unlocked,
-          progressLabel: `${tajweedPct}%`,
+          progressLabel: `${isAuthenticated ? tajweedPct : 0}%`,
         };
       }
       return badge;
     });
   }, [
+    isAuthenticated,
     completedSessions.length,
     completedDaysCount,
     dailySummary.completedItems,
@@ -738,11 +1180,23 @@ export default function App() {
     completedGoalsCount,
   ]);
 
+  const activeUserId = authUser?.id ?? 'guest';
+  const legacyProfileList: UserProfileMeta[] = useMemo(
+    () => [
+      {
+        userId: activeUserId,
+        userName: settings.userName,
+        createdAt: authUser?.createdAt ?? new Date().toISOString(),
+      },
+    ],
+    [activeUserId, settings.userName, authUser?.createdAt]
+  );
+
   if (currentScreen === 'welcome') {
     return (
       <WelcomeScreen
-        onStart={() => setCurrentScreen('home')}
-        onNavigate={(screen) => setCurrentScreen(screen)}
+        onStart={() => navigateTo('home')}
+        onNavigate={navigateTo}
       />
     );
   }
@@ -759,32 +1213,52 @@ export default function App() {
     <NavigationShell
       currentScreen={currentScreen}
       onNavigate={(screen) => {
-        setCurrentScreen(screen);
+        navigateTo(screen);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }}
     >
+      {currentScreen === 'auth' && (
+        <AuthScreen
+          onDoneNavigate={(dest) => {
+            navigateTo(dest);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      )}
+
       {currentScreen === 'home' && (
         <HomeScreen
           userName={settings.userName}
-          dailyCompletionPct={dailyCompletionPct}
-          completedDaysCount={completedDaysCount}
+          dailyCompletionPct={isAuthenticated ? dailyCompletionPct : 0}
+          completedDaysCount={isAuthenticated ? completedDaysCount : 0}
           totalDaysCount={totalDaysCount}
           activePlan={activePlan}
           mistakeQueueCount={mistakeQueue.length}
-          completedSessionsCount={completedSessions.length}
+          completedSessionsCount={isAuthenticated ? completedSessions.length : 0}
           todayTajweed={todayTajweed}
           todayHadithDua={todayHadithDua}
-          completedTajweedCount={completedTajweedCount}
-          activeDaysCount={activeDaysCount}
-          dailyPoints={dailySummary.pointsToday}
-          dailyWirdDoneCount={dailySummary.completedItems}
-          personalGoalsCompletedCount={completedGoalsCount}
+          completedTajweedCount={isAuthenticated ? completedTajweedCount : 0}
+          activeDaysCount={isAuthenticated ? activeDaysCount : 0}
+          dailyPoints={
+            isAuthenticated ? normalizedPointsLedger.dailyPoints : 0
+          }
+          dailyWirdDoneCount={isAuthenticated ? dailySummary.completedItems : 0}
+          personalGoalsCompletedCount={isAuthenticated ? completedGoalsCount : 0}
           personalGoalsTotalCount={personalGoals.length}
           encouragementTitle={encouragement.title}
-          recitationSessionsCount={recitationSessionsCount}
-          onNavigate={setCurrentScreen}
+          recitationSessionsCount={isAuthenticated ? recitationSessionsCount : 0}
+          onNavigate={navigateTo}
           onSelectTajweedLesson={(id) => setSelectedTajweedId(id)}
           fontSizeClass={fontSizeClass}
+          activeHadithIndex={hadithUserState.activeCurriculumIndex}
+          hadithMasteredCount={
+            isAuthenticated
+              ? Object.values(hadithUserState.records).filter(
+                  (r) => r.initialMasteredAt !== null
+                ).length
+              : 0
+          }
+          onOpenHadithMemorize={handleOpenHadithMemorize}
         />
       )}
 
@@ -804,6 +1278,14 @@ export default function App() {
           onAddMistake={handleAddMistake}
           onResolveMistake={handleResolveMistake}
           fontSizeClass={fontSizeClass}
+          activeUserId={activeUserId}
+          autoAdvanceQuranPages={settings.autoAdvanceQuranPages !== false}
+          onToggleAutoAdvanceQuranPages={(enabled) =>
+            handleUpdateSettings({ ...settings, autoAdvanceQuranPages: enabled })
+          }
+          quranPageHifzState={quranPageHifzState}
+          onUpdateQuranPageHifzState={setQuranPageHifzState}
+          onRecordVoiceResult={handleRecordVoiceResult}
         />
       )}
 
@@ -826,13 +1308,18 @@ export default function App() {
         <RecitationScreen
           activePlan={activePlan}
           onLogSession={() => {
+            if (!isAuthenticated) {
+              openPointsAuthPrompt();
+              return;
+            }
             setRecitationSessionsCount((c) => c + 1);
             setDailyCheckin((prev) => ({
               ...prev,
               wirdRecitationDone: true,
             }));
-            markTodayActive();
+            markTodayActiveIfAuthenticated();
           }}
+          onVoiceReportReady={handleRecordVoiceResult}
           sessionsCount={recitationSessionsCount}
           fontSizeClass={fontSizeClass}
         />
@@ -849,23 +1336,29 @@ export default function App() {
           onDeleteEntry={handleDeleteHadithDuaEntry}
           onResetEntries={handleResetHadithDuaEntries}
           fontSizeClass={fontSizeClass}
+          activeUserName={settings.userName}
+          hadithUserState={hadithUserState}
+          onUpdateHadithUserState={handleUpdateHadithUserState}
+          onOpenProfileSettings={() => navigateTo('profile')}
+          requestedViewMode={requestedHadithViewMode}
+          onClearRequestedViewMode={() => setRequestedHadithViewMode(null)}
         />
       )}
 
       {currentScreen === 'achievements' && (
         <AchievementsScreen
-          activeDaysCount={activeDaysCount}
+          activeDaysCount={isAuthenticated ? activeDaysCount : 0}
           totalGentlePoints={totalGentlePoints}
           dailyCheckin={dailyCheckin}
           onToggleWirdItem={handleToggleWirdItem}
           onToggleRestDay={handleToggleRestDay}
-          dailyCompletionPct={dailyCompletionPct}
-          completedTajweedCount={completedTajweedCount}
+          dailyCompletionPct={isAuthenticated ? dailyCompletionPct : 0}
+          completedTajweedCount={isAuthenticated ? completedTajweedCount : 0}
           totalTajweedCount={tajweedLessons.length}
-          recitationSessionsCount={recitationSessionsCount}
-          completedSessions={completedSessions}
+          recitationSessionsCount={isAuthenticated ? recitationSessionsCount : 0}
+          completedSessions={isAuthenticated ? completedSessions : []}
           tajweedLessons={tajweedLessons}
-          tajweedProgress={tajweedProgress}
+          tajweedProgress={isAuthenticated ? tajweedProgress : {}}
           weeklyStats={WEEKLY_STATS}
           previousMonthSnapshot={PREVIOUS_MONTH_BASELINE}
           badges={dynamicBadges}
@@ -874,15 +1367,35 @@ export default function App() {
           onIncrementGoal={handleIncrementPersonalGoal}
           onDeleteGoal={handleDeletePersonalGoal}
           onResetGoals={handleResetPersonalGoals}
-          onNavigate={setCurrentScreen}
+          onNavigate={navigateTo}
+          isAuthenticated={isAuthenticated}
+          onNavigateToAuth={() => navigateToAuth('achievements')}
+          pointsLedger={normalizedPointsLedger}
+          voiceRecitationResults={
+            isAuthenticated ? voiceRecitationResults : []
+          }
+          progressLevelLabel={progressLevelLabel}
         />
       )}
 
       {currentScreen === 'profile' && (
         <ProfileSettingsScreen
           settings={settings}
-          onUpdateSettings={setSettings}
-          onNavigate={setCurrentScreen}
+          onUpdateSettings={handleUpdateSettings}
+          onNavigate={navigateTo}
+          userProfiles={legacyProfileList}
+          activeUserId={activeUserId}
+          onSwitchUserProfile={() => {}}
+          onCreateUserProfile={() => navigateToAuth('profile')}
+          hadithUserState={hadithUserState}
+          onUpdateHadithUserState={handleUpdateHadithUserState}
+          onOpenHadithMemorize={handleOpenHadithMemorize}
+          authUser={authUser}
+          isAuthenticated={isAuthenticated}
+          onNavigateToAuth={() => navigateToAuth('profile')}
+          onLogout={flushAndLogout}
+          pointsLedger={normalizedPointsLedger}
+          progressLevelLabel={progressLevelLabel}
         />
       )}
     </NavigationShell>

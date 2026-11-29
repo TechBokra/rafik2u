@@ -6,9 +6,11 @@ import {
   CheckCircle2,
   Compass,
   HeartHandshake,
+  LogIn,
   Mic,
   Sparkles,
 } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import {
   DailyHadithDuaEntry,
   MemorizationPlan,
@@ -37,6 +39,9 @@ interface HomeScreenProps {
   onNavigate: (screen: ScreenId) => void;
   onSelectTajweedLesson: (lessonId: string) => void;
   fontSizeClass: string;
+  activeHadithIndex?: number;
+  hadithMasteredCount?: number;
+  onOpenHadithMemorize?: () => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -60,7 +65,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigate,
   onSelectTajweedLesson,
   fontSizeClass,
+  activeHadithIndex = 1,
+  hadithMasteredCount = 0,
+  onOpenHadithMemorize,
 }) => {
+  const { isAuthenticated, navigateToAuth } = useAuth();
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset =
@@ -85,25 +94,41 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           <div className="lg:col-span-8 p-6 sm:p-8 flex flex-col justify-between gap-6">
             <div className="space-y-3">
-              <div className="text-sm text-[#D6A954] font-medium">
-                رسالة الترحيب ·{' '}
-                {new Date().toLocaleDateString('ar-EG', {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                })}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm text-[#D6A954] font-medium">
+                  رسالة الترحيب ·{' '}
+                  {new Date().toLocaleDateString('ar-EG', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                  })}
+                </div>
+
+                <span
+                  className={`px-3 py-1 rounded-lg text-xs font-bold ${
+                    isAuthenticated
+                      ? 'bg-[#1B6B46] text-[#FFFDF9]'
+                      : 'bg-[#0F2F22] text-[#D6A954] border border-[#C69749]/40'
+                  }`}
+                >
+                  {isAuthenticated ? 'مسجل الدخول' : 'وضع التصفح: ضيف'}
+                </span>
               </div>
               <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#FFFDF9] [text-wrap:balance]">
-                أهلاً بك يا {userName}، طاب يومك بذكر الله
+                {isAuthenticated
+                  ? `أهلاً بك يا ${userName}، طاب يومك بذكر الله`
+                  : 'أهلاً بك في رِفْق، طاب يومك بذكر الله'}
               </h2>
               <p
                 className={`${fontSizeClass} text-[#E5DDCC] max-w-2xl leading-relaxed`}
               >
-                جدّد نيتك واجعل لقرآنك وقتاً هادئاً اليوم؛ خطوة ثابتة كل يوم تُثمر حفظاً متيناً وتلاوة مطمئنة.
+                {isAuthenticated
+                  ? 'جدّد نيتك واجعل لقرآنك وقتاً هادئاً اليوم؛ خطوة ثابتة كل يوم تُثمر حفظاً متيناً وتلاوة مطمئنة.'
+                  : 'يمكنك تصفح القرآن والأحاديث ودروس التجويد والاختبارات الكتابية بحرية كضيف، أو تسجيل الدخول لحفظ نقاطك وتفعيل التسميع الصوتي.'}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4">
               <button
                 type="button"
                 onClick={() => onNavigate('memorization')}
@@ -121,6 +146,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <Mic className="w-4 h-4 text-[#D6A954]" aria-hidden="true" />
                 <span>التدريب على التلاوة</span>
               </button>
+
+              {!isAuthenticated && (
+                <button
+                  type="button"
+                  onClick={() => navigateToAuth('home')}
+                  className="min-h-[48px] px-5 py-3 rounded-xl bg-[#0F2F22] hover:bg-[#194432] border border-[#C69749]/60 text-[#D6A954] font-bold text-base transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" aria-hidden="true" />
+                  <span>تسجيل الدخول</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -294,17 +330,28 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {todayHadithDua.hadith.simpleExplanation}
             </p>
           </div>
-          <div className="pt-3 border-t border-[#ECE4D4] dark:border-[#214232] flex items-center justify-between gap-3">
+          <div className="pt-3 border-t border-[#ECE4D4] dark:border-[#214232] flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs sm:text-sm font-semibold text-[#1B6B46] dark:text-[#6EE7B7]">
               {todayHadithDua.hadith.authenticityGrade}
             </span>
-            <button
-              type="button"
-              onClick={() => onNavigate('hadith_dua')}
-              className="min-h-[44px] px-3 text-sm font-semibold text-[#133A2A] dark:text-[#D6A954] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              قراءة المزيد والاختبار
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {onOpenHadithMemorize && (
+                <button
+                  type="button"
+                  onClick={onOpenHadithMemorize}
+                  className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#133A2A] hover:bg-[#1B4D38] dark:bg-[#C69749] dark:text-[#133A2A] text-[#F7F3EA] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+                >
+                  حفظ حديث اليوم (#{activeHadithIndex} · متقن {hadithMasteredCount})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onNavigate('hadith_dua')}
+                className="min-h-[40px] px-3 text-sm font-semibold text-[#133A2A] dark:text-[#D6A954] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                قراءة المزيد والاختبار
+              </button>
+            </div>
           </div>
         </article>
 
@@ -376,7 +423,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   النقاط اليومية ووِرد اليوم
                 </div>
                 <div className="text-2xl font-bold text-[#133A2A] dark:text-[#D6A954] tabular-nums mt-1">
-                  +{dailyPoints} نقطة · {dailyWirdDoneCount}/4
+                  {isAuthenticated
+                    ? `+${dailyPoints} نقطة · ${dailyWirdDoneCount}/4`
+                    : '٠ نقطة (ضيف)'}
                 </div>
               </div>
               <div className="p-4 rounded-xl bg-[#F7F3EA] dark:bg-[#0F241A]">

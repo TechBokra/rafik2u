@@ -84,7 +84,10 @@ function renderAyahWithHighlight(
   const wordTokens: { rawIdx: number; norm: string }[] = [];
   rawParts.forEach((part, idx) => {
     if (part.trim()) {
-      wordTokens.push({ rawIdx: idx, norm: normalizeArabicToken(part) });
+      const norm = normalizeArabicToken(part);
+      if (norm) {
+        wordTokens.push({ rawIdx: idx, norm });
+      }
     }
   });
 
@@ -123,6 +126,18 @@ function renderAyahWithHighlight(
   return ayahText;
 }
 
+const QUESTION_TYPE_LABELS: Record<string, string> = {
+  multiple_choice: 'اختيار من متعدد',
+  true_false: 'صواب أم خطأ',
+  example_analysis: 'تحليل مثال تطبيقي',
+};
+
+const DIFFICULTY_LABELS: Record<string, string> = {
+  easy: 'تمهيدي',
+  medium: 'متوسط',
+  hard: 'تطبيقي متقدم',
+};
+
 export const TajweedScreen: React.FC<TajweedScreenProps> = ({
   lessons,
   progressMap,
@@ -139,8 +154,35 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
   const [mutunLibraryOpen, setMutunLibraryOpen] = useState(false);
   const [exploreAllMode, setExploreAllMode] = useState(false);
 
-  const [activeLevel, setActiveLevel] = useState<TajweedLevelNumber>(1);
-  const [activeUnitId, setActiveUnitId] = useState<string>('unit-01');
+  const [initialTarget] = useState(() => {
+    const ordered = [...lessons]
+      .map((l, idx) => ({ l, idx }))
+      .sort((a, b) =>
+        a.l.level !== b.l.level
+          ? a.l.level - b.l.level
+          : a.l.unitNumber !== b.l.unitNumber
+          ? a.l.unitNumber - b.l.unitNumber
+          : a.idx - b.idx
+      )
+      .map((x) => x.l);
+    const targetIdx = ordered.findIndex((l) => l.id === selectedLessonId);
+    if (
+      targetIdx === 0 ||
+      (targetIdx > 0 &&
+        (progressMap[ordered[targetIdx - 1].id]?.passed === true ||
+          progressMap[ordered[targetIdx].id]?.passed === true))
+    ) {
+      return ordered[targetIdx];
+    }
+    return ordered[0] ?? lessons[0];
+  });
+
+  const [activeLevel, setActiveLevel] = useState<TajweedLevelNumber>(
+    initialTarget?.level ?? 1
+  );
+  const [activeUnitId, setActiveUnitId] = useState<string>(
+    initialTarget?.unitId ?? 'unit-01'
+  );
   const [lessonTab, setLessonTab] = useState<'learn' | 'practice' | 'quiz'>(
     'learn'
   );
@@ -160,14 +202,59 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
   const [quizSubmitted, setQuizSubmitted] = useState(false);
 
+  // Explicit Comprehensive Level Exam Mode (separate from isolated lesson quizzes)
+  const [comprehensiveExamOpen, setComprehensiveExamOpen] = useState(false);
+  const [examAnswers, setExamAnswers] = useState<Record<string, number>>({});
+  const [examSubmitted, setExamSubmitted] = useState(false);
+
   const academyStats = useMemo(
     () => computeTajweedAcademyStats(lessons, progressMap),
     [lessons, progressMap]
   );
 
+  // Canonical sequential curriculum ordering across levels -> units -> lessons
+  const orderedLessons = useMemo(() => {
+    const withIdx = lessons.map((l, idx) => ({ l, idx }));
+    withIdx.sort((a, b) => {
+      if (a.l.level !== b.l.level) return a.l.level - b.l.level;
+      if (a.l.unitNumber !== b.l.unitNumber) return a.l.unitNumber - b.l.unitNumber;
+      return a.idx - b.idx;
+    });
+    return withIdx.map((x) => x.l);
+  }, [lessons]);
+
+  // Strict per-lesson sequential unlocking: lesson N opens only after lesson N-1 passes (unless exploreAllMode)
+  const lessonUnlockMap = useMemo(() => {
+    const map: Record<string, boolean> = {};
+    for (let i = 0; i < orderedLessons.length; i++) {
+      const lesson = orderedLessons[i];
+      if (exploreAllMode || i === 0) {
+        map[lesson.id] = true;
+      } else {
+        const prev = orderedLessons[i - 1];
+        map[lesson.id] =
+          progressMap[prev.id]?.passed === true ||
+          progressMap[lesson.id]?.passed === true;
+      }
+    }
+    return map;
+  }, [orderedLessons, progressMap, exploreAllMode]);
+
+  const isLessonUnlocked = (lessonId: string): boolean => {
+    if (exploreAllMode) return true;
+    return lessonUnlockMap[lessonId] === true;
+  };
+
+  const isUnitUnlocked = (unitId: string): boolean => {
+    if (exploreAllMode) return true;
+    const uLessons = orderedLessons.filter((l) => l.unitId === unitId);
+    if (uLessons.length === 0) return false;
+    return uLessons.some((l) => isLessonUnlocked(l.id));
+  };
+
   // Level Unlocking Logic: Level N unlocks only if all lessons in Level N-1 passed
   const isLevelPassed = (lvl: TajweedLevelNumber): boolean => {
-    const levelLessons = lessons.filter((l) => l.level === lvl);
+    const levelLessons = orderedLessons.filter((l) => l.level === lvl);
     if (levelLessons.length === 0) return true;
     return levelLessons.every((l) => progressMap[l.id]?.passed === true);
   };
@@ -195,23 +282,48 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
   }, [unitsInActiveLevel, activeUnitId]);
 
   const unitLessons = useMemo(
-    () => lessons.filter((l) => l.unitId === activeUnit.id),
-    [lessons, activeUnit.id]
+    () => orderedLessons.filter((l) => l.unitId === activeUnit.id),
+    [orderedLessons, activeUnit.id]
   );
 
   const activeLesson = useMemo(() => {
-    const foundInUnit = unitLessons.find((l) => l.id === selectedLessonId);
-    return foundInUnit ?? unitLessons[0] ?? lessons[0];
-  }, [unitLessons, selectedLessonId, lessons]);
+    const foundInUnit = unitLessons.find(
+      (l) => l.id === selectedLessonId && isLessonUnlocked(l.id)
+    );
+    if (foundInUnit) return foundInUnit;
+    const firstUnlockedInUnit = unitLessons.find((l) => isLessonUnlocked(l.id));
+    return firstUnlockedInUnit ?? unitLessons[0] ?? orderedLessons[0];
+  }, [unitLessons, selectedLessonId, orderedLessons, lessonUnlockMap, exploreAllMode]);
 
-  // Sync activeLevel & activeUnitId if parent directed to a specific lesson (e.g. from HomeScreen)
+  // Strict Lesson-to-Question Isolation: only questions belonging to activeLesson.id
+  const activeLessonQuizQuestions = useMemo(() => {
+    if (!activeLesson) return [];
+    return (activeLesson.quizQuestions ?? []).filter(
+      (q) => q.lessonId === activeLesson.id
+    );
+  }, [activeLesson]);
+
+  // Comprehensive Level Exam items (explicitly labeled by source lesson)
+  const comprehensiveExamItems = useMemo(() => {
+    const lvlLessons = orderedLessons.filter((l) => l.level === activeLevel);
+    return lvlLessons.flatMap((lesson) => {
+      const ownQs = (lesson.quizQuestions ?? []).filter(
+        (q) => q.lessonId === lesson.id
+      );
+      if (ownQs.length === 0) return [];
+      const pick = ownQs[0];
+      return [{ question: pick, lessonTitle: lesson.title, unitTitle: lesson.unitTitle }];
+    });
+  }, [orderedLessons, activeLevel]);
+
+  // Sync activeLevel & activeUnitId if parent directed to a specific unlocked lesson
   useEffect(() => {
-    const target = lessons.find((l) => l.id === selectedLessonId);
-    if (target && isLevelUnlocked(target.level)) {
+    const target = orderedLessons.find((l) => l.id === selectedLessonId);
+    if (target && isLevelUnlocked(target.level) && isLessonUnlocked(target.id)) {
       setActiveLevel(target.level);
       setActiveUnitId(target.unitId);
     }
-  }, [selectedLessonId, lessons]);
+  }, [selectedLessonId, orderedLessons, exploreAllMode, lessonUnlockMap]);
 
   // Fetch verified Quranic examples for the active lesson (Hafs 'an Asim)
   useEffect(() => {
@@ -263,24 +375,53 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
     setLessonTab('learn');
   }, [activeLesson?.id]);
 
+  // Reset comprehensive exam when changing level
+  useEffect(() => {
+    setExamAnswers({});
+    setExamSubmitted(false);
+  }, [activeLevel]);
+
+  const navigateToLesson = (lesson: TajweedLesson) => {
+    if (!exploreAllMode && !isLessonUnlocked(lesson.id)) return;
+    setComprehensiveExamOpen(false);
+    setActiveLevel(lesson.level);
+    setActiveUnitId(lesson.unitId);
+    onSelectLesson(lesson.id);
+  };
+
   const handleSelectLevel = (lvl: TajweedLevelNumber) => {
     if (!isLevelUnlocked(lvl)) return;
+    setComprehensiveExamOpen(false);
     setActiveLevel(lvl);
-    const firstUnit = TAJWEED_UNITS.find((u) => u.level === lvl);
-    if (firstUnit) {
-      setActiveUnitId(firstUnit.id);
-      const firstLesson = lessons.find((l) => l.unitId === firstUnit.id);
-      if (firstLesson) {
-        onSelectLesson(firstLesson.id);
+    const lvlUnits = TAJWEED_UNITS.filter((u) => u.level === lvl);
+    const firstUnlockedUnit =
+      lvlUnits.find((u) => isUnitUnlocked(u.id)) ?? lvlUnits[0];
+    if (firstUnlockedUnit) {
+      setActiveUnitId(firstUnlockedUnit.id);
+      const uLessons = orderedLessons.filter(
+        (l) => l.unitId === firstUnlockedUnit.id
+      );
+      const nextTarget =
+        uLessons.find((l) => isLessonUnlocked(l.id) && !progressMap[l.id]?.passed) ??
+        uLessons.find((l) => isLessonUnlocked(l.id)) ??
+        uLessons[0];
+      if (nextTarget) {
+        onSelectLesson(nextTarget.id);
       }
     }
   };
 
   const handleSelectUnit = (unitId: string) => {
+    if (!isUnitUnlocked(unitId)) return;
+    setComprehensiveExamOpen(false);
     setActiveUnitId(unitId);
-    const firstLesson = lessons.find((l) => l.unitId === unitId);
-    if (firstLesson) {
-      onSelectLesson(firstLesson.id);
+    const uLessons = orderedLessons.filter((l) => l.unitId === unitId);
+    const targetLesson =
+      uLessons.find((l) => isLessonUnlocked(l.id) && !progressMap[l.id]?.passed) ??
+      uLessons.find((l) => isLessonUnlocked(l.id)) ??
+      uLessons[0];
+    if (targetLesson) {
+      onSelectLesson(targetLesson.id);
     }
   };
 
@@ -298,9 +439,9 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
   };
 
   const handleSubmitLessonQuiz = () => {
-    if (!activeLesson) return;
-    const total = activeLesson.quizQuestions.length || 1;
-    const correctCount = activeLesson.quizQuestions.filter(
+    if (!activeLesson || activeLessonQuizQuestions.length === 0) return;
+    const total = activeLessonQuizQuestions.length;
+    const correctCount = activeLessonQuizQuestions.filter(
       (q) => quizAnswers[q.id] === q.correctIndex
     ).length;
     const scorePct = Math.round((correctCount / total) * 100);
@@ -562,26 +703,46 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
                   ٢. وحدات المستوى {activeLevel} ({unitsInActiveLevel.length} وحدات)
                 </span>
               </div>
-              <span className="text-xs text-[#6B6254] dark:text-[#BFB6A4]">
-                تظهر وحدات كل مستوى على حدة لتدرّج علمي مريح
-              </span>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setComprehensiveExamOpen((v) => !v)}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    comprehensiveExamOpen
+                      ? 'bg-[#C69749] text-[#133A2A]'
+                      : 'bg-[#EFE8D8] hover:bg-[#E4DAC4] dark:bg-[#1B3A2C] text-[#133A2A] dark:text-[#F7F3EA]'
+                  }`}
+                >
+                  <GraduationCap className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    {comprehensiveExamOpen
+                      ? 'العودة للدروس'
+                      : `الاختبار الشامل للمستوى ${activeLevel}`}
+                  </span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
               {unitsInActiveLevel.map((unit) => {
                 const stat = academyStats.unitStats[unit.id];
-                const isSelected = activeUnit.id === unit.id;
+                const isSelected = activeUnit.id === unit.id && !comprehensiveExamOpen;
                 const isRasm = unit.category === 'performance_and_rasm';
+                const unitUnlocked = isUnitUnlocked(unit.id);
 
                 return (
                   <button
                     key={unit.id}
                     type="button"
+                    disabled={!unitUnlocked}
                     onClick={() => handleSelectUnit(unit.id)}
-                    className={`rounded-2xl border p-4 text-right transition-colors flex flex-col justify-between gap-2.5 cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#F4EDE0] dark:bg-[#193B2C] border-[#C69749] text-[#133A2A] dark:text-[#F7F3EA]'
-                        : 'bg-[#FFFDF9] dark:bg-[#132B20] border-[#DFD6C5] dark:border-[#244736] hover:border-[#C69749] text-[#1A2A22] dark:text-[#F7F3EA]'
+                    className={`rounded-2xl border p-4 text-right transition-colors flex flex-col justify-between gap-2.5 ${
+                      !unitUnlocked
+                        ? 'bg-[#EFE8D8]/70 dark:bg-[#102219] border-[#DFD6C5] dark:border-[#1E3B2D] opacity-70 cursor-not-allowed text-[#6B6254]'
+                        : isSelected
+                        ? 'bg-[#F4EDE0] dark:bg-[#193B2C] border-[#C69749] text-[#133A2A] dark:text-[#F7F3EA] cursor-pointer'
+                        : 'bg-[#FFFDF9] dark:bg-[#132B20] border-[#DFD6C5] dark:border-[#244736] hover:border-[#C69749] text-[#1A2A22] dark:text-[#F7F3EA] cursor-pointer'
                     }`}
                   >
                     <div className="space-y-1">
@@ -589,9 +750,16 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
                         <span className="text-[#9C6F21] dark:text-[#D6A954]">
                           {isRasm ? 'مباحث الأداء والرسم' : `الوحدة ${unit.unitNumber}`}
                         </span>
-                        <span className="text-[#1B6B46] dark:text-[#6EE7B7] tabular-nums">
-                          إتقان {stat?.masteryPct ?? 0}%
-                        </span>
+                        {!unitUnlocked ? (
+                          <span className="inline-flex items-center gap-1 text-[#8C8373]">
+                            <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>مغلقة</span>
+                          </span>
+                        ) : (
+                          <span className="text-[#1B6B46] dark:text-[#6EE7B7] tabular-nums">
+                            إتقان {stat?.masteryPct ?? 0}%
+                          </span>
+                        )}
                       </div>
 
                       <div className="font-bold text-sm leading-snug">
@@ -621,7 +789,8 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
           </section>
 
           {/* Unit 13 Explicit Epistemological Classification Banner */}
-          {activeUnit.category === 'performance_and_rasm' &&
+          {!comprehensiveExamOpen &&
+            activeUnit.category === 'performance_and_rasm' &&
             activeUnit.categoryNotice && (
               <div className="rounded-2xl bg-[#F4EDE0] dark:bg-[#193729] border border-[#C69749] p-4 flex items-start gap-3">
                 <Info
@@ -639,7 +808,146 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
               </div>
             )}
 
-          {/* Step 3: Focused Unit Lessons List + Active Lesson Workspace */}
+          {comprehensiveExamOpen ? (
+            <section
+              className="rounded-3xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#C69749] p-6 sm:p-8 space-y-6"
+              aria-label="الاختبار الشامل للمستوى"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECE4D4] dark:border-[#214232] pb-4">
+                <div>
+                  <div className="text-xs font-bold text-[#9C6F21] dark:text-[#D6A954]">
+                    اختبار مراجعة شامل متعدد الدروس · المستوى {activeLevel}
+                  </div>
+                  <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#133A2A] dark:text-[#F7F3EA] mt-1">
+                    الاختبار الشامل للمستوى {activeLevel}:{' '}
+                    {TAJWEED_LEVEL_METADATA[activeLevel].title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setComprehensiveExamOpen(false)}
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-[#EFE8D8] dark:bg-[#1B3A2C] text-[#133A2A] dark:text-[#F7F3EA] text-sm font-bold cursor-pointer"
+                >
+                  العودة إلى الدرس المفرد
+                </button>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#F4EDE0] dark:bg-[#173326] text-sm text-[#46524B] dark:text-[#E5DDCC]">
+                هذا الاختبار الشامل يجمع أسئلة منتقاة من جميع دروس المستوى {activeLevel} مع بيان اسم الدرس والموضوع لكل سؤال؛ بينما تظل اختبارات الدروس الفردية مقصورةً تماماً على أسئلة الدرس المختار فقط.
+              </div>
+
+              <div className="space-y-4">
+                {comprehensiveExamItems.map(({ question: q, lessonTitle }, qIdx) => {
+                  const chosenIdx = examAnswers[q.id];
+                  return (
+                    <div
+                      key={q.id}
+                      className="p-5 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#E6DEC9] dark:border-[#224434] space-y-3"
+                    >
+                      <div className="text-xs font-bold text-[#9C6F21] dark:text-[#D6A954]">
+                        اختبار شامل · ينتمي للدرس: {lessonTitle} ({q.topic})
+                      </div>
+                      <div className="font-bold text-base text-[#133A2A] dark:text-[#F7F3EA]">
+                        {qIdx + 1}. {q.question}
+                      </div>
+
+                      <div className="space-y-2">
+                        {q.options.map((opt, optIdx) => {
+                          const isPicked = chosenIdx === optIdx;
+                          const isCorrectOpt = optIdx === q.correctIndex;
+                          let style =
+                            'bg-[#FFFDF9] dark:bg-[#132B20] border-[#DFD6C5] dark:border-[#244736]';
+
+                          if (examSubmitted) {
+                            if (isCorrectOpt) {
+                              style =
+                                'bg-[#1B6B46]/15 border-[#1B6B46] text-[#1B6B46] dark:text-[#6EE7B7]';
+                            } else if (isPicked && !isCorrectOpt) {
+                              style =
+                                'bg-[#B84A39]/15 border-[#B84A39] text-[#B84A39] dark:text-[#FCA5A5]';
+                            }
+                          } else if (isPicked) {
+                            style =
+                              'bg-[#133A2A] text-[#F7F3EA] border-[#133A2A] dark:bg-[#C69749] dark:text-[#133A2A]';
+                          }
+
+                          return (
+                            <button
+                              key={`${q.id}-${optIdx}`}
+                              type="button"
+                              disabled={examSubmitted}
+                              onClick={() =>
+                                setExamAnswers((prev) => ({
+                                  ...prev,
+                                  [q.id]: optIdx,
+                                }))
+                              }
+                              className={`w-full min-h-[44px] p-3.5 rounded-xl border text-right text-sm font-semibold transition-colors cursor-pointer ${style}`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {examSubmitted && (
+                        <div className="text-sm text-[#46524B] dark:text-[#D8D0C0] pt-1">
+                          <span className="font-bold text-[#9C6F21] dark:text-[#D6A954]">
+                            التوضيح العلمي:{' '}
+                          </span>
+                          {q.explanation}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {!examSubmitted ? (
+                <button
+                  type="button"
+                  disabled={comprehensiveExamItems.some(
+                    ({ question: q }) => examAnswers[q.id] === undefined
+                  )}
+                  onClick={() => setExamSubmitted(true)}
+                  className="min-h-[48px] px-7 py-3 rounded-xl bg-[#C69749] hover:bg-[#B38538] disabled:opacity-45 disabled:cursor-not-allowed text-[#133A2A] font-bold text-base cursor-pointer"
+                >
+                  اعتماد الاختبار الشامل
+                </button>
+              ) : (
+                (() => {
+                  const total = comprehensiveExamItems.length || 1;
+                  const correct = comprehensiveExamItems.filter(
+                    ({ question: q }) => examAnswers[q.id] === q.correctIndex
+                  ).length;
+                  const pct = Math.round((correct / total) * 100);
+                  return (
+                    <div className="p-5 rounded-2xl border border-[#C69749] bg-[#F4EDE0] dark:bg-[#173326] flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <div className="font-bold text-lg text-[#133A2A] dark:text-[#F7F3EA] tabular-nums">
+                          نتيجتك في الاختبار الشامل للمستوى {activeLevel}: {pct}% ({correct} من {total})
+                        </div>
+                        <p className="text-xs text-[#6B6254] dark:text-[#BFB6A4] mt-1">
+                          لفتح الدروس بالتسلسل، أكمل الاختبار القصير الخاص بكل درس منفرداً.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExamAnswers({});
+                          setExamSubmitted(false);
+                        }}
+                        className="min-h-[42px] px-5 py-2 rounded-xl bg-[#133A2A] text-[#F7F3EA] text-sm font-bold cursor-pointer"
+                      >
+                        إعادة الاختبار الشامل
+                      </button>
+                    </div>
+                  );
+                })()
+              )}
+            </section>
+          ) : (
+          /* Step 3: Focused Unit Lessons List + Active Lesson Workspace */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Lessons List in Active Unit */}
             <div className="lg:col-span-4 space-y-3">
@@ -651,23 +959,29 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
                 const isSelected = activeLesson?.id === lesson.id;
                 const progress = progressMap[lesson.id];
                 const hasMutun = lesson.mutunWitnesses.length > 0;
+                const unlocked = isLessonUnlocked(lesson.id);
 
                 return (
                   <button
                     key={lesson.id}
                     type="button"
-                    onClick={() => onSelectLesson(lesson.id)}
-                    className={`w-full rounded-2xl border p-4 sm:p-5 text-right transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#133A2A] text-[#F7F3EA] border-[#133A2A] dark:bg-[#193B2C] dark:border-[#C69749]'
-                        : 'bg-[#FFFDF9] dark:bg-[#132B20] text-[#1A2A22] dark:text-[#F7F3EA] border-[#DFD6C5] dark:border-[#244736] hover:border-[#C69749]'
+                    disabled={!unlocked}
+                    onClick={() => navigateToLesson(lesson)}
+                    className={`w-full rounded-2xl border p-4 sm:p-5 text-right transition-colors ${
+                      !unlocked
+                        ? 'bg-[#EFE8D8]/70 dark:bg-[#102219] text-[#7D7567] border-[#DFD6C5] dark:border-[#1E3B2D] opacity-75 cursor-not-allowed'
+                        : isSelected
+                        ? 'bg-[#133A2A] text-[#F7F3EA] border-[#133A2A] dark:bg-[#193B2C] dark:border-[#C69749] cursor-pointer'
+                        : 'bg-[#FFFDF9] dark:bg-[#132B20] text-[#1A2A22] dark:text-[#F7F3EA] border-[#DFD6C5] dark:border-[#244736] hover:border-[#C69749] cursor-pointer'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="space-y-1.5">
                         <div
                           className={`text-xs font-medium tabular-nums ${
-                            isSelected
+                            !unlocked
+                              ? 'text-[#8C8373]'
+                              : isSelected
                               ? 'text-[#D6A954]'
                               : 'text-[#6B6254] dark:text-[#BFB6A4]'
                           }`}
@@ -682,7 +996,9 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
                         </h3>
                         <div
                           className={`text-xs font-semibold ${
-                            progress?.passed
+                            !unlocked
+                              ? 'text-[#8C8373]'
+                              : progress?.passed
                               ? isSelected
                                 ? 'text-[#6EE7B7]'
                                 : 'text-[#1B6B46] dark:text-[#6EE7B7]'
@@ -691,15 +1007,19 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
                               : 'text-[#8C8373]'
                           }`}
                         >
-                          {progress?.passed
+                          {!unlocked
+                            ? 'مغلق · يتطلب اجتياز الدرس السابق'
+                            : progress?.passed
                             ? `تم اجتياز الاختبار (${progress.bestScorePct}%)`
                             : 'يتطلب اجتياز الاختبار القصير'}
                         </div>
                       </div>
 
-                      {progress?.passed && (
-                        <CheckCircle2 className="w-5 h-5 text-[#D6A954] shrink-0" />
-                      )}
+                      {!unlocked ? (
+                        <Lock className="w-5 h-5 text-[#8C8373] shrink-0" aria-hidden="true" />
+                      ) : progress?.passed ? (
+                        <CheckCircle2 className="w-5 h-5 text-[#D6A954] shrink-0" aria-hidden="true" />
+                      ) : null}
                     </div>
                   </button>
                 );
@@ -799,6 +1119,19 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
                           {activeLesson.lettersOrPoints}
                         </div>
                       </div>
+
+                      {activeLesson.applicationConditions && (
+                        <div className="p-4 sm:p-5 rounded-2xl bg-[#F4EDE0] dark:bg-[#173326] border border-[#E2D6BE] dark:border-[#274B3A] space-y-1.5">
+                          <div className="text-sm font-bold text-[#9C6F21] dark:text-[#D6A954]">
+                            شروط تطبيق الحكم وضوابطه
+                          </div>
+                          <p
+                            className={`${fontSizeClass} text-[#1A2A22] dark:text-[#F7F3EA] leading-relaxed`}
+                          >
+                            {activeLesson.applicationConditions}
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     {/* Verified Mutun Witnesses Section (Strictly separated from Quranic verses) */}
@@ -859,6 +1192,19 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
                         })}
                       </div>
                     </div>
+
+                    {activeLesson.lessonSummary && (
+                      <div className="p-5 rounded-2xl bg-[#133A2A]/5 dark:bg-[#193B2C] border border-[#C69749]/60 space-y-1.5">
+                        <div className="text-sm font-bold text-[#9C6F21] dark:text-[#D6A954]">
+                          ملخص الدرس
+                        </div>
+                        <p
+                          className={`${fontSizeClass} text-[#1A2A22] dark:text-[#F7F3EA] leading-relaxed`}
+                        >
+                          {activeLesson.lessonSummary}
+                        </p>
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap items-center gap-3 pt-2">
                       <button
@@ -957,25 +1303,33 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
                   </div>
                 )}
 
-                {/* TAB 3: Short Quiz + Level Progression Gate */}
+                {/* TAB 3: Short Quiz + Strict Lesson/Level Progression Gate */}
                 {lessonTab === 'quiz' && (
                   <div className="space-y-6">
                     <div className="p-4 rounded-2xl bg-[#F4EDE0] dark:bg-[#173326] text-sm text-[#46524B] dark:text-[#E5DDCC]">
-                      يتطلب اجتياز هذا الاختبار القصير الحصول على{' '}
+                      اختبار درس <span className="font-bold">«{activeLesson.title}»</span> فقط ({activeLessonQuizQuestions.length} أسئلة). يتطلب الاجتياز الحصول على{' '}
                       <span className="font-bold tabular-nums">
                         {TAJWEED_LEVEL_METADATA[activeLesson.level].passingScorePct}%
                       </span>{' '}
-                      فأكثر لإتمام الدرس وفتح المستوى التالي في المسار الملتزم.
+                      فأكثر لفتح الدرس التالي في المسار الملتزم.
                     </div>
 
                     <div className="space-y-4">
-                      {activeLesson.quizQuestions.map((q, qIdx) => {
+                      {activeLessonQuizQuestions.map((q, qIdx) => {
                         const chosenIdx = quizAnswers[q.id];
                         return (
                           <div
                             key={q.id}
                             className="p-5 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#E6DEC9] dark:border-[#224434] space-y-3"
                           >
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#9C6F21] dark:text-[#D6A954]">
+                              <span>المحور: {q.topic}</span>
+                              <span>
+                                {QUESTION_TYPE_LABELS[q.questionType] ?? 'اختيار من متعدد'} ·{' '}
+                                {DIFFICULTY_LABELS[q.difficulty] ?? 'متوسط'}
+                              </span>
+                            </div>
+
                             <div className="font-bold text-base text-[#133A2A] dark:text-[#F7F3EA]">
                               {qIdx + 1}. {q.question}
                             </div>
@@ -1002,7 +1356,7 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
 
                                 return (
                                   <button
-                                    key={opt}
+                                    key={`${q.id}-${optIdx}`}
                                     type="button"
                                     disabled={quizSubmitted}
                                     onClick={() =>
@@ -1035,9 +1389,12 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
                     {!quizSubmitted ? (
                       <button
                         type="button"
-                        disabled={activeLesson.quizQuestions.some(
-                          (q) => quizAnswers[q.id] === undefined
-                        )}
+                        disabled={
+                          activeLessonQuizQuestions.length === 0 ||
+                          activeLessonQuizQuestions.some(
+                            (q) => quizAnswers[q.id] === undefined
+                          )
+                        }
                         onClick={handleSubmitLessonQuiz}
                         className="min-h-[48px] px-7 py-3 rounded-xl bg-[#C69749] hover:bg-[#B38538] disabled:opacity-45 disabled:cursor-not-allowed text-[#133A2A] font-bold text-base cursor-pointer"
                       >
@@ -1045,27 +1402,31 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
                       </button>
                     ) : (
                       (() => {
-                        const total = activeLesson.quizQuestions.length || 1;
-                        const correctCount = activeLesson.quizQuestions.filter(
+                        const total = activeLessonQuizQuestions.length || 1;
+                        const correctCount = activeLessonQuizQuestions.filter(
                           (q) => quizAnswers[q.id] === q.correctIndex
                         ).length;
                         const scorePct = Math.round((correctCount / total) * 100);
-                        const passed =
-                          scorePct >=
+                        const passingScore =
                           TAJWEED_LEVEL_METADATA[activeLesson.level]
                             .passingScorePct;
+                        const passed = scorePct >= passingScore;
+                        const alreadyPassedBefore =
+                          progressMap[activeLesson.id]?.passed === true;
+                        const allowAdvance = passed || alreadyPassedBefore;
+
                         const nextLvl = (activeLesson.level +
                           1) as TajweedLevelNumber;
-                        const canAdvance =
+                        const canAdvanceLevel =
                           activeLesson.level < 4 && isLevelUnlocked(nextLvl);
 
-                        // Also locate next lesson inside current unit or level
-                        const curIdx = unitLessons.findIndex(
+                        const orderedIdx = orderedLessons.findIndex(
                           (l) => l.id === activeLesson.id
                         );
-                        const nextLessonInUnit =
-                          curIdx >= 0 && curIdx + 1 < unitLessons.length
-                            ? unitLessons[curIdx + 1]
+                        const nextLessonOverall =
+                          orderedIdx >= 0 &&
+                          orderedIdx + 1 < orderedLessons.length
+                            ? orderedLessons[orderedIdx + 1]
                             : null;
 
                         return (
@@ -1088,15 +1449,15 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
                                 </div>
                                 <p className="text-sm text-[#46524B] dark:text-[#E5DDCC]">
                                   {passed
-                                    ? canAdvance
+                                    ? canAdvanceLevel
                                       ? `مبارك! اجتزت متطلبات المستوى ${activeLesson.level} وتم فتح المستوى ${nextLvl}.`
-                                      : 'أحسنت! تم تسجيل إتقانك لهذا الدرس بنجاح في رصيد الأكاديمية.'
-                                    : 'لم تبلغ درجة الاجتياز بعد. راجع الشرح والشواهد الشعرية والأمثلة القرآنية ثم أعد الاختبار.'}
+                                      : 'أحسنت! تم تسجيل إتقانك لهذا الدرس بنجاح وفتح الدرس التالي في المسار.'
+                                    : `لم تبلغ درجة الاجتياز المطلوبة (${passingScore}%). الانتقال للدرس التالي محجوب حتى تجتاز هذا الاختبار بعد مراجعة الشرح والأمثلة.`}
                                 </p>
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap gap-3">
+                            <div className="flex flex-wrap items-center gap-3">
                               {!passed && (
                                 <button
                                   type="button"
@@ -1109,16 +1470,31 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
                                   إعادة الاختبار
                                 </button>
                               )}
-                              {passed && nextLessonInUnit && (
-                                <button
-                                  type="button"
-                                  onClick={() => onSelectLesson(nextLessonInUnit.id)}
-                                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#133A2A] dark:bg-[#C69749] text-[#F7F3EA] dark:text-[#133A2A] text-sm font-bold cursor-pointer"
-                                >
-                                  الانتقال للدرس التالي: {nextLessonInUnit.title}
-                                </button>
+                              {nextLessonOverall && (
+                                allowAdvance ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      navigateToLesson(nextLessonOverall)
+                                    }
+                                    className="min-h-[44px] px-5 py-2 rounded-xl bg-[#133A2A] dark:bg-[#C69749] text-[#F7F3EA] dark:text-[#133A2A] text-sm font-bold cursor-pointer"
+                                  >
+                                    الانتقال للدرس التالي: {nextLessonOverall.title}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled
+                                    className="min-h-[44px] px-5 py-2 rounded-xl bg-[#EFE8D8] dark:bg-[#193729] text-[#8C8373] text-sm font-bold inline-flex items-center gap-2 opacity-75 cursor-not-allowed"
+                                  >
+                                    <Lock className="w-4 h-4" aria-hidden="true" />
+                                    <span>
+                                      الانتقال للدرس التالي مغلق حتى النجاح ({passingScore}%)
+                                    </span>
+                                  </button>
+                                )
                               )}
-                              {canAdvance && (
+                              {canAdvanceLevel && (
                                 <button
                                   type="button"
                                   onClick={() => handleSelectLevel(nextLvl)}
@@ -1137,6 +1513,7 @@ export const TajweedScreen: React.FC<TajweedScreenProps> = ({
               </section>
             )}
           </div>
+          )}
         </>
       )}
     </div>

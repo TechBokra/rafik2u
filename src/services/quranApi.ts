@@ -48,6 +48,7 @@ interface QuranComVersesResponse {
     verse_key: string;
     text_uthmani: string;
     juz_number?: number;
+    page_number?: number;
   }[];
 }
 
@@ -171,7 +172,7 @@ export async function fetchSurahAyahsUthmani(surahNumber: number): Promise<Quran
 
   // Fallback trusted source: Quran.com API v4 Uthmani Script
   const fallbackRes = await fetch(
-    `https://api.quran.com/api/v4/verses/by_chapter/${surahNumber}?fields=text_uthmani,juz_number&per_page=300`
+    `https://api.quran.com/api/v4/verses/by_chapter/${surahNumber}?fields=text_uthmani,juz_number,page_number&per_page=300`
   );
   if (!fallbackRes.ok) {
     throw new Error('تعذر تحميل الآيات الكريمة من المصدر الموثوق. يرجى المحاولة مرة أخرى.');
@@ -185,6 +186,7 @@ export async function fetchSurahAyahsUthmani(surahNumber: number): Promise<Quran
       numberInSurah: ayahNum,
       text: v.text_uthmani,
       juz: v.juz_number ?? getJuzNumberForSurahAyah(surahNumber, ayahNum),
+      page: v.page_number,
     };
   });
   memorySurahCache.set(surahNumber, ayahs);
@@ -197,4 +199,10 @@ export async function fetchSurahAyahsUthmani(surahNumber: number): Promise<Quran
     // Ignore storage quota errors
   }
   return ayahs;
+}
+
+export function prewarmSurahAyahsUthmani(surahNumber: number): void {
+  if (surahNumber < 1 || surahNumber > 114) return;
+  if (memorySurahCache.has(surahNumber)) return;
+  void fetchSurahAyahsUthmani(surahNumber).catch(() => {});
 }

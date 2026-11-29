@@ -18,6 +18,8 @@ import {
   TajweedExampleRef,
   TajweedLesson,
   TajweedPracticeItem,
+  TajweedQuestionDifficulty,
+  TajweedQuestionType,
   TajweedQuizQuestion,
 } from '../types';
 
@@ -70,8 +72,9 @@ export const TajweedContentManager: React.FC<TajweedContentManagerProps> = ({
 
   const startNewLesson = () => {
     const defaultUnit = TAJWEED_UNITS[0];
+    const newId = `taj-custom-${Date.now()}`;
     const blank: TajweedLesson = {
-      id: `taj-custom-${Date.now()}`,
+      id: newId,
       level: defaultUnit.level,
       unitId: defaultUnit.id,
       unitNumber: defaultUnit.unitNumber,
@@ -81,7 +84,9 @@ export const TajweedContentManager: React.FC<TajweedContentManagerProps> = ({
       learningObjectives: ['فهم ضابط الحكم النظري والتدرب على تطبيقه في التلاوة.'],
       simpleDefinition: '',
       explanation: '',
+      applicationConditions: 'يُشترط تحقق موضع الحرف أو الحركة وفق الضابط العلمي المذكور في الدرس.',
       lettersOrPoints: '',
+      lessonSummary: 'خلاصة مركزة لأهم ما يضبط هذا الحكم وتطبيقه العملي في التلاوة.',
       scientificReference: 'مرجع علمي قيد الإدخال',
       reviewStatus: 'pending_review',
       durationMinutes: 6,
@@ -106,9 +111,15 @@ export const TajweedContentManager: React.FC<TajweedContentManagerProps> = ({
       quizQuestions: [
         {
           id: `q-${Date.now()}`,
+          lessonId: newId,
+          topic: 'تطبيق الحكم',
+          questionType: 'multiple_choice',
           question: 'سؤال الاختبار القصير للدرس',
           options: ['الإجابة الصحيحة', 'خيار بديل ١', 'خيار بديل ٢'],
           correctIndex: 0,
+          correctAnswerText: 'الإجابة الصحيحة',
+          gradingMethod: 'exact_choice_index',
+          difficulty: 'easy',
           explanation: 'شرح سبب صحة الإجابة من المرجع العلمي.',
         },
       ],
@@ -139,7 +150,25 @@ export const TajweedContentManager: React.FC<TajweedContentManagerProps> = ({
   const handleSaveForm = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingLesson || !editingLesson.title.trim()) return;
-    onSaveLesson(editingLesson, isNewMode);
+    const normalizedLesson: TajweedLesson = {
+      ...editingLesson,
+      quizQuestions: editingLesson.quizQuestions.map((q) => {
+        const opts = q.options.length > 0 ? q.options : ['الإجابة الصحيحة'];
+        const safeIdx = Math.max(0, Math.min(opts.length - 1, q.correctIndex));
+        return {
+          ...q,
+          lessonId: editingLesson.id,
+          topic: q.topic?.trim() || editingLesson.title,
+          questionType: q.questionType ?? 'multiple_choice',
+          options: opts,
+          correctIndex: safeIdx,
+          correctAnswerText: opts[safeIdx],
+          gradingMethod: 'exact_choice_index',
+          difficulty: q.difficulty ?? 'medium',
+        };
+      }),
+    };
+    onSaveLesson(normalizedLesson, isNewMode);
     setEditingLesson(null);
   };
 
@@ -153,14 +182,76 @@ export const TajweedContentManager: React.FC<TajweedContentManagerProps> = ({
     setEditingLesson({ ...editingLesson, practiceItems: next });
   };
 
+  const addPracticeItem = () => {
+    if (!editingLesson) return;
+    const newItem: TajweedPracticeItem = {
+      id: `pr-${Date.now()}`,
+      prompt: 'سؤال تدريبي جديد',
+      targetToken: 'مثال',
+      options: ['خيار ١', 'خيار ٢', 'خيار ٣'],
+      correctOption: 'خيار ١',
+      feedbackText: 'توضيح الإجابة الصحيحة.',
+    };
+    setEditingLesson({
+      ...editingLesson,
+      practiceItems: [...editingLesson.practiceItems, newItem],
+    });
+  };
+
+  const removePracticeItem = (idx: number) => {
+    if (!editingLesson || editingLesson.practiceItems.length <= 1) return;
+    setEditingLesson({
+      ...editingLesson,
+      practiceItems: editingLesson.practiceItems.filter((_, i) => i !== idx),
+    });
+  };
+
   const updateQuizItem = (
     idx: number,
     patch: Partial<TajweedQuizQuestion>
   ) => {
     if (!editingLesson) return;
     const next = [...editingLesson.quizQuestions];
-    next[idx] = { ...next[idx], ...patch };
+    const merged = { ...next[idx], ...patch, lessonId: editingLesson.id };
+    const opts = merged.options.length > 0 ? merged.options : ['الإجابة'];
+    const safeIdx = Math.max(0, Math.min(opts.length - 1, merged.correctIndex));
+    next[idx] = {
+      ...merged,
+      options: opts,
+      correctIndex: safeIdx,
+      correctAnswerText: opts[safeIdx],
+      gradingMethod: 'exact_choice_index',
+    };
     setEditingLesson({ ...editingLesson, quizQuestions: next });
+  };
+
+  const addQuizItem = () => {
+    if (!editingLesson) return;
+    const newQ: TajweedQuizQuestion = {
+      id: `q-${Date.now()}`,
+      lessonId: editingLesson.id,
+      topic: editingLesson.title || 'محور الدرس',
+      questionType: 'multiple_choice',
+      question: 'سؤال جديد مرتبط بهذا الدرس',
+      options: ['خيار ١', 'خيار ٢', 'خيار ٣'],
+      correctIndex: 0,
+      correctAnswerText: 'خيار ١',
+      gradingMethod: 'exact_choice_index',
+      difficulty: 'medium',
+      explanation: 'التوضيح العلمي للإجابة الصحيحة.',
+    };
+    setEditingLesson({
+      ...editingLesson,
+      quizQuestions: [...editingLesson.quizQuestions, newQ],
+    });
+  };
+
+  const removeQuizItem = (idx: number) => {
+    if (!editingLesson || editingLesson.quizQuestions.length <= 1) return;
+    setEditingLesson({
+      ...editingLesson,
+      quizQuestions: editingLesson.quizQuestions.filter((_, i) => i !== idx),
+    });
   };
 
   return (
@@ -401,6 +492,42 @@ export const TajweedContentManager: React.FC<TajweedContentManagerProps> = ({
             />
           </div>
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-bold mb-1.5">
+                شروط تطبيق الحكم وضوابطه
+              </label>
+              <textarea
+                rows={2}
+                value={editingLesson.applicationConditions ?? ''}
+                onChange={(e) =>
+                  setEditingLesson({
+                    ...editingLesson,
+                    applicationConditions: e.target.value,
+                  })
+                }
+                placeholder="شروط تحقق الحكم وموانعه..."
+                className="w-full p-3.5 rounded-xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#DFD6C5] dark:border-[#244736]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-bold mb-1.5">ملخص الدرس</label>
+              <textarea
+                rows={2}
+                value={editingLesson.lessonSummary ?? ''}
+                onChange={(e) =>
+                  setEditingLesson({
+                    ...editingLesson,
+                    lessonSummary: e.target.value,
+                  })
+                }
+                placeholder="الخلاصة العلمية المركزة للدرس..."
+                className="w-full p-3.5 rounded-xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#DFD6C5] dark:border-[#244736]"
+              />
+            </div>
+          </div>
+
           {/* Attach Verified Quranic Example from API */}
           <div className="p-5 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#DFD6C5] dark:border-[#244736] space-y-4">
             <div className="font-bold text-base text-[#133A2A] dark:text-[#D6A954]">
@@ -494,89 +621,235 @@ export const TajweedContentManager: React.FC<TajweedContentManagerProps> = ({
             />
           </div>
 
-          {/* Interactive Practice & Quiz Quick Editor */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {editingLesson.practiceItems[0] && (
-              <div className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] space-y-2.5">
-                <div className="font-bold text-sm text-[#133A2A] dark:text-[#D6A954]">
-                  التدريب التفاعلي الأول
+          {/* Interactive Practice & Quiz Multi-Item Editor */}
+          <div className="space-y-6">
+            {/* Practice Items */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-bold text-base text-[#133A2A] dark:text-[#D6A954]">
+                  التدريبات التفاعلية ({editingLesson.practiceItems.length})
                 </div>
-                <input
-                  type="text"
-                  value={editingLesson.practiceItems[0].prompt}
-                  onChange={(e) =>
-                    updatePracticeItem(0, { prompt: e.target.value })
-                  }
-                  placeholder="نص سؤال التدريب"
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
-                />
-                <input
-                  type="text"
-                  value={editingLesson.practiceItems[0].options.join(' | ')}
-                  onChange={(e) => {
-                    const opts = e.target.value
-                      .split('|')
-                      .map((x) => x.trim())
-                      .filter(Boolean);
-                    updatePracticeItem(0, {
-                      options: opts,
-                      correctOption: opts[0] ?? '',
-                    });
-                  }}
-                  placeholder="الخيارات مفصولة بعلامة |"
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
-                />
-                <input
-                  type="text"
-                  value={editingLesson.practiceItems[0].correctOption}
-                  onChange={(e) =>
-                    updatePracticeItem(0, { correctOption: e.target.value })
-                  }
-                  placeholder="الإجابة الصحيحة"
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
-                />
+                <button
+                  type="button"
+                  onClick={addPracticeItem}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#EFE8D8] dark:bg-[#1B3A2C] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>إضافة تدريب</span>
+                </button>
               </div>
-            )}
 
-            {editingLesson.quizQuestions[0] && (
-              <div className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] space-y-2.5">
-                <div className="font-bold text-sm text-[#133A2A] dark:text-[#D6A954]">
-                  سؤال الاختبار القصير الأول
-                </div>
-                <input
-                  type="text"
-                  value={editingLesson.quizQuestions[0].question}
-                  onChange={(e) =>
-                    updateQuizItem(0, { question: e.target.value })
-                  }
-                  placeholder="نص السؤال"
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
-                />
-                <input
-                  type="text"
-                  value={editingLesson.quizQuestions[0].options.join(' | ')}
-                  onChange={(e) =>
-                    updateQuizItem(0, {
-                      options: e.target.value
-                        .split('|')
-                        .map((x) => x.trim())
-                        .filter(Boolean),
-                    })
-                  }
-                  placeholder="الخيارات مفصولة بعلامة |"
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
-                />
-                <input
-                  type="text"
-                  value={editingLesson.quizQuestions[0].explanation}
-                  onChange={(e) =>
-                    updateQuizItem(0, { explanation: e.target.value })
-                  }
-                  placeholder="توضيح الإجابة"
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
-                />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {editingLesson.practiceItems.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#DFD6C5] dark:border-[#244736] space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sm text-[#133A2A] dark:text-[#D6A954]">
+                        تدريب {idx + 1}
+                      </span>
+                      {editingLesson.practiceItems.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removePracticeItem(idx)}
+                          className="text-xs font-bold text-[#B84A39] cursor-pointer"
+                        >
+                          حذف
+                        </button>
+                      )}
+                    </div>
+
+                    <input
+                      type="text"
+                      value={item.prompt}
+                      onChange={(e) =>
+                        updatePracticeItem(idx, { prompt: e.target.value })
+                      }
+                      placeholder="نص سؤال التدريب"
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={item.targetToken}
+                      onChange={(e) =>
+                        updatePracticeItem(idx, { targetToken: e.target.value })
+                      }
+                      placeholder="المثال المستهدف"
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={item.options.join(' | ')}
+                      onChange={(e) => {
+                        const opts = e.target.value
+                          .split('|')
+                          .map((x) => x.trim())
+                          .filter(Boolean);
+                        const preserved = opts.includes(item.correctOption)
+                          ? item.correctOption
+                          : opts[0] ?? '';
+                        updatePracticeItem(idx, {
+                          options: opts,
+                          correctOption: preserved,
+                        });
+                      }}
+                      placeholder="الخيارات مفصولة بعلامة |"
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
+                    />
+                    <select
+                      value={item.correctOption}
+                      onChange={(e) =>
+                        updatePracticeItem(idx, {
+                          correctOption: e.target.value,
+                        })
+                      }
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
+                    >
+                      {item.options.map((opt, optIdx) => (
+                        <option key={`${item.id}-${optIdx}`} value={opt}>
+                          الإجابة الصحيحة: {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
               </div>
-            )}
+            </div>
+
+            {/* Quiz Questions */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-bold text-base text-[#133A2A] dark:text-[#D6A954]">
+                  أسئلة الاختبار القصير ({editingLesson.quizQuestions.length}) · مرتبطة بهذا الدرس فقط
+                </div>
+                <button
+                  type="button"
+                  onClick={addQuizItem}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#EFE8D8] dark:bg-[#1B3A2C] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>إضافة سؤال اختبار</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {editingLesson.quizQuestions.map((q, idx) => (
+                  <div
+                    key={q.id}
+                    className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#DFD6C5] dark:border-[#244736] space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sm text-[#133A2A] dark:text-[#D6A954]">
+                        سؤال {idx + 1}
+                      </span>
+                      {editingLesson.quizQuestions.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeQuizItem(idx)}
+                          className="text-xs font-bold text-[#B84A39] cursor-pointer"
+                        >
+                          حذف
+                        </button>
+                      )}
+                    </div>
+
+                    <input
+                      type="text"
+                      value={q.question}
+                      onChange={(e) =>
+                        updateQuizItem(idx, { question: e.target.value })
+                      }
+                      placeholder="نص السؤال"
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
+                    />
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        value={q.topic}
+                        onChange={(e) =>
+                          updateQuizItem(idx, { topic: e.target.value })
+                        }
+                        placeholder="المحور"
+                        className="min-h-[38px] px-2.5 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-xs"
+                      />
+                      <select
+                        value={q.questionType}
+                        onChange={(e) =>
+                          updateQuizItem(idx, {
+                            questionType: e.target.value as TajweedQuestionType,
+                          })
+                        }
+                        className="min-h-[38px] px-2 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-xs"
+                      >
+                        <option value="multiple_choice">اختيار متعدد</option>
+                        <option value="true_false">صواب أم خطأ</option>
+                        <option value="example_analysis">تحليل مثال</option>
+                      </select>
+                      <select
+                        value={q.difficulty}
+                        onChange={(e) =>
+                          updateQuizItem(idx, {
+                            difficulty: e.target.value as TajweedQuestionDifficulty,
+                          })
+                        }
+                        className="min-h-[38px] px-2 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-xs"
+                      >
+                        <option value="easy">تمهيدي</option>
+                        <option value="medium">متوسط</option>
+                        <option value="hard">تطبيقي متقدم</option>
+                      </select>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={q.options.join(' | ')}
+                      onChange={(e) => {
+                        const opts = e.target.value
+                          .split('|')
+                          .map((x) => x.trim())
+                          .filter(Boolean);
+                        const prevCorrectText = q.options[q.correctIndex] ?? '';
+                        const nextIdx = Math.max(0, opts.indexOf(prevCorrectText));
+                        updateQuizItem(idx, {
+                          options: opts.length > 0 ? opts : ['الإجابة'],
+                          correctIndex: nextIdx,
+                        });
+                      }}
+                      placeholder="الخيارات مفصولة بعلامة |"
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
+                    />
+
+                    <select
+                      value={q.correctIndex}
+                      onChange={(e) =>
+                        updateQuizItem(idx, {
+                          correctIndex: Number(e.target.value),
+                        })
+                      }
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
+                    >
+                      {q.options.map((opt, optIdx) => (
+                        <option key={`${q.id}-c-${optIdx}`} value={optIdx}>
+                          الصحيح ({optIdx + 1}): {opt}
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      type="text"
+                      value={q.explanation}
+                      onChange={(e) =>
+                        updateQuizItem(idx, { explanation: e.target.value })
+                      }
+                      placeholder="توضيح الإجابة"
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] text-sm"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">

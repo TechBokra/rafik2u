@@ -92,7 +92,27 @@ export interface QuranCharComparisonResult {
 
 // Combining & formatting marks ignored in core letter extraction
 const COMBINING_MARK_REGEX = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/;
-const QURANIC_NON_LETTER_SYMBOL_REGEX = /[\u06D6-\u06ED\u06DD\u06DE\u0640.,،؛؟!«»﴿﴾():\-–—]/g;
+const QURANIC_NON_LETTER_SYMBOL_REGEX =
+  /[\u06D6-\u06ED\u06DD\u06DE\u0640.,،؛؟!«»﴿﴾():\-–—\u0660-\u0669\u06F0-\u06F9]/g;
+
+const URDU_FARSI_ARABIC_CHAR_MAP: Record<string, string> = {
+  '\u0671': 'ا', // Alef Wasla -> Alef
+  '\u06C1': 'ه', // Heh Goal -> Arabic Heh
+  '\u06C2': 'ة', // Heh Goal with Hamza -> Teh Marbuta / Heh
+  '\u06C3': 'ة', // Teh Marbuta Goal -> Teh Marbuta
+  '\u06BE': 'ه', // Heh Doachashmee -> Arabic Heh
+  '\u06D5': 'ه', // Ae -> Arabic Heh
+  '\u06C0': 'ه', // Heh with Yeh above -> Arabic Heh
+  '\u06CC': 'ي', // Farsi Yeh -> Arabic Yeh
+  '\u06D2': 'ى', // Yeh Barree -> Alef Maqsura
+  '\u06CE': 'ي', // Yeh with small V -> Arabic Yeh
+  '\u06A9': 'ك', // Keheh -> Arabic Kaf
+  '\u06AA': 'ك', // Swash Kaf -> Arabic Kaf
+};
+
+function normalizeComparisonBaseChar(ch: string): string {
+  return URDU_FARSI_ARABIC_CHAR_MAP[ch] ?? ch;
+}
 
 // Only standard Imlaei silent-alef / Uthmani-omitted-alef forms where standard
 // Arabic keyboard orthography intentionally omits a pronounced long alef
@@ -143,8 +163,8 @@ function isArabicBaseLetter(ch: string): boolean {
   if (!ch) return false;
   if (COMBINING_MARK_REGEX.test(ch)) return false;
   if (ch === '\u0640') return false;
-  if (/[.,،؛؟!«»﴿﴾():\-–—\s]/.test(ch)) return false;
-  return /[\u0621-\u064A\u0671\u066E-\u06D3]/.test(ch);
+  if (/[.,،؛؟!«»﴿﴾():\-–—\s0-9\u0660-\u0669\u06F0-\u06F9]/.test(ch)) return false;
+  return /[\u0621-\u064A\u0671\u066E-\u06D5]/.test(ch);
 }
 
 /**
@@ -157,7 +177,7 @@ export function splitWordIntoDisplayClusters(word: string): DisplayCluster[] {
 
   for (const ch of nfc) {
     if (isArabicBaseLetter(ch)) {
-      const normalizedBase = ch === '\u0671' ? 'ا' : ch;
+      const normalizedBase = normalizeComparisonBaseChar(ch);
       clusters.push({
         raw: ch,
         baseChar: normalizedBase,
@@ -177,7 +197,7 @@ export function splitWordIntoDisplayClusters(word: string): DisplayCluster[] {
       if (ch === '\u0653') last.hasMadAbove = true;
     } else if (!QURANIC_NON_LETTER_SYMBOL_REGEX.test(ch) && ch.trim().length > 0) {
       // Preserve unexpected non-combining symbol as its own token cluster if any
-      if (!/[.,،؛؟!«»﴿﴾():\-–—\u0640\u06DD\u06DE]/.test(ch)) {
+      if (!/[.,،؛؟!«»﴿﴾():\-–—\u0640\u06DD\u06DE0-9\u0660-\u0669\u06F0-\u06F9]/.test(ch)) {
         clusters.push({
           raw: ch,
           baseChar: ch,
@@ -541,17 +561,35 @@ function alignBestVariantForWordPair(
   const expectedClusters = splitWordIntoDisplayClusters(expectedUthmaniWord);
   const userClusters = splitWordIntoDisplayClusters(userWord);
   const variants = buildExpectedVariantsFromUthmaniClusters(expectedClusters);
-  const uChars = userClusters.map((c) => c.baseChar);
 
-  let best = alignCharSequence(variants[0].chars, variants[0].clusterIndices, uChars);
-  for (let vIdx = 1; vIdx < variants.length; vIdx++) {
-    const candidate = alignCharSequence(
-      variants[vIdx].chars,
-      variants[vIdx].clusterIndices,
-      uChars
-    );
-    if (candidate.cost < best.cost) {
-      best = candidate;
+  const userCharsRaw = userClusters.map((c) => c.baseChar);
+  const userVariants: string[][] = [userCharsRaw];
+  // If user/ASR word explicitly includes Uthmani dagger-alef (\u0670, e.g. مٰلِكِ or الرَّحْمٰنِ or اللّٰه),
+  // also allow its expanded alef form (excluding الله where اللّٰه already matches الله)
+  if (userClusters.some((c) => c.hasDaggerAlef)) {
+    const expandedUserChars: string[] = [];
+    for (const c of userClusters) {
+      expandedUserChars.push(c.baseChar);
+      if (c.hasDaggerAlef && c.baseChar !== 'ى' && userCharsRaw.join('') !== 'الله') {
+        expandedUserChars.push('ا');
+      }
+    }
+    if (expandedUserChars.join('') !== userCharsRaw.join('')) {
+      userVariants.push(expandedUserChars);
+    }
+  }
+
+  let best = alignCharSequence(variants[0].chars, variants[0].clusterIndices, userVariants[0]);
+  for (const uChars of userVariants) {
+    for (let vIdx = 0; vIdx < variants.length; vIdx++) {
+      const candidate = alignCharSequence(
+        variants[vIdx].chars,
+        variants[vIdx].clusterIndices,
+        uChars
+      );
+      if (candidate.cost < best.cost) {
+        best = candidate;
+      }
     }
   }
 
@@ -749,7 +787,15 @@ function splitCleanWordsForComparison(text: string): string[] {
   return text
     .trim()
     .split(/\s+/)
-    .map((w) => w.replace(/[.,،؛؟!«»﴿﴾():\-–—\u06DD\u06DE]/g, '').trim())
+    .map((w) =>
+      w
+        .replace(/﴿[^﴾]*﴾/g, '')
+        .replace(
+          /[.,،؛؟!«»﴿﴾():\-–—\u06DD\u06DE\u06D6-\u06ED0-9\u0660-\u0669\u06F0-\u06F9]/g,
+          ''
+        )
+        .trim()
+    )
     .filter((w) => {
       const stripped = w.replace(COMBINING_MARK_REGEX, '').trim();
       return stripped.length > 0;
@@ -765,6 +811,29 @@ function wordPairCost(expectedUthmani: string, userWord: string): number {
   return best.cost / maxLen;
 }
 
+const CANONICAL_BASMALAH_FOR_DIFF = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
+
+function normalizeWordForBasmalahMatch(word: string): string {
+  const cleaned = word
+    .normalize('NFC')
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/[.,،؛؟!«»﴿﴾():\-–—\u06DD\u06DE]/g, '')
+    .trim();
+  return cleaned === 'الرحمان' ? 'الرحمن' : cleaned;
+}
+
+function startsWithBasmalahWords(words: string[]): boolean {
+  if (words.length < 4) return false;
+  return (
+    normalizeWordForBasmalahMatch(words[0]) === 'بسم' &&
+    normalizeWordForBasmalahMatch(words[1]) === 'الله' &&
+    normalizeWordForBasmalahMatch(words[2]) === 'الرحمن' &&
+    normalizeWordForBasmalahMatch(words[3]) === 'الرحيم'
+  );
+}
+
 /**
  * Full word-level + character-level alignment for an entire ayah or passage.
  * Uses DP across expected display words and user display words, supporting:
@@ -776,9 +845,11 @@ function wordPairCost(expectedUthmani: string, userWord: string): number {
  */
 export function compareAyahWithCharacterDiff(
   userInput: string,
-  exactUthmaniAyah: string
+  exactUthmaniAyah: string,
+  options?: { allowOptionalLeadingBasmalah?: boolean }
 ): QuranCharComparisonResult {
-  const expectedWords = exactUthmaniAyah
+  let effectiveUthmaniAyah = exactUthmaniAyah;
+  const rawExpectedWords = exactUthmaniAyah
     .trim()
     .split(/\s+/)
     .filter((w) => {
@@ -787,6 +858,22 @@ export function compareAyahWithCharacterDiff(
     });
 
   const userWords = splitCleanWordsForComparison(userInput);
+
+  if (
+    options?.allowOptionalLeadingBasmalah &&
+    !startsWithBasmalahWords(rawExpectedWords) &&
+    startsWithBasmalahWords(userWords)
+  ) {
+    effectiveUthmaniAyah = `${CANONICAL_BASMALAH_FOR_DIFF} ${exactUthmaniAyah}`.trim();
+  }
+
+  const expectedWords = effectiveUthmaniAyah
+    .trim()
+    .split(/\s+/)
+    .filter((w) => {
+      const cleaned = w.replace(/[\u06D6-\u06ED\u06DD\u06DE]/g, '').trim();
+      return cleaned.length > 0;
+    });
 
   if (userWords.length === 0) {
     const alignedWords: AlignedWordComparison[] = expectedWords.map((ew, idx) => {

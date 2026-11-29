@@ -122,3 +122,125 @@ export async function syncHadithLibraryApi(): Promise<
   }
   return (await res.json()) as import('../types').HadithLibraryManifest;
 }
+
+export async function fetchHadithCurriculumMeta(): Promise<
+  import('../types').HadithCurriculumManifest
+> {
+  const res = await fetch('/api/hadith-curriculum/meta');
+  if (!res.ok) {
+    throw new Error('تعذر تحميل فهرس خطة حفظ الحديث الموحدة.');
+  }
+  return (await res.json()) as import('../types').HadithCurriculumManifest;
+}
+
+const curriculumByIndexCache = new Map<
+  number,
+  {
+    manifest: import('../types').HadithCurriculumManifest;
+    item: import('../types').HadithCurriculumItem;
+  }
+>();
+const curriculumByIdCache = new Map<
+  string,
+  {
+    manifest: import('../types').HadithCurriculumManifest;
+    item: import('../types').HadithCurriculumItem;
+  }
+>();
+
+function cacheCurriculumEntry(entry: {
+  manifest: import('../types').HadithCurriculumManifest;
+  item: import('../types').HadithCurriculumItem;
+}): void {
+  if (!entry?.item) return;
+  curriculumByIndexCache.set(entry.item.curriculumIndex, entry);
+  curriculumByIdCache.set(entry.item.unifiedId, entry);
+  // Bounded memory cache so long sessions stay fast without growing unbounded
+  if (curriculumByIndexCache.size > 40) {
+    const oldestKey = curriculumByIndexCache.keys().next().value;
+    if (oldestKey !== undefined) curriculumByIndexCache.delete(oldestKey);
+  }
+  if (curriculumByIdCache.size > 40) {
+    const oldestId = curriculumByIdCache.keys().next().value;
+    if (oldestId !== undefined) curriculumByIdCache.delete(oldestId);
+  }
+}
+
+export async function fetchCurriculumItemByIndex(index: number): Promise<{
+  manifest: import('../types').HadithCurriculumManifest;
+  item: import('../types').HadithCurriculumItem;
+}> {
+  const cached = curriculumByIndexCache.get(index);
+  if (cached) {
+    return cached;
+  }
+  const res = await fetch(`/api/hadith-curriculum/item/${index}`);
+  if (!res.ok) {
+    throw new Error('تعذر جلب الحديث المطلوب من خطة الحفظ.');
+  }
+  const data = (await res.json()) as {
+    manifest: import('../types').HadithCurriculumManifest;
+    item: import('../types').HadithCurriculumItem;
+  };
+  cacheCurriculumEntry(data);
+  return data;
+}
+
+export function prewarmNextCurriculumItem(nextIndex: number): void {
+  if (nextIndex < 1 || curriculumByIndexCache.has(nextIndex)) return;
+  void fetchCurriculumItemByIndex(nextIndex).catch(() => {
+    // Silent background prewarm
+  });
+}
+
+export async function fetchCurriculumItemById(unifiedId: string): Promise<{
+  manifest: import('../types').HadithCurriculumManifest;
+  item: import('../types').HadithCurriculumItem;
+}> {
+  const cached = curriculumByIdCache.get(unifiedId);
+  if (cached) {
+    return cached;
+  }
+  const res = await fetch(
+    `/api/hadith-curriculum/by-id/${encodeURIComponent(unifiedId)}`
+  );
+  if (!res.ok) {
+    throw new Error('تعذر جلب سجل الحديث الموحد.');
+  }
+  const data = (await res.json()) as {
+    manifest: import('../types').HadithCurriculumManifest;
+    item: import('../types').HadithCurriculumItem;
+  };
+  cacheCurriculumEntry(data);
+  return data;
+}
+
+export async function listCurriculumItemsApi(params: {
+  page?: number;
+  pageSize?: number;
+  book?: 'all' | import('../types').HadithBookId;
+  q?: string;
+}): Promise<{
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  items: import('../types').HadithCurriculumItem[];
+}> {
+  const sp = new URLSearchParams();
+  if (params.book) sp.set('book', params.book);
+  if (params.q) sp.set('q', params.q);
+  sp.set('page', String(params.page ?? 1));
+  sp.set('pageSize', String(params.pageSize ?? 20));
+  const res = await fetch(`/api/hadith-curriculum/list?${sp.toString()}`);
+  if (!res.ok) {
+    throw new Error('تعذر استعراض قائمة خطة الأحاديث.');
+  }
+  return (await res.json()) as {
+    total: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+    items: import('../types').HadithCurriculumItem[];
+  };
+}

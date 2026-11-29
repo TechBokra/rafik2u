@@ -14,6 +14,8 @@ import {
   Library,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
+  Trophy,
 } from 'lucide-react';
 import {
   fetchHadithLibrarySummary,
@@ -24,10 +26,22 @@ import {
   DailyHadithDuaEntry,
   HadithLibraryManifest,
   HadithLibraryRecord,
+  HadithUserProgressState,
 } from '../types';
+import { HadithAchievementsView } from './HadithAchievementsView';
 import { HadithAuditReportView } from './HadithAuditReportView';
+import { HadithDailyMemorizationView } from './HadithDailyMemorizationView';
 import { HadithDuaContentManager } from './HadithDuaContentManager';
 import { HadithLibraryView } from './HadithLibraryView';
+
+export type HadithScreenViewMode =
+  | 'library'
+  | 'memorize'
+  | 'hadith_achievements'
+  | 'daily'
+  | 'favorites'
+  | 'audit'
+  | 'review';
 
 interface HadithDuaScreenProps {
   entries: DailyHadithDuaEntry[];
@@ -39,6 +53,12 @@ interface HadithDuaScreenProps {
   onDeleteEntry: (id: string) => void;
   onResetEntries: () => void;
   fontSizeClass: string;
+  activeUserName: string;
+  hadithUserState: HadithUserProgressState;
+  onUpdateHadithUserState: (next: HadithUserProgressState) => void;
+  onOpenProfileSettings: () => void;
+  requestedViewMode?: HadithScreenViewMode | null;
+  onClearRequestedViewMode?: () => void;
 }
 
 export const HadithDuaScreen: React.FC<HadithDuaScreenProps> = ({
@@ -51,6 +71,12 @@ export const HadithDuaScreen: React.FC<HadithDuaScreenProps> = ({
   onDeleteEntry,
   onResetEntries,
   fontSizeClass,
+  activeUserName,
+  hadithUserState,
+  onUpdateHadithUserState,
+  onOpenProfileSettings,
+  requestedViewMode,
+  onClearRequestedViewMode,
 }) => {
   const publishedEntries = useMemo(
     () => entries.filter((e) => e.publishStatus === 'published'),
@@ -58,9 +84,10 @@ export const HadithDuaScreen: React.FC<HadithDuaScreenProps> = ({
   );
 
   const [selectedDayIndex, setSelectedDayIndex] = useState(0);
-  const [viewMode, setViewMode] = useState<
-    'library' | 'daily' | 'favorites' | 'audit' | 'review'
-  >('library');
+  const [viewMode, setViewMode] = useState<HadithScreenViewMode>(
+    requestedViewMode ?? 'library'
+  );
+  const [jumpToUnifiedId, setJumpToUnifiedId] = useState<string | null>(null);
   const [liveHadithTexts, setLiveHadithTexts] = useState<
     Record<string, string>
   >({});
@@ -101,6 +128,13 @@ export const HadithDuaScreen: React.FC<HadithDuaScreenProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (requestedViewMode) {
+      setViewMode(requestedViewMode);
+      onClearRequestedViewMode?.();
+    }
+  }, [requestedViewMode, onClearRequestedViewMode]);
+
   const handleResyncLibrary = async () => {
     setManifestSyncing(true);
     setManifestError(null);
@@ -138,8 +172,13 @@ export const HadithDuaScreen: React.FC<HadithDuaScreenProps> = ({
       activeEntry.hadith.hadithNumber
     )
       .then((text) => {
-        if (mounted && text) {
-          setLiveHadithTexts((prev) => ({ ...prev, [key]: text }));
+        if (!mounted || !text) return;
+        const cleanLive = text.replace(/[\u200E\u200F]/g, '').trim();
+        const cleanLocal = activeEntry.hadith.text
+          .replace(/[\u200E\u200F]/g, '')
+          .trim();
+        if (cleanLive.length >= Math.floor(cleanLocal.length * 0.85)) {
+          setLiveHadithTexts((prev) => ({ ...prev, [key]: cleanLive }));
         }
       })
       .catch(() => {
@@ -191,6 +230,32 @@ export const HadithDuaScreen: React.FC<HadithDuaScreenProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EAE2D2] dark:bg-[#193729] self-start">
+          <button
+            type="button"
+            onClick={() => setViewMode('memorize')}
+            className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+              viewMode === 'memorize'
+                ? 'bg-[#133A2A] text-[#F7F3EA] dark:bg-[#C69749] dark:text-[#133A2A]'
+                : 'text-[#46524B] dark:text-[#D8D0C0]'
+            }`}
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>حفظ حديث اليوم (#{hadithUserState.activeCurriculumIndex})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('hadith_achievements')}
+            className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+              viewMode === 'hadith_achievements'
+                ? 'bg-[#133A2A] text-[#F7F3EA] dark:bg-[#C69749] dark:text-[#133A2A]'
+                : 'text-[#46524B] dark:text-[#D8D0C0]'
+            }`}
+          >
+            <Trophy className="w-4 h-4" />
+            <span>إنجازاتي في حفظ الحديث</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setViewMode('library')}
@@ -263,6 +328,32 @@ export const HadithDuaScreen: React.FC<HadithDuaScreenProps> = ({
           </button>
         </div>
       </div>
+
+      {/* MODE: Daily Hadith Memorization & Review Program */}
+      {viewMode === 'memorize' && (
+        <HadithDailyMemorizationView
+          userName={activeUserName}
+          userState={hadithUserState}
+          onUpdateUserState={onUpdateHadithUserState}
+          onOpenAchievements={() => setViewMode('hadith_achievements')}
+          onOpenSettings={onOpenProfileSettings}
+          jumpToUnifiedId={jumpToUnifiedId}
+          onClearJump={() => setJumpToUnifiedId(null)}
+        />
+      )}
+
+      {/* MODE: Hadith Memorization Achievements Dashboard */}
+      {viewMode === 'hadith_achievements' && (
+        <HadithAchievementsView
+          userName={activeUserName}
+          userState={hadithUserState}
+          onJumpToHadith={(unifiedId) => {
+            setJumpToUnifiedId(unifiedId);
+            setViewMode('memorize');
+          }}
+          onOpenDailyProgram={() => setViewMode('memorize')}
+        />
+      )}
 
       {/* MODE 0: Comprehensive Unified Hadith Library */}
       {viewMode === 'library' && (

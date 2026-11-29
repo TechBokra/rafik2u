@@ -1,16 +1,49 @@
 import express from 'express';
+import http from 'http';
 import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, Type } from '@google/genai';
 import {
   ensureHadithLibraryLoaded,
   forceResyncHadithLibrary,
   getHadithById,
   searchHadithLibrary,
 } from './server/hadithLibraryStore';
-import type { HadithBookId, HadithRecordClassification } from './src/types';
+import {
+  getCurriculumItemById,
+  getCurriculumItemByIndex,
+  getHadithCurriculumMeta,
+  invalidateHadithCurriculumCache,
+  listCurriculumItems,
+} from './server/hadithCurriculumStore';
+import {
+  analyzeRecitationAudio,
+  isSupportedAudioMimeType,
+} from './server/recitationAnalyzer';
+import { attachLiveRecitationWebSocket } from './server/liveRecitationSocket';
+import { getSpeechCapabilities } from './server/speechToTextV2';
+import {
+  authenticateIncomingRequest,
+  clearSessionCookie,
+  confirmPasswordReset,
+  getAuthProvidersInfo,
+  loadUserAccountSnapshot,
+  loginWithGoogleIdToken,
+  loginWithPassword,
+  registerAccount,
+  requestPasswordReset,
+  revokeSessionToken,
+  saveUserAccountSnapshot,
+  setSessionCookie,
+  verifyMutationOriginOrHeader,
+} from './server/authStore';
+import { createFreshAccountSnapshot } from './src/utils/accountSnapshotFactory';
+import type {
+  AccountProgressSnapshot,
+  HadithBookId,
+  HadithRecordClassification,
+} from './src/types';
 
 dotenv.config();
 
@@ -23,33 +56,241 @@ const isProduction = process.env.NODE_ENV === 'production';
 interface AnalyzeRecitationRequest {
   audioBase64?: string;
   mimeType?: string;
+  subjectMode?: 'quran' | 'hadith';
   surahName?: string;
   fromAyah?: number;
   toAyah?: number;
   referenceText?: string;
-}
-
-function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error(
-      'مفتاح Gemini API غير مهيأ على الخادم. يرجى التأكد من إعداده في لوحة Secrets.'
-    );
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+  ayahBoundaries?: { ayahNumber: number; text: string }[];
+  acceptableNarrations?: import('./src/types').AcceptableNarrationOption[];
+  maxAllowedConfirmedErrors?: number;
 }
 
 async function startServer() {
   const app = express();
 
   app.use(express.json({ limit: '25mb' }));
+
+  // Auth & Per-User Account Endpoints
+  app.get('/api/auth/providers', (_req, res) => {
+    res.json(getAuthProvidersInfo());
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    const auth = authenticateIncomingRequest(req);
+    if (!auth) {
+      res.status(200).json({ authenticated: false, user: null });
+      return;
+    }
+    res.json({ authenticated: true, user: auth.user, token: auth.token });
+  });
+
+  app.post('/api/auth/register', (req, res) => {
+    try {
+      const { name, email, password } = (req.body ?? {}) as {
+        name?: string;
+        email?: string;
+        password?: string;
+      };
+      const result = registerAccount({
+        name: String(name ?? ''),
+        email: String(email ?? ''),
+        password: String(password ?? ''),
+      });
+      const initialSnapshot = createFreshAccountSnapshot({
+        userId: result.user.id,
+        userName: result.user.name,
+      });
+      saveUserAccountSnapshot(result.user.id, initialSnapshot);
+      setSessionCookie(req, res, result.token);
+      res.status(201).json({
+        user: result.user,
+        token: result.token,
+        snapshot: initialSnapshot,
+      });
+    } catch (error) {
+      res.status(400).json({
+        error:
+          error instanceof Error ? error.message : 'تعذر إنشاء الحساب الجديد.',
+      });
+    }
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    try {
+      const { email, password } = (req.body ?? {}) as {
+        email?: string;
+        password?: string;
+      };
+      const result = loginWithPassword({
+        email: String(email ?? ''),
+        password: String(password ?? ''),
+      });
+      setSessionCookie(req, res, result.token);
+      const snapshot =
+        loadUserAccountSnapshot(result.user.id) ??
+        saveUserAccountSnapshot(
+          result.user.id,
+          createFreshAccountSnapshot({
+            userId: result.user.id,
+            userName: result.user.name,
+          })
+        );
+      res.json({
+        user: result.user,
+        token: result.token,
+        snapshot,
+      });
+    } catch (error) {
+      res.status(401).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+      });
+    }
+  });
+
+  app.post('/api/auth/google', async (req, res) => {
+    try {
+      const { idToken } = (req.body ?? {}) as { idToken?: string };
+      const result = await loginWithGoogleIdToken(String(idToken ?? ''));
+      setSessionCookie(req, res, result.token);
+      const snapshot =
+        loadUserAccountSnapshot(result.user.id) ??
+        saveUserAccountSnapshot(
+          result.user.id,
+          createFreshAccountSnapshot({
+            userId: result.user.id,
+            userName: result.user.name,
+          })
+        );
+      res.json({
+        user: result.user,
+        token: result.token,
+        snapshot,
+      });
+    } catch (error) {
+      res.status(400).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'تعذر تسجيل الدخول بحساب Google.',
+      });
+    }
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    if (!verifyMutationOriginOrHeader(req)) {
+      res.status(403).json({ error: 'طلب غير مصرح به.' });
+      return;
+    }
+    const auth = authenticateIncomingRequest(req);
+    if (auth?.token) {
+      revokeSessionToken(auth.token);
+    }
+    clearSessionCookie(req, res);
+    res.json({ success: true });
+  });
+
+  app.post('/api/auth/forgot-password', (req, res) => {
+    try {
+      const { email } = (req.body ?? {}) as { email?: string };
+      const result = requestPasswordReset(String(email ?? ''));
+      res.json(result);
+    } catch (error) {
+      res.status(400).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'تعذر بدء استعادة كلمة المرور.',
+      });
+    }
+  });
+
+  app.post('/api/auth/reset-password', (req, res) => {
+    try {
+      const { email, resetCode, newPassword } = (req.body ?? {}) as {
+        email?: string;
+        resetCode?: string;
+        newPassword?: string;
+      };
+      const result = confirmPasswordReset({
+        email: String(email ?? ''),
+        resetCode: String(resetCode ?? ''),
+        newPassword: String(newPassword ?? ''),
+      });
+      res.json(result);
+    } catch (error) {
+      res.status(400).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'تعذر تحديث كلمة المرور.',
+      });
+    }
+  });
+
+  app.get('/api/account/data', (req, res) => {
+    const auth = authenticateIncomingRequest(req);
+    if (!auth) {
+      res.status(401).json({
+        error: 'يجب تسجيل الدخول للوصول إلى بيانات الحساب المحفوظة.',
+      });
+      return;
+    }
+    const snapshot =
+      loadUserAccountSnapshot(auth.user.id) ??
+      saveUserAccountSnapshot(
+        auth.user.id,
+        createFreshAccountSnapshot({
+          userId: auth.user.id,
+          userName: auth.user.name,
+        })
+      );
+    res.json({ user: auth.user, snapshot });
+  });
+
+  app.put('/api/account/data', (req, res) => {
+    if (!verifyMutationOriginOrHeader(req)) {
+      res.status(403).json({ error: 'طلب حفظ غير مصرح به.' });
+      return;
+    }
+    const auth = authenticateIncomingRequest(req);
+    if (!auth) {
+      res.status(401).json({
+        error: 'يجب تسجيل الدخول لحفظ التقدم والنقاط.',
+      });
+      return;
+    }
+    try {
+      const body = req.body as { snapshot?: AccountProgressSnapshot } | null;
+      if (!body || !body.snapshot || typeof body.snapshot !== 'object') {
+        res.status(400).json({ error: 'بيانات الحساب المرسلة غير صالحة.' });
+        return;
+      }
+      // Enforce ownership strictly by deriving userId only from authenticated session
+      const incoming = body.snapshot;
+      const sanitized: AccountProgressSnapshot = {
+        ...incoming,
+        hadithUserState: {
+          ...incoming.hadithUserState,
+          userId: auth.user.id,
+        },
+      };
+      const saved = saveUserAccountSnapshot(auth.user.id, sanitized);
+      res.json({ snapshot: saved });
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error ? error.message : 'تعذر حفظ بيانات الحساب.',
+      });
+    }
+  });
+
+  app.get('/api/speech/capabilities', (_req, res) => {
+    res.json(getSpeechCapabilities());
+  });
 
   app.get('/api/hadith-library/summary', async (_req, res) => {
     try {
@@ -132,6 +373,7 @@ async function startServer() {
   app.post('/api/hadith-library/sync', async (_req, res) => {
     try {
       const manifest = await forceResyncHadithLibrary();
+      invalidateHadithCurriculumCache();
       res.json(manifest);
     } catch (error) {
       res.status(500).json({
@@ -143,15 +385,118 @@ async function startServer() {
     }
   });
 
+  app.get('/api/hadith-curriculum/meta', async (_req, res) => {
+    try {
+      const manifest = await getHadithCurriculumMeta();
+      res.json(manifest);
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'تعذر تحميل فهرس خطة حفظ الحديث.',
+      });
+    }
+  });
+
+  app.get('/api/hadith-curriculum/item/:index', async (req, res) => {
+    try {
+      const idx = Number(req.params.index);
+      if (Number.isNaN(idx) || idx < 1) {
+        res.status(400).json({ error: 'رقم الحديث في الخطة غير صالح.' });
+        return;
+      }
+      const result = await getCurriculumItemByIndex(idx);
+      if (!result.item) {
+        res.status(404).json({ error: 'الحديث غير موجود في هذا الترتيب.' });
+        return;
+      }
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'تعذر جلب حديث الخطة.',
+      });
+    }
+  });
+
+  app.get('/api/hadith-curriculum/by-id/:id', async (req, res) => {
+    try {
+      const result = await getCurriculumItemById(String(req.params.id));
+      if (!result.item) {
+        res.status(404).json({ error: 'الحديث غير موجود في المكتبة الموحدة.' });
+        return;
+      }
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'تعذر جلب الحديث الموحد.',
+      });
+    }
+  });
+
+  app.get('/api/hadith-curriculum/list', async (req, res) => {
+    try {
+      const bookParam = String(req.query.book ?? 'all');
+      const book: 'all' | HadithBookId =
+        bookParam === 'bukhari' ||
+        bookParam === 'muslim' ||
+        bookParam === 'ibnmajah'
+          ? bookParam
+          : 'all';
+      const result = await listCurriculumItems({
+        book,
+        q: req.query.q ? String(req.query.q) : '',
+        page: req.query.page ? Number(req.query.page) : 1,
+        pageSize: req.query.pageSize ? Number(req.query.pageSize) : 20,
+      });
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'تعذر عرض قائمة خطة الأحاديث.',
+      });
+    }
+  });
+
   app.post('/api/analyze-recitation', async (req, res) => {
+    const auth = authenticateIncomingRequest(req);
+    if (!auth) {
+      res.status(401).json({
+        error:
+          'التسميع الصوتي متاح بعد تسجيل الدخول. سجل حسابك حتى تتمكن من استخدام الميكروفون وحفظ نتائج تسميعك.',
+      });
+      return;
+    }
     try {
       const body = req.body as AnalyzeRecitationRequest;
-      const audioBase64 = body.audioBase64?.trim();
-      const mimeType = body.mimeType?.trim() || 'audio/webm';
-      const referenceText = body.referenceText?.trim();
-      const surahName = body.surahName?.trim() || 'السورة المختارة';
-      const fromAyah = body.fromAyah ?? 1;
-      const toAyah = body.toAyah ?? 1;
+      const audioBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+      const mimeType = typeof body.mimeType === 'string' && body.mimeType.trim()
+        ? body.mimeType.trim()
+        : 'audio/webm';
+      const subjectMode: 'quran' | 'hadith' =
+        body.subjectMode === 'hadith' ? 'hadith' : 'quran';
+      const referenceText =
+        typeof body.referenceText === 'string' ? body.referenceText.trim() : '';
+      const surahName =
+        typeof body.surahName === 'string' && body.surahName.trim()
+          ? body.surahName.trim()
+          : 'السورة المختارة';
+      const fromAyah =
+        typeof body.fromAyah === 'number' && Number.isFinite(body.fromAyah)
+          ? body.fromAyah
+          : 1;
+      const toAyah =
+        typeof body.toAyah === 'number' && Number.isFinite(body.toAyah)
+          ? body.toAyah
+          : fromAyah;
 
       if (!audioBase64 || !referenceText) {
         res.status(400).json({
@@ -160,145 +505,59 @@ async function startServer() {
         return;
       }
 
-      const ai = getGeminiClient();
+      if (!isSupportedAudioMimeType(mimeType)) {
+        res.status(400).json({
+          error: 'صيغة التسجيل الصوتي غير مدعومة للتحليل.',
+        });
+        return;
+      }
 
-      // Step 1: Attempt Arabic audio transcription using gemini-3.5-transcribe
-      // Audio remains strictly in transient memory and is never persisted to disk.
-      const audioPart = {
-        inlineData: {
-          mimeType,
-          data: audioBase64,
-        },
-      };
+      const ayahBoundaries = Array.isArray(body.ayahBoundaries)
+        ? body.ayahBoundaries
+            .filter(
+              (b): b is { ayahNumber: number; text: string } =>
+                Boolean(b) &&
+                typeof b.ayahNumber === 'number' &&
+                Number.isFinite(b.ayahNumber) &&
+                typeof b.text === 'string' &&
+                b.text.trim().length > 0
+            )
+            .slice(0, 50)
+        : undefined;
 
-      const transcribeResponse = await ai.models.generateContent({
-        model: 'gemini-3.5-transcribe',
-        contents: {
-          parts: [
-            audioPart,
-            {
-              text: 'فرّغ الكلام العربي المسموع في هذا التسجيل الصوتي فقط كما نُطق دون إكمال آيات غير مسموعة أو تخمين كلمات غير منطوقة. إذا كان التسجيل صامتاً أو غير واضح اكتب فقط: [الصوت غير واضح أو صامت].',
-            },
-          ],
-        },
+      const acceptableNarrations = Array.isArray(body.acceptableNarrations)
+        ? body.acceptableNarrations
+            .filter(
+              (n) =>
+                Boolean(n) &&
+                typeof n.id === 'string' &&
+                typeof n.bookTitle === 'string' &&
+                typeof n.text === 'string' &&
+                n.text.trim().length > 0
+            )
+            .slice(0, 8)
+        : undefined;
+
+      const maxAllowedConfirmedErrors =
+        typeof body.maxAllowedConfirmedErrors === 'number' &&
+        Number.isFinite(body.maxAllowedConfirmedErrors)
+          ? Math.max(0, Math.floor(body.maxAllowedConfirmedErrors))
+          : 0;
+
+      const report = await analyzeRecitationAudio({
+        audioBase64,
+        mimeType,
+        subjectMode,
+        surahName,
+        fromAyah,
+        toAyah,
+        referenceText,
+        ayahBoundaries,
+        acceptableNarrations,
+        maxAllowedConfirmedErrors,
       });
 
-      const rawTranscript = (transcribeResponse.text ?? '').trim();
-
-      // Step 2: Analyze audio + transcript against verified reference ayahs using gemini-4-hydrogen
-      const analysisPrompt = `
-أنت مساعد تعليمي مختص بمراجعة التلاوة القرآنية.
-لديك:
-1) التسجيل الصوتي المرفق للمستخدم.
-2) محاولة التفريغ النصي الأولي: "${rawTranscript || 'غير متوفر'}"
-3) النص القرآني المرجعي الموثق للمراجعة (${surahName} - الآيات ${fromAyah} إلى ${toAyah}):
-"${referenceText}"
-
-المطلوب تحليل التلاوة بموضوعية وصدق علمي وإخراج JSON مطابق للمخطط المطلوب فقط:
-- قيّم وضوح الصوت أولاً (clear / moderate / unclear).
-- استخرج الكلمات التي تم التعرف عليها بوضوح في القراءة (recognizedWords).
-- استخرج الكلمات من النص المرجعي التي لم تُسمع بوضوح أو سقطت أو لم يتم التعرف عليها (unclearWords).
-- حدد مواضع الاختلاف المحتملة بين ما قُرئ والنص المرجعي (potentialDifferences) مع ذكر كلمة المرجع وما ظهر في التلاوة وتوضيح بسيط.
-- قدّم نصائح عملية واضحة لتحسين القراءة (readingTips).
-- بالنسبة لملاحظات التجويد (tajweedInitialNotes):
-  * قدّم ملاحظات تعليمية أولية فقط إذا كان الصوت واضحاً وتوفر دليل صوتي كافٍ (مثلاً وضوح مد ظاهر أو غنة مسموعة أو قلقلة ظاهرة).
-  * إذا كان الصوت غير واضح أو قصيراً جداً أو ضعيف الجودة، لا تصدر أي أحكام قطعية واجعل الملاحظات فارغة أو تقتصر على طلب إعادة التسجيل بصوت أوضح.
-  * لا تدّعِ أبداً إمكانية الجزم بصحة جميع المخارج والصفات من التسجيل الصوتي.
-`;
-
-      const analysisResponse = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: {
-          parts: [audioPart, { text: analysisPrompt }],
-        },
-        config: {
-          systemInstruction:
-            'التزم الدقة العلمية والأمانة. لا تخترع كلمات لم تُسمع في التسجيل، ولا تصدر أحكام تجويد قطعية، وأجب باللغة العربية الواضحة فقط.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              audioClarity: {
-                type: Type.STRING,
-                description: 'Must be one of: clear, moderate, unclear',
-              },
-              clarityNote: {
-                type: Type.STRING,
-                description: 'Brief Arabic explanation of recording clarity.',
-              },
-              transcribedText: {
-                type: Type.STRING,
-                description: 'The Arabic text recognized from the user recitation.',
-              },
-              recognizedWords: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'Words from the reference clearly recognized in audio.',
-              },
-              unclearWords: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description:
-                  'Words from the reference that were unclear, skipped, or need re-reading.',
-              },
-              potentialDifferences: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    expectedWord: { type: Type.STRING },
-                    heardAs: { type: Type.STRING },
-                    note: { type: Type.STRING },
-                  },
-                },
-                description: 'Potential word or pronunciation differences detected.',
-              },
-              readingTips: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'Actionable Arabic tips to improve reading.',
-              },
-              tajweedInitialNotes: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description:
-                  'Tentative educational Tajweed observations ONLY when audio evidence is clear; never definitive judgments.',
-              },
-            },
-          },
-        },
-      });
-
-      const jsonText = (analysisResponse.text ?? '{}').trim();
-      const parsed = JSON.parse(jsonText) as Record<string, unknown>;
-
-      res.json({
-        audioClarity:
-          parsed.audioClarity === 'clear' ||
-          parsed.audioClarity === 'moderate' ||
-          parsed.audioClarity === 'unclear'
-            ? parsed.audioClarity
-            : 'moderate',
-        clarityNote:
-          typeof parsed.clarityNote === 'string' ? parsed.clarityNote : '',
-        transcribedText:
-          typeof parsed.transcribedText === 'string' && parsed.transcribedText.trim()
-            ? parsed.transcribedText
-            : rawTranscript,
-        recognizedWords: Array.isArray(parsed.recognizedWords)
-          ? parsed.recognizedWords
-          : [],
-        unclearWords: Array.isArray(parsed.unclearWords)
-          ? parsed.unclearWords
-          : [],
-        potentialDifferences: Array.isArray(parsed.potentialDifferences)
-          ? parsed.potentialDifferences
-          : [],
-        readingTips: Array.isArray(parsed.readingTips) ? parsed.readingTips : [],
-        tajweedInitialNotes: Array.isArray(parsed.tajweedInitialNotes)
-          ? parsed.tajweedInitialNotes
-          : [],
-      });
+      res.json(report);
     } catch (error) {
       const message =
         error instanceof Error
@@ -325,7 +584,10 @@ async function startServer() {
     }
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = http.createServer(app);
+  attachLiveRecitationWebSocket(httpServer);
+
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Rifq server listening on http://0.0.0.0:${PORT}`);
   });
 }

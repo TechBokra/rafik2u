@@ -9,6 +9,7 @@ import {
   Heart,
   HeartHandshake,
   Lock,
+  LogIn,
   Mic,
   Plus,
   Sparkles,
@@ -22,12 +23,15 @@ import {
   DailyMotivationCheckin,
   MonthlyComparisonSnapshot,
   PersonalGoal,
+  PointsLedger,
   ScreenId,
   SuggestedGoalTemplate,
   TajweedLesson,
   TajweedProgressMap,
+  VoiceRecitationResultRecord,
   WeeklyDayStat,
 } from '../types';
+import { getHijriKeys, normalizePointsLedgerForDate } from '../utils/hijriCalendar';
 import {
   buildMonthlyReport,
   buildWeeklyReport,
@@ -64,6 +68,11 @@ interface AchievementsScreenProps {
   onDeleteGoal: (goalId: string) => void;
   onResetGoals: () => void;
   onNavigate: (screen: ScreenId) => void;
+  isAuthenticated?: boolean;
+  onNavigateToAuth?: () => void;
+  pointsLedger?: PointsLedger;
+  voiceRecitationResults?: VoiceRecitationResultRecord[];
+  progressLevelLabel?: string;
 }
 
 type MotivationTab = 'daily' | 'weekly' | 'monthly' | 'goals';
@@ -90,9 +99,39 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
   onDeleteGoal,
   onResetGoals,
   onNavigate,
+  isAuthenticated = false,
+  onNavigateToAuth,
+  pointsLedger,
+  voiceRecitationResults = [],
+  progressLevelLabel = 'مبتدئ في المسار',
 }) => {
   const [activeTab, setActiveTab] = useState<MotivationTab>('daily');
   const [adoptedSuggestionIds, setAdoptedSuggestionIds] = useState<string[]>([]);
+
+  const hijriKeys = useMemo(() => getHijriKeys(), []);
+  const normalizedLedger = useMemo(
+    () =>
+      pointsLedger
+        ? normalizePointsLedgerForDate(pointsLedger)
+        : null,
+    [pointsLedger]
+  );
+
+  const displayTotalPoints = isAuthenticated
+    ? (normalizedLedger?.totalPoints ?? totalGentlePoints)
+    : 0;
+  const displayTodayPoints = isAuthenticated
+    ? (normalizedLedger?.dailyPoints ?? 0)
+    : 0;
+  const displayWeeklyPoints = isAuthenticated
+    ? (normalizedLedger?.weeklyPoints ?? 0)
+    : 0;
+  const displayHijriMonthPoints = isAuthenticated
+    ? (normalizedLedger?.hijriMonthlyPoints ?? 0)
+    : 0;
+  const displayHijriYearPoints = isAuthenticated
+    ? (normalizedLedger?.hijriYearlyPoints ?? 0)
+    : 0;
 
   const dailySummary = useMemo(
     () => calculateDailyWirdProgress(dailyCheckin),
@@ -247,6 +286,83 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
         </div>
       </div>
 
+      {/* Guest Account Points Notice */}
+      {!isAuthenticated && (
+        <section className="rounded-3xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#C69749] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#9C6F21] dark:text-[#D6A954]">
+              <Award className="w-4 h-4" />
+              <span>وضع الضيف · الرصيد الحالي: ٠ نقاط</span>
+            </div>
+            <p className="text-sm text-[#46524B] dark:text-[#D8D0C0]">
+              سجل الدخول حتى تتمكن من جمع النقاط وحفظ إنجازاتك ومتابعة تقدمك عبر الأيام والشهور والسنوات الهجرية.
+            </p>
+          </div>
+          {onNavigateToAuth && (
+            <button
+              type="button"
+              onClick={onNavigateToAuth}
+              className="min-h-[44px] px-5 py-2 rounded-xl bg-[#133A2A] hover:bg-[#1B4D38] dark:bg-[#C69749] dark:text-[#133A2A] text-[#F7F3EA] text-sm font-bold inline-flex items-center gap-2 shrink-0 cursor-pointer"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>تسجيل الدخول</span>
+            </button>
+          )}
+        </section>
+      )}
+
+      {/* Comprehensive Account Points Breakdown (Total, Today, Weekly, Hijri Month, Hijri Year) */}
+      <section className="rounded-3xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-xl font-bold text-[#133A2A] dark:text-[#F7F3EA]">
+              سجل النقاط ومستوى التقدّم ({hijriKeys.hijriFullDateAr})
+            </h3>
+            <p className="text-xs text-[#6B6254] dark:text-[#BFB6A4]">
+              مستوى التقدّم العام: <span className="font-bold text-[#133A2A] dark:text-[#D6A954]">{isAuthenticated ? progressLevelLabel : 'ضيف (غير مسجل)'}</span>
+            </p>
+          </div>
+          <span className="text-xs font-bold px-3 py-1 rounded-lg bg-[#F4EDE0] dark:bg-[#193729] text-[#9C6F21] dark:text-[#D6A954]">
+            {hijriKeys.hijriMonthLabelAr} · {hijriKeys.hijriYearLabelAr}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="p-4 rounded-2xl bg-[#133A2A] text-[#FFFDF9]">
+            <div className="text-xs text-[#D6A954] font-semibold">إجمالي النقاط</div>
+            <div className="text-2xl font-bold tabular-nums mt-1">{displayTotalPoints}</div>
+          </div>
+          <div className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#E5DEC9] dark:border-[#224434]">
+            <div className="text-xs text-[#6B6254] dark:text-[#BFB6A4]">نقاط اليوم</div>
+            <div className="text-2xl font-bold text-[#133A2A] dark:text-[#F7F3EA] tabular-nums mt-1">
+              {displayTodayPoints}
+            </div>
+          </div>
+          <div className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#E5DEC9] dark:border-[#224434]">
+            <div className="text-xs text-[#6B6254] dark:text-[#BFB6A4]">نقاط الأسبوع</div>
+            <div className="text-2xl font-bold text-[#133A2A] dark:text-[#F7F3EA] tabular-nums mt-1">
+              {displayWeeklyPoints}
+            </div>
+          </div>
+          <div className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#E5DEC9] dark:border-[#224434]">
+            <div className="text-xs text-[#6B6254] dark:text-[#BFB6A4]">
+              نقاط {hijriKeys.hijriMonthLabelAr} (الشهر الهجري)
+            </div>
+            <div className="text-2xl font-bold text-[#1B6B46] dark:text-[#6EE7B7] tabular-nums mt-1">
+              {displayHijriMonthPoints}
+            </div>
+          </div>
+          <div className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#E5DEC9] dark:border-[#224434] col-span-2 sm:col-span-1">
+            <div className="text-xs text-[#6B6254] dark:text-[#BFB6A4]">
+              نقاط سنة {hijriKeys.hijriYearLabelAr} (الهجرية)
+            </div>
+            <div className="text-2xl font-bold text-[#9C6F21] dark:text-[#D6A954] tabular-nums mt-1">
+              {displayHijriYearPoints}
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* TAB 1: DAILY MOTIVATION */}
       {activeTab === 'daily' && (
         <div className="space-y-6">
@@ -296,10 +412,10 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
                 <Sparkles className="w-5 h-5" aria-hidden="true" />
               </div>
               <div className="text-3xl font-bold text-[#133A2A] dark:text-[#F7F3EA] tabular-nums">
-                +{dailySummary.pointsToday} نقطة
+                +{displayTodayPoints} نقطة
               </div>
               <div className="text-xs text-[#6B6254] dark:text-[#BFB6A4] tabular-nums">
-                الرصيد التراكمي المحفوظ: {totalGentlePoints} نقطة
+                الرصيد التراكمي المحفوظ: {displayTotalPoints} نقطة
               </div>
             </div>
 
@@ -490,6 +606,37 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
               {dailyBadges.concat(weeklyBadges).map(renderBadgeCard)}
             </div>
           </section>
+
+          {isAuthenticated && voiceRecitationResults.length > 0 && (
+            <section className="rounded-3xl bg-[#FFFDF9] dark:bg-[#132B20] border border-[#DFD6C5] dark:border-[#244736] p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-xl font-bold text-[#133A2A] dark:text-[#F7F3EA] inline-flex items-center gap-2">
+                  <Mic className="w-5 h-5 text-[#C69749]" />
+                  <span>سجل نتائج التسميع الصوتي المحفوظة ({voiceRecitationResults.length})</span>
+                </h3>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {voiceRecitationResults.slice(0, 6).map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#0F241A] border border-[#E5DEC9] dark:border-[#224434] space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sm text-[#133A2A] dark:text-[#F7F3EA]">
+                        {item.title}
+                      </span>
+                      <span className="text-xs font-bold text-[#1B6B46] dark:text-[#6EE7B7] tabular-nums">
+                        {item.scorePct}%
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#46524B] dark:text-[#D8D0C0]">
+                      {item.summary}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       )}
 

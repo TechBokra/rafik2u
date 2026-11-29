@@ -65,7 +65,7 @@ export const TAJWEED_UNITS: TajweedUnitMeta[] = [
     unitNumber: 3,
     level: 1,
     title: 'الوحدة الثالثة: صفات الحروف',
-    subtitle: 'الصفات المتضادة العشر والصفات السبع التي لا ضد لها مع الغنة',
+    subtitle: 'الصفات المتضادة العشر، الصفات التي لا ضد لها مع الغنة، والقلقلة ومراتبها',
     category: 'tajweed_phonetics',
   },
   {
@@ -73,7 +73,7 @@ export const TAJWEED_UNITS: TajweedUnitMeta[] = [
     unitNumber: 4,
     level: 2,
     title: 'الوحدة الرابعة: التفخيم والترقيق',
-    subtitle: 'الحروف المفخمة والمرققة، مراتب التفخيم، الراء، ولام لفظ الجلالة',
+    subtitle: 'الحروف المفخمة والمرققة، مراتب التفخيم، الراء، لام لفظ الجلالة، وتخليص الحروف المتجاورة',
     category: 'tajweed_phonetics',
   },
   {
@@ -105,15 +105,15 @@ export const TAJWEED_UNITS: TajweedUnitMeta[] = [
     unitNumber: 8,
     level: 3,
     title: 'الوحدة الثامنة: أحكام اللامات',
-    subtitle: 'اللام الشمسية والقمرية، لام الفعل، ولام لفظ الجلالة',
+    subtitle: 'اللام الشمسية والقمرية، لام الفعل والحرف والاسم والأمر، ولام لفظ الجلالة',
     category: 'tajweed_phonetics',
   },
   {
     id: 'unit-09',
     unitNumber: 9,
     level: 3,
-    title: 'الوحدة التاسعة: الإدغام بين الحروف',
-    subtitle: 'المتماثلان والمتجانسان والمتقاربان، الصغير والكبير، الكامل والناقص',
+    title: 'الوحدة التاسعة: الإدغام بين الحروف والتقاء الساكنين',
+    subtitle: 'المتماثلان والمتجانسان والمتقاربان، الكامل والناقص، والتقاء الساكنين',
     category: 'tajweed_phonetics',
   },
   {

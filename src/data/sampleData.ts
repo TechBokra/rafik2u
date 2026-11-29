@@ -15,6 +15,7 @@ export const INITIAL_SETTINGS: UserSettings = {
   wirdReminder: true,
   adhkarReminder: true,
   audioGuide: true,
+  autoAdvanceQuranPages: true,
 };
 
 export const INITIAL_PORTIONS: ReviewPortion[] = [

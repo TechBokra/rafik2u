@@ -1,5 +1,6 @@
 import React from 'react';
-import { ArrowLeft, BookOpen, Compass, Mic, Sparkles } from 'lucide-react';
+import { ArrowLeft, BookOpen, Compass, LogIn, Mic, Sparkles } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import { ScreenId } from '../types';
 
 interface WelcomeScreenProps {
@@ -11,6 +12,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onStart,
   onNavigate,
 }) => {
+  const { isAuthenticated, user, navigateToAuth } = useAuth();
+
   return (
     <div className="min-h-screen bg-[#133A2A] text-[#F7F3EA] flex flex-col justify-between">
       <div className="max-w-6xl w-full mx-auto px-6 py-8 md:py-12 flex-1 flex flex-col justify-center">
@@ -36,9 +39,20 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                 onClick={onStart}
                 className="min-h-[48px] px-7 py-3 rounded-xl bg-[#C69749] hover:bg-[#B38538] text-[#133A2A] font-bold text-base transition-colors inline-flex items-center gap-3 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F3EA]"
               >
-                <span>ابدأ الرحلة الآن</span>
+                <span>{isAuthenticated ? `متابعة باسم ${user?.name}` : 'ابدأ الرحلة كضيف'}</span>
                 <ArrowLeft className="w-5 h-5" aria-hidden="true" />
               </button>
+
+              {!isAuthenticated && (
+                <button
+                  type="button"
+                  onClick={() => navigateToAuth('home')}
+                  className="min-h-[48px] px-6 py-3 rounded-xl bg-[#1C4D39] hover:bg-[#235F47] border border-[#D6A954]/60 text-[#FFFDF9] font-bold text-base transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D6A954]"
+                >
+                  <LogIn className="w-4 h-4 text-[#D6A954]" aria-hidden="true" />
+                  <span>تسجيل الدخول</span>
+                </button>
+              )}
 
               <button
                 type="button"

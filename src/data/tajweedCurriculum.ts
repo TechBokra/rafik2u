@@ -1,4 +1,9 @@
 import { TajweedLesson, TajweedLevelNumber, TajweedProgressMap } from '../types';
+import {
+  applyAuditedSupplements,
+  TAJWEED_SUPPLEMENTS_PART_1,
+} from './tajweedAuditedAssessmentsPart1';
+import { TAJWEED_SUPPLEMENTS_PART_2 } from './tajweedAuditedAssessmentsPart2';
 import { TAJWEED_LESSONS_PART_1 } from './tajweedLessonsPart1';
 import { TAJWEED_LESSONS_PART_2 } from './tajweedLessonsPart2';
 import {
@@ -13,10 +18,14 @@ export {
   TAJWEED_UNITS,
 };
 
-export const DEFAULT_TAJWEED_CURRICULUM: TajweedLesson[] = [
-  ...TAJWEED_LESSONS_PART_1,
-  ...TAJWEED_LESSONS_PART_2,
-];
+export const DEFAULT_TAJWEED_CURRICULUM: TajweedLesson[] =
+  applyAuditedSupplements(
+    [...TAJWEED_LESSONS_PART_1, ...TAJWEED_LESSONS_PART_2],
+    {
+      ...TAJWEED_SUPPLEMENTS_PART_1,
+      ...TAJWEED_SUPPLEMENTS_PART_2,
+    }
+  );
 
 export interface UnitMasteryStat {
   unitId: string;
