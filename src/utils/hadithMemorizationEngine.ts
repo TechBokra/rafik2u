@@ -5,12 +5,7 @@ import {
   HadithQuizQuestionType,
   HadithRecordProgress,
   HadithUserProgressState,
-  UserProfileMeta,
 } from '../types';
-
-const PROFILES_STORAGE_KEY = 'rifq_user_profiles_v1';
-const ACTIVE_PROFILE_ID_KEY = 'rifq_active_user_id_v1';
-const HADITH_STATE_PREFIX = 'rifq_hadith_program_user_';
 
 export const DEFAULT_HADITH_PROGRAM_SETTINGS: HadithProgramSettings = {
   dailyNewLimit: 1,
@@ -42,89 +37,6 @@ export function formatArabicDateFromKey(dateKey: string | null): string {
     month: 'short',
     year: 'numeric',
   });
-}
-
-export function loadUserProfiles(defaultUserName = 'عبد الله'): UserProfileMeta[] {
-  try {
-    const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as UserProfileMeta[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-  } catch {
-    // Ignore storage parse error
-  }
-  const initial: UserProfileMeta[] = [
-    {
-      userId: 'default-user',
-      userName: defaultUserName,
-      createdAt: new Date().toISOString(),
-    },
-  ];
-  try {
-    localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(initial));
-  } catch {
-    // Ignore storage error
-  }
-  return initial;
-}
-
-export function saveUserProfiles(profiles: UserProfileMeta[]): void {
-  try {
-    localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(profiles));
-  } catch {
-    // Ignore
-  }
-}
-
-export function getActiveUserId(): string {
-  try {
-    const stored = localStorage.getItem(ACTIVE_PROFILE_ID_KEY);
-    if (stored && stored.trim()) return stored.trim();
-  } catch {
-    // Ignore
-  }
-  return 'default-user';
-}
-
-export function setActiveUserId(userId: string): void {
-  try {
-    localStorage.setItem(ACTIVE_PROFILE_ID_KEY, userId);
-  } catch {
-    // Ignore
-  }
-}
-
-export function createNewUserProfile(userName: string): {
-  profiles: UserProfileMeta[];
-  created: UserProfileMeta;
-} {
-  const cleaned = userName.trim() || 'مستخدم جديد';
-  const profiles = loadUserProfiles();
-  const created: UserProfileMeta = {
-    userId: `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    userName: cleaned,
-    createdAt: new Date().toISOString(),
-  };
-  const next = [...profiles, created];
-  saveUserProfiles(next);
-  setActiveUserId(created.userId);
-  return { profiles: next, created };
-}
-
-export function renameUserProfile(
-  userId: string,
-  newName: string
-): UserProfileMeta[] {
-  const cleaned = newName.trim() || 'عبد الله';
-  const profiles = loadUserProfiles(cleaned);
-  const next = profiles.map((p) =>
-    p.userId === userId ? { ...p, userName: cleaned } : p
-  );
-  saveUserProfiles(next);
-  return next;
 }
 
 export function createDefaultHadithUserState(
@@ -161,47 +73,6 @@ export function syncHadithStateForToday(
     newHadithsMasteredToday: 0,
     todayAssignedIndices: [state.activeCurriculumIndex],
   };
-}
-
-export function loadUserHadithState(
-  userId: string,
-  todayKey = getTodayIsoDateKey()
-): HadithUserProgressState {
-  try {
-    const raw = localStorage.getItem(`${HADITH_STATE_PREFIX}${userId}_v1`);
-    if (raw) {
-      const parsed = JSON.parse(raw) as HadithUserProgressState;
-      if (parsed && typeof parsed.activeCurriculumIndex === 'number') {
-        return syncHadithStateForToday(
-          {
-            ...createDefaultHadithUserState(userId, todayKey),
-            ...parsed,
-            userId,
-            settings: {
-              ...DEFAULT_HADITH_PROGRAM_SETTINGS,
-              ...(parsed.settings ?? {}),
-              dailyNewLimit: parsed.settings?.dailyNewLimit === 2 ? 2 : 1,
-            },
-          },
-          todayKey
-        );
-      }
-    }
-  } catch {
-    // Fallback to clean state
-  }
-  return createDefaultHadithUserState(userId, todayKey);
-}
-
-export function saveUserHadithState(state: HadithUserProgressState): void {
-  try {
-    localStorage.setItem(
-      `${HADITH_STATE_PREFIX}${state.userId}_v1`,
-      JSON.stringify(state)
-    );
-  } catch {
-    // Ignore storage quota error
-  }
 }
 
 export function ensureRecordProgress(

@@ -1,7 +1,5 @@
 import {
   AchievementBadge,
-  RecitationTrack,
-  ReviewPortion,
   UserSettings,
   WeeklyDayStat,
 } from '../types';
@@ -17,84 +15,6 @@ export const INITIAL_SETTINGS: UserSettings = {
   audioGuide: true,
   autoAdvanceQuranPages: true,
 };
-
-export const INITIAL_PORTIONS: ReviewPortion[] = [
-  {
-    id: 'wird-1',
-    title: 'وِرد المراجعة اليومي — المقطع الأول',
-    type: 'review',
-    sectionLabel: 'خطة تجريبية · المرحلة الأولى',
-    linesCount: 7,
-    estimatedMinutes: 10,
-    sampleDisplayNote:
-      'موضع عرض المقطع المخصّص للمراجعة اليومية (بيانات تجريبية). يُعرض هنا النص المضبوط بالرسم العثماني مع علامات الوقف والابتداء عند الربط بقاعدة البيانات المعتمدة.',
-    practiceChecklist: [
-      'قراءة المقطع نظراً بتركيز وهدوء',
-      'تطبيق أحكام الغنة والمدود الأساسية',
-      'تسميع المقطع غيباً ومطابقة النهايات',
-    ],
-    completed: true,
-  },
-  {
-    id: 'wird-2',
-    title: 'وِرد المراجعة اليومي — المقطع الثاني',
-    type: 'review',
-    sectionLabel: 'خطة تجريبية · المرحلة الثانية',
-    linesCount: 8,
-    estimatedMinutes: 10,
-    sampleDisplayNote:
-      'نموذج تجريبي لوِرد المراجعة المسائي. يمكنك تجربة إخفاء النص للتدرّب على التسميع الذاتي وتحديد إتمام المقطع لتحديث نسبة الإنجاز اليومي.',
-    practiceChecklist: [
-      'الربط بين نهاية المقطع السابق وبداية الحالي',
-      'مراعاة مخارج الحروف المتقاربة',
-      'تكرار التسميع مرتين دون تردد',
-    ],
-    completed: false,
-  },
-  {
-    id: 'hifz-1',
-    title: 'الحفظ الجديد — خطة الخمسة أسطر',
-    type: 'new',
-    sectionLabel: 'حفظ جديد · مقترح اليوم',
-    linesCount: 5,
-    estimatedMinutes: 12,
-    sampleDisplayNote:
-      'بطاقة تجريبية لمسار الحفظ الجديد بالتقسيم المتدرج (٥ أسطر يومياً). يتيح لك التطبيق تثبيت كل سطر على حدة ثم ربط الأسطر الخمسة معاً.',
-    practiceChecklist: [
-      'ترديد السطر الأول خمس مرات متتالية',
-      'دمج السطرين الأول والثاني معاً',
-      'مراجعة الأسطر الخمسة قبل النوم',
-    ],
-    completed: false,
-  },
-];
-
-export const RECITATION_TRACKS: RecitationTrack[] = [
-  {
-    id: 'rec-1',
-    title: 'تمرين تلاوة هادئة — المقطع الأول',
-    focusRule: 'التركيز: ضبط الغنة والمد الطبيعي',
-    durationLabel: '٣ دقائق',
-    sampleGuideText:
-      'نموذج تدريب تجريبي: اقرأ بهدوء مع ضبط مخارج الحروف وتطبيق مد الحركتين، ثم قارن أداءك بنقاط التقييم الذاتي.',
-  },
-  {
-    id: 'rec-2',
-    title: 'تمرين المخارج والقلقلة',
-    focusRule: 'التركيز: وضوح القلقلة الصغرى والكبرى',
-    durationLabel: '٤ دقائق',
-    sampleGuideText:
-      'نموذج تدريب تجريبي: ركّز على سكون حروف (ق ط ب ج د) في أواسط الكلمات وأواخر الوقف بنبرة متزنة.',
-  },
-  {
-    id: 'rec-3',
-    title: 'تمرين الوقف والابتداء',
-    focusRule: 'التركيز: التنفس المريح والوقف الحسن',
-    durationLabel: '٥ دقائق',
-    sampleGuideText:
-      'نموذج تدريب تجريبي: تدرّب على التوقف عند العلامات المناسبة واستئناف القراءة بنفَس متزن وواضح.',
-  },
-];
 
 export const WEEKLY_STATS: WeeklyDayStat[] = [
   { dayLabel: 'السبت', minutes: 20, pages: 2 },

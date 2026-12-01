@@ -31,6 +31,7 @@ import {
 import { MutunLibraryView } from './MutunLibraryView';
 import { MutunWitnessSection } from './MutunWitnessSection';
 import { TajweedContentManager } from './TajweedContentManager';
+import { stripArabicDiacriticsForSearch } from '../utils/quranQuizGenerator';
 
 interface TajweedScreenProps {
   lessons: TajweedLesson[];
@@ -47,17 +48,6 @@ interface TajweedScreenProps {
   onDeleteLesson: (lessonId: string) => void;
   onResetCurriculum: () => void;
   fontSizeClass: string;
-}
-
-function normalizeArabicToken(text: string): string {
-  return text
-    .replace(
-      /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u06DF\u06E0\u06E1\u06E2\u06E5\u06E6\u06E8\u06EA\u06EB\u06EC\u06ED]/g,
-      ''
-    )
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .trim();
 }
 
 function renderAyahWithHighlight(
@@ -84,7 +74,7 @@ function renderAyahWithHighlight(
   const wordTokens: { rawIdx: number; norm: string }[] = [];
   rawParts.forEach((part, idx) => {
     if (part.trim()) {
-      const norm = normalizeArabicToken(part);
+      const norm = stripArabicDiacriticsForSearch(part);
       if (norm) {
         wordTokens.push({ rawIdx: idx, norm });
       }
@@ -93,7 +83,7 @@ function renderAyahWithHighlight(
 
   const targetWords = seg
     .split(/\s+/)
-    .map(normalizeArabicToken)
+    .map(stripArabicDiacriticsForSearch)
     .filter(Boolean);
 
   if (targetWords.length === 0 || wordTokens.length === 0) return ayahText;

@@ -56,7 +56,7 @@ export function createZeroHadithUserState(userId: string): HadithUserProgressSta
 export function createGuestUserSettings(): UserSettings {
   return {
     ...INITIAL_SETTINGS,
-    userName: 'زائر رِفْق',
+    userName: 'زائر رفيق',
   };
 }
 

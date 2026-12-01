@@ -2,18 +2,11 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRight, BookOpen, Search } from 'lucide-react';
 import { VERIFIED_JAZARIYYAH_MATN, VERIFIED_TUHFA_MATN } from '../data/verifiedMutun';
 import { MutunId } from '../types';
+import { stripArabicDiacriticsForSearch } from '../utils/quranQuizGenerator';
 
 interface MutunLibraryViewProps {
   onClose: () => void;
   fontSizeClass: string;
-}
-
-function normalizeArabicSearch(text: string): string {
-  return text
-    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .trim();
 }
 
 export const MutunLibraryView: React.FC<MutunLibraryViewProps> = ({
@@ -27,16 +20,16 @@ export const MutunLibraryView: React.FC<MutunLibraryViewProps> = ({
     activeMatn === 'tuhfa' ? VERIFIED_TUHFA_MATN : VERIFIED_JAZARIYYAH_MATN;
 
   const filteredChapters = useMemo(() => {
-    const q = normalizeArabicSearch(searchQuery);
+    const q = stripArabicDiacriticsForSearch(searchQuery);
     if (!q) return doc.chapters;
     return doc.chapters
       .map((ch) => ({
         ...ch,
         verses: ch.verses.filter(
           (v) =>
-            normalizeArabicSearch(v.sadr).includes(q) ||
-            normalizeArabicSearch(v.ajuz).includes(q) ||
-            normalizeArabicSearch(ch.title).includes(q) ||
+            stripArabicDiacriticsForSearch(v.sadr).includes(q) ||
+            stripArabicDiacriticsForSearch(v.ajuz).includes(q) ||
+            stripArabicDiacriticsForSearch(ch.title).includes(q) ||
             String(v.verseNumber) === q
         ),
       }))

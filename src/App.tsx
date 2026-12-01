@@ -42,7 +42,6 @@ import {
   SmartReviewMemory,
   TajweedLesson,
   TajweedProgressMap,
-  UserProfileMeta,
   UserSettings,
   VoiceRecitationResultRecord,
 } from './types';
@@ -761,9 +760,6 @@ export default function App() {
   };
 
   const handleMarkTajweedPractice = (lessonId: string) => {
-    if (!awardPointsIfAuthenticated(15)) {
-      return;
-    }
     setTajweedProgress((prev) => ({
       ...prev,
       [lessonId]: {
@@ -772,6 +768,9 @@ export default function App() {
         practiceCompleted: true,
       },
     }));
+    if (!awardPointsIfAuthenticated(15)) {
+      return;
+    }
     setDailyCheckin((prev) => ({
       ...prev,
       wirdTajweedDone: true,
@@ -784,9 +783,6 @@ export default function App() {
     scorePct: number,
     passed: boolean
   ) => {
-    if (!awardPointsIfAuthenticated(passed ? 25 : 10)) {
-      return;
-    }
     setTajweedProgress((prev) => {
       const current = prev[lessonId];
       return {
@@ -798,6 +794,9 @@ export default function App() {
         },
       };
     });
+    if (!awardPointsIfAuthenticated(passed ? 25 : 10)) {
+      return;
+    }
     setDailyCheckin((prev) => ({
       ...prev,
       wirdTajweedDone: true,
@@ -1181,16 +1180,6 @@ export default function App() {
   ]);
 
   const activeUserId = authUser?.id ?? 'guest';
-  const legacyProfileList: UserProfileMeta[] = useMemo(
-    () => [
-      {
-        userId: activeUserId,
-        userName: settings.userName,
-        createdAt: authUser?.createdAt ?? new Date().toISOString(),
-      },
-    ],
-    [activeUserId, settings.userName, authUser?.createdAt]
-  );
 
   if (currentScreen === 'welcome') {
     return (
@@ -1320,7 +1309,7 @@ export default function App() {
             markTodayActiveIfAuthenticated();
           }}
           onVoiceReportReady={handleRecordVoiceResult}
-          sessionsCount={recitationSessionsCount}
+          sessionsCount={isAuthenticated ? recitationSessionsCount : 0}
           fontSizeClass={fontSizeClass}
         />
       )}
@@ -1353,7 +1342,6 @@ export default function App() {
           onToggleWirdItem={handleToggleWirdItem}
           onToggleRestDay={handleToggleRestDay}
           dailyCompletionPct={isAuthenticated ? dailyCompletionPct : 0}
-          completedTajweedCount={isAuthenticated ? completedTajweedCount : 0}
           totalTajweedCount={tajweedLessons.length}
           recitationSessionsCount={isAuthenticated ? recitationSessionsCount : 0}
           completedSessions={isAuthenticated ? completedSessions : []}
@@ -1383,10 +1371,7 @@ export default function App() {
           settings={settings}
           onUpdateSettings={handleUpdateSettings}
           onNavigate={navigateTo}
-          userProfiles={legacyProfileList}
           activeUserId={activeUserId}
-          onSwitchUserProfile={() => {}}
-          onCreateUserProfile={() => navigateToAuth('profile')}
           hadithUserState={hadithUserState}
           onUpdateHadithUserState={handleUpdateHadithUserState}
           onOpenHadithMemorize={handleOpenHadithMemorize}

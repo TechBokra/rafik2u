@@ -434,7 +434,7 @@ export async function loginWithGoogleIdToken(
     const { salt, hash } = hashSecret(randomPw);
     found = {
       id: `u_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`,
-      name: (info.name || 'مستخدم رِفْق').trim().slice(0, 80),
+      name: (info.name || 'مستخدم رفيق').trim().slice(0, 80),
       email: cleanEmail,
       passwordSalt: salt,
       passwordHash: hash,

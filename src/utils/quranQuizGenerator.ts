@@ -66,6 +66,14 @@ const UTHMANI_ORTHOGRAPHY_EQUIVALENTS: Record<string, string> = {
   داوود: 'داود',
 };
 
+export function stripArabicDiacriticsForSearch(text: string): string {
+  return text
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .trim();
+}
+
 /**
  * Normalizes Arabic text ONLY for lightweight word matching (never for display).
  * Preserves standalone hamza and distinct Arabic words (never merges مالك/ملك).
@@ -123,13 +131,23 @@ export function isSurahAlTawbah(
   return norm.includes('التوبه');
 }
 
+export function startsWithBasmalahTokens(words: string[]): boolean {
+  if (words.length < 4) return false;
+  const w0 = normalizeArabicForComparison(words[0]);
+  const w1 = normalizeArabicForComparison(words[1]);
+  const w2 = normalizeArabicForComparison(words[2]);
+  const w3 = normalizeArabicForComparison(words[3]);
+  return (
+    (w0 === 'بسم' || w0 === 'باسم') &&
+    w1 === 'الله' &&
+    w2 === 'الرحمان' &&
+    w3 === 'الرحيم'
+  );
+}
+
 export function startsWithBasmalahText(text: string): boolean {
   const words = text.trim().split(/\s+/).filter(Boolean);
-  if (words.length < 4) return false;
-  return (
-    normalizeArabicForComparison(words.slice(0, 4).join(' ')) ===
-    normalizeArabicForComparison(BASMALAH_RAW)
-  );
+  return startsWithBasmalahTokens(words);
 }
 
 export function countLeadingIstiadhahTokens(words: string[]): number {

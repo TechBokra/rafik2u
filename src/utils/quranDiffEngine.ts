@@ -824,10 +824,14 @@ function normalizeWordForBasmalahMatch(word: string): string {
   return cleaned === 'الرحمان' ? 'الرحمن' : cleaned;
 }
 
-function startsWithBasmalahWords(words: string[]): boolean {
+function startsWithBasmalahWords(
+  words: string[],
+  allowSpokenAlefVariant = false
+): boolean {
   if (words.length < 4) return false;
+  const w0 = normalizeWordForBasmalahMatch(words[0]);
   return (
-    normalizeWordForBasmalahMatch(words[0]) === 'بسم' &&
+    (w0 === 'بسم' || (allowSpokenAlefVariant && w0 === 'باسم')) &&
     normalizeWordForBasmalahMatch(words[1]) === 'الله' &&
     normalizeWordForBasmalahMatch(words[2]) === 'الرحمن' &&
     normalizeWordForBasmalahMatch(words[3]) === 'الرحيم'
@@ -857,14 +861,29 @@ export function compareAyahWithCharacterDiff(
       return cleaned.length > 0;
     });
 
-  const userWords = splitCleanWordsForComparison(userInput);
+  let userWords = splitCleanWordsForComparison(userInput);
 
-  if (
-    options?.allowOptionalLeadingBasmalah &&
-    !startsWithBasmalahWords(rawExpectedWords) &&
-    startsWithBasmalahWords(userWords)
-  ) {
-    effectiveUthmaniAyah = `${CANONICAL_BASMALAH_FOR_DIFF} ${exactUthmaniAyah}`.trim();
+  if (options?.allowOptionalLeadingBasmalah) {
+    if (
+      !startsWithBasmalahWords(rawExpectedWords) &&
+      startsWithBasmalahWords(userWords, true)
+    ) {
+      effectiveUthmaniAyah = `${CANONICAL_BASMALAH_FOR_DIFF} ${exactUthmaniAyah}`.trim();
+      if (normalizeWordForBasmalahMatch(userWords[0]) === 'باسم') {
+        userWords = ['بسم', ...userWords.slice(1)];
+      }
+    } else if (
+      startsWithBasmalahWords(rawExpectedWords) &&
+      userWords.length >= 8 &&
+      startsWithBasmalahWords(userWords.slice(0, 4), true) &&
+      startsWithBasmalahWords(userWords.slice(4, 8), true)
+    ) {
+      // Keep the passage's own Basmalah strictly evaluated while tolerating a leading opening Basmalah
+      userWords = userWords.slice(4);
+      if (normalizeWordForBasmalahMatch(userWords[0]) === 'باسم') {
+        userWords = ['بسم', ...userWords.slice(1)];
+      }
+    }
   }
 
   const expectedWords = effectiveUthmaniAyah

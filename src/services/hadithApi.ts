@@ -214,33 +214,3 @@ export async function fetchCurriculumItemById(unifiedId: string): Promise<{
   cacheCurriculumEntry(data);
   return data;
 }
-
-export async function listCurriculumItemsApi(params: {
-  page?: number;
-  pageSize?: number;
-  book?: 'all' | import('../types').HadithBookId;
-  q?: string;
-}): Promise<{
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
-  items: import('../types').HadithCurriculumItem[];
-}> {
-  const sp = new URLSearchParams();
-  if (params.book) sp.set('book', params.book);
-  if (params.q) sp.set('q', params.q);
-  sp.set('page', String(params.page ?? 1));
-  sp.set('pageSize', String(params.pageSize ?? 20));
-  const res = await fetch(`/api/hadith-curriculum/list?${sp.toString()}`);
-  if (!res.ok) {
-    throw new Error('تعذر استعراض قائمة خطة الأحاديث.');
-  }
-  return (await res.json()) as {
-    total: number;
-    page: number;
-    pageSize: number;
-    totalPages: number;
-    items: import('../types').HadithCurriculumItem[];
-  };
-}

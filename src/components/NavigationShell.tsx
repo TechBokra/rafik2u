@@ -48,8 +48,8 @@ const MOBILE_BOTTOM_TABS: {
 ];
 
 const SCREEN_TITLES: Record<ScreenId, string> = {
-  welcome: 'مرحباً بك في رِفْق',
-  home: 'رِفْق – الصفحة الرئيسية',
+  welcome: 'مرحباً بك في رفيق',
+  home: 'رفيق – الصفحة الرئيسية',
   memorization: 'مراجعة وحفظ القرآن',
   tajweed: 'دروس التجويد',
   recitation: 'التدريب على التلاوة',
@@ -78,10 +78,10 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               className="text-right cursor-pointer"
             >
               <div className="font-display text-3xl font-bold text-[#FFFDF9]">
-                رِفْق
+                رفيق
               </div>
               <div className="text-xs text-[#D6A954] mt-0.5">
-                رفيق الحفظ والتلاوة
+                للحفظ والتلاوة والتجويد
               </div>
             </button>
 
@@ -148,7 +148,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
           )}
 
           <div className="text-xs text-[#CFC6B4]">
-            رِفْق · حفظ وتلاوة وتجويد برفق
+            رفيق · حفظ وتلاوة وتجويد برفق
           </div>
         </div>
       </aside>
@@ -163,7 +163,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               onClick={() => onNavigate('home')}
               className="font-display text-xl font-bold text-[#D6A954] whitespace-nowrap cursor-pointer"
             >
-              رِفْق
+              رفيق
             </button>
             <span
               className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${

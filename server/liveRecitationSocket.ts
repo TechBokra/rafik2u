@@ -31,6 +31,7 @@ const FINALIZE_MAX_WAIT_MS = 1600;
 interface StartControlPayload {
   type: 'start';
   subjectMode?: 'quran' | 'hadith';
+  surahNumber?: number;
   surahName?: string;
   fromAyah?: number;
   toAyah?: number;
@@ -207,6 +208,7 @@ export function attachLiveRecitationWebSocket(httpServer: {
 
     let sessionMeta: {
       subjectMode: 'quran' | 'hadith';
+      surahNumber?: number;
       surahName?: string;
       fromAyah: number;
       toAyah: number;
@@ -422,6 +424,7 @@ export function attachLiveRecitationWebSocket(httpServer: {
         referenceText: meta.referenceText,
         fromAyah: meta.fromAyah,
         toAyah: meta.toAyah,
+        surahNumber: meta.surahNumber,
         surahName: meta.surahName,
         ayahBoundaries: meta.ayahBoundaries,
         subjectMode: meta.subjectMode,
@@ -537,11 +540,19 @@ export function attachLiveRecitationWebSocket(httpServer: {
           typeof parsed.surahName === 'string'
             ? parsed.surahName.trim().slice(0, 120)
             : undefined;
+        const surahNumber =
+          typeof parsed.surahNumber === 'number' &&
+          Number.isFinite(parsed.surahNumber) &&
+          parsed.surahNumber >= 1 &&
+          parsed.surahNumber <= 114
+            ? Math.floor(parsed.surahNumber)
+            : undefined;
 
         const preparedTarget = prepareReferenceEvaluationTarget({
           referenceText: ref,
           fromAyah,
           toAyah,
+          surahNumber,
           surahName,
           ayahBoundaries,
           subjectMode,
@@ -550,6 +561,7 @@ export function attachLiveRecitationWebSocket(httpServer: {
 
         sessionMeta = {
           subjectMode,
+          surahNumber,
           surahName,
           fromAyah,
           toAyah,

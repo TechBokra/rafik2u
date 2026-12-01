@@ -53,7 +53,6 @@ interface AchievementsScreenProps {
   ) => void;
   onToggleRestDay: () => void;
   dailyCompletionPct: number;
-  completedTajweedCount: number;
   totalTajweedCount: number;
   recitationSessionsCount: number;
   completedSessions: CompletedSessionRecord[];
@@ -84,7 +83,6 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
   onToggleWirdItem,
   onToggleRestDay,
   dailyCompletionPct,
-  completedTajweedCount,
   totalTajweedCount,
   recitationSessionsCount,
   completedSessions,
@@ -371,7 +369,7 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
             <div className="space-y-2 max-w-2xl">
               <div className="inline-flex items-center gap-2 text-sm font-bold text-[#D6A954]">
                 <Heart className="w-4 h-4" aria-hidden="true" />
-                <span>رسالة رفق اليومية</span>
+                <span>رسالة رفيق اليومية</span>
               </div>
               <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#FFFDF9]">
                 {encouragement.title}

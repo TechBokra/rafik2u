@@ -117,7 +117,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#FFFDF9] [text-wrap:balance]">
                 {isAuthenticated
                   ? `أهلاً بك يا ${userName}، طاب يومك بذكر الله`
-                  : 'أهلاً بك في رِفْق، طاب يومك بذكر الله'}
+                  : 'أهلاً بك في رفيق، طاب يومك بذكر الله'}
               </h2>
               <p
                 className={`${fontSizeClass} text-[#E5DDCC] max-w-2xl leading-relaxed`}

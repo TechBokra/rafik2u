@@ -57,6 +57,7 @@ interface AnalyzeRecitationRequest {
   audioBase64?: string;
   mimeType?: string;
   subjectMode?: 'quran' | 'hadith';
+  surahNumber?: number;
   surahName?: string;
   fromAyah?: number;
   toAyah?: number;
@@ -485,6 +486,13 @@ async function startServer() {
         body.subjectMode === 'hadith' ? 'hadith' : 'quran';
       const referenceText =
         typeof body.referenceText === 'string' ? body.referenceText.trim() : '';
+      const surahNumber =
+        typeof body.surahNumber === 'number' &&
+        Number.isFinite(body.surahNumber) &&
+        body.surahNumber >= 1 &&
+        body.surahNumber <= 114
+          ? Math.floor(body.surahNumber)
+          : undefined;
       const surahName =
         typeof body.surahName === 'string' && body.surahName.trim()
           ? body.surahName.trim()
@@ -548,6 +556,7 @@ async function startServer() {
         audioBase64,
         mimeType,
         subjectMode,
+        surahNumber,
         surahName,
         fromAyah,
         toAyah,

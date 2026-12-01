@@ -17,6 +17,7 @@ import {
   normalizeArabicForComparison,
   stripOptionalLeadingBasmalah,
 } from '../utils/quranQuizGenerator';
+import { useAuth } from '../contexts/AuthContext';
 import { QuizVoiceRecitationInput } from './QuizVoiceRecitationInput';
 
 interface RecitationScreenProps {
@@ -46,6 +47,7 @@ export const RecitationScreen: React.FC<RecitationScreenProps> = ({
   const [ayahsError, setAyahsError] = useState<string | null>(null);
   const [hideTextForRecitation, setHideTextForRecitation] = useState(false);
 
+  const { isAuthenticated } = useAuth();
   // Synced report state from real-time streaming input for inline Uthmani word highlights
   const [report, setReport] = useState<RecitationAnalysisReport | null>(null);
   const [sessionLoggedNotice, setSessionLoggedNotice] = useState(false);
@@ -132,8 +134,10 @@ export const RecitationScreen: React.FC<RecitationScreenProps> = ({
     onVoiceReportReady?.(nextReport, title);
     if (nextReport.canFinalizeScore !== false) {
       onLogSession();
-      setSessionLoggedNotice(true);
-      window.setTimeout(() => setSessionLoggedNotice(false), 3500);
+      if (isAuthenticated) {
+        setSessionLoggedNotice(true);
+        window.setTimeout(() => setSessionLoggedNotice(false), 3500);
+      }
     }
   };
 
@@ -346,6 +350,7 @@ export const RecitationScreen: React.FC<RecitationScreenProps> = ({
           <QuizVoiceRecitationInput
             key={`rec-live-${surahNumber}-${fromAyah}-${toAyah}`}
             subjectMode="quran"
+            surahNumber={surahNumber}
             surahName={selectedSurah?.name ?? `سورة رقم ${surahNumber}`}
             fromAyah={fromAyah}
             toAyah={toAyah}

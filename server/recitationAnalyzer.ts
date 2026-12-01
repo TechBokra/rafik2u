@@ -33,6 +33,7 @@ export interface AnalyzeRecitationInput {
   audioBase64: string;
   mimeType: string;
   subjectMode?: 'quran' | 'hadith';
+  surahNumber?: number;
   surahName: string;
   fromAyah: number;
   toAyah: number;
@@ -77,6 +78,7 @@ export async function analyzeRecitationAudio(
     audioBase64,
     mimeType,
     subjectMode = 'quran',
+    surahNumber,
     surahName,
     fromAyah,
     toAyah,
@@ -116,6 +118,7 @@ export async function analyzeRecitationAudio(
     referenceText,
     fromAyah,
     toAyah,
+    surahNumber,
     surahName,
     ayahBoundaries,
     subjectMode,

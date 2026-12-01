@@ -202,18 +202,6 @@ export interface CompletedSessionRecord {
   juzTested?: number[];
 }
 
-export interface ReviewPortion {
-  id: string;
-  title: string;
-  type: 'review' | 'new';
-  sectionLabel: string;
-  linesCount: number;
-  estimatedMinutes: number;
-  sampleDisplayNote: string;
-  practiceChecklist: string[];
-  completed: boolean;
-}
-
 export type TajweedLevelNumber = 1 | 2 | 3 | 4;
 
 export type ScientificReviewStatus = 'reviewed' | 'pending_review';
@@ -347,14 +335,6 @@ export interface TajweedProgressMap {
     bestScorePct: number;
     practiceCompleted: boolean;
   };
-}
-
-export interface RecitationTrack {
-  id: string;
-  title: string;
-  focusRule: string;
-  durationLabel: string;
-  sampleGuideText: string;
 }
 
 export interface PotentialDifferenceItem {
@@ -705,12 +685,6 @@ export interface SuggestedGoalTemplate {
   targetCount: number;
   unitLabel: string;
   reason: string;
-}
-
-export interface UserProfileMeta {
-  userId: string;
-  userName: string;
-  createdAt: string;
 }
 
 export interface HadithSourceReference {

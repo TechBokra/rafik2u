@@ -20,7 +20,6 @@ import {
   HadithUserProgressState,
   PointsLedger,
   ScreenId,
-  UserProfileMeta,
   UserSettings,
 } from '../types';
 
@@ -28,10 +27,7 @@ interface ProfileSettingsScreenProps {
   settings: UserSettings;
   onUpdateSettings: (next: UserSettings) => void;
   onNavigate: (screen: ScreenId) => void;
-  userProfiles: UserProfileMeta[];
   activeUserId: string;
-  onSwitchUserProfile: (userId: string) => void;
-  onCreateUserProfile: (name: string) => void;
   hadithUserState: HadithUserProgressState;
   onUpdateHadithUserState: (next: HadithUserProgressState) => void;
   onOpenHadithMemorize?: () => void;
@@ -47,10 +43,7 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
   settings,
   onUpdateSettings,
   onNavigate,
-  userProfiles,
   activeUserId,
-  onSwitchUserProfile,
-  onCreateUserProfile,
   hadithUserState,
   onUpdateHadithUserState,
   onOpenHadithMemorize,
@@ -263,14 +256,9 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
                   <span>{authUser.name}</span>
                 </span>
               ) : (
-                userProfiles.slice(0, 1).map((prof) => (
-                  <span
-                    key={prof.userId}
-                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-[#F4EDE0] dark:bg-[#173326] text-[#1A2A22] dark:text-[#E5DDCC] inline-flex items-center gap-1.5"
-                  >
-                    <span>{prof.userName}</span>
-                  </span>
-                ))
+                <span className="min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-[#F4EDE0] dark:bg-[#173326] text-[#1A2A22] dark:text-[#E5DDCC] inline-flex items-center gap-1.5">
+                  <span>{settings.userName}</span>
+                </span>
               )}
 
               {onNavigateToAuth && (

@@ -21,11 +21,11 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           {/* Right / Primary Column in RTL */}
           <div className="lg:col-span-7 space-y-6 text-right">
             <div className="text-sm font-medium text-[#D6A954] tracking-wide">
-              تطبيق رِفْق · تجربة الواجهات التفاعلية
+              تطبيق رفيق · تجربة الواجهات التفاعلية
             </div>
 
             <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold leading-tight text-[#FFFDF9] [text-wrap:balance]">
-              رِفْق – رفيق الحفظ والتلاوة
+              رفيق – للحفظ والتلاوة والتجويد
             </h1>
 
             <p className="text-lg sm:text-xl text-[#E7DFCE] leading-relaxed max-w-2xl">
@@ -108,7 +108,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             <div className="w-full max-w-md aspect-square rounded-3xl overflow-hidden border border-[#C69749]/35 bg-[#0F2E21] shadow-xl">
               <img
                 src="/src/assets/images/rifq_welcome_art_1795193077814.jpg"
-                alt="شعار هندسي إسلامي ذهبي على خلفية خضراء داكنة يرمز لتطبيق رفق"
+                alt="شعار هندسي إسلامي ذهبي على خلفية خضراء داكنة يرمز لتطبيق رفيق"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />

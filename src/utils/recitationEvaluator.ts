@@ -8,7 +8,9 @@ import {
   countLeadingIstiadhahTokens,
   countTrailingTasdiqTokens,
   isSurahAlTawbah,
+  normalizeArabicForComparison,
   startsWithBasmalahText,
+  startsWithBasmalahTokens,
 } from './quranQuizGenerator';
 import type {
   AcceptableNarrationOption,
@@ -843,6 +845,10 @@ export function evaluateTranscriptAgainstReference(
     ? [...input.wordTimings]
     : undefined;
 
+  const resolvedSurahNumber = input.surahNumber ?? target.surahNumber;
+  const resolvedSurahName = input.surahName ?? target.surahName;
+  const isTawbah = isSurahAlTawbah(resolvedSurahNumber, resolvedSurahName);
+
   // Strip optional Quranic opening Isti'adhah / closing Tasdiq if not part of the reference ayah text
   if (subjectMode === 'quran' && effectiveWords.length > 0) {
     const refWords = primaryNarration.normalizedCompareText
@@ -872,15 +878,38 @@ export function evaluateTranscriptAgainstReference(
         effectiveWordTimings = effectiveWordTimings.slice(0, -tasdiqCount);
       }
     }
+
+    // Normalize STT orthographic variant "باسم الله الرحمن الرحيم" -> "بسم الله الرحمن الرحيم"
+    for (let i = 0; i + 3 < effectiveWords.length; i++) {
+      if (
+        normalizeArabicForComparison(effectiveWords[i]) === 'باسم' &&
+        startsWithBasmalahTokens(effectiveWords.slice(i, i + 4))
+      ) {
+        effectiveWords[i] = 'بسم';
+      }
+    }
+
+    // If reference already starts with Basmalah (e.g. Al-Fatihah 1:1 or unstripped Surah opening)
+    // and user recited opening Basmalah + reference in a non-Tawbah Surah, strip ONLY the extra opening Basmalah
+    if (
+      !isTawbah &&
+      startsWithBasmalahText(primaryNarration.normalizedCompareText) &&
+      effectiveWords.length >= 8 &&
+      startsWithBasmalahTokens(effectiveWords.slice(0, 4)) &&
+      startsWithBasmalahTokens(effectiveWords.slice(4, 8))
+    ) {
+      effectiveWords = effectiveWords.slice(4);
+      if (effectiveWordTimings) {
+        effectiveWordTimings = effectiveWordTimings.slice(4);
+      }
+    }
   }
 
   const cleanedTranscriptForComparison = effectiveWords.join(' ').trim();
 
-  const resolvedSurahNumber = input.surahNumber ?? target.surahNumber;
-  const resolvedSurahName = input.surahName ?? target.surahName;
   const shouldAcceptWrittenOrOpeningBasmalah =
     subjectMode === 'quran' &&
-    !isSurahAlTawbah(resolvedSurahNumber, resolvedSurahName) &&
+    !isTawbah &&
     !startsWithBasmalahText(primaryNarration.normalizedCompareText) &&
     startsWithBasmalahText(cleanedTranscriptForComparison);
 

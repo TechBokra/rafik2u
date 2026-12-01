@@ -130,13 +130,6 @@ export const QuranPageMemorizationPanel: React.FC<
     loadQuranPageHifzState(storageKey)
   );
   const hifzState = controlledHifzState ?? uncontrolledState;
-  const setHifzState = (next: QuranPageHifzState) => {
-    if (onUpdateHifzState) {
-      onUpdateHifzState(next);
-    } else {
-      setUncontrolledState(next);
-    }
-  };
   const [surahs, setSurahs] = useState<SurahSummary[]>([]);
   const [surahAyahsByNumber, setSurahAyahsByNumber] = useState<
     Record<number, QuranAyah[]>
@@ -1315,6 +1308,7 @@ export const QuranPageMemorizationPanel: React.FC<
           <QuizVoiceRecitationInput
             key={`page-recite-${currentPage.surahNumber}-${currentPage.pageNumber}`}
             subjectMode="quran"
+            surahNumber={currentPage.surahNumber}
             surahName={currentPage.surahName}
             fromAyah={currentPage.fromAyah}
             toAyah={currentPage.toAyah}
