@@ -1,8 +1,8 @@
-import {
+import type {
   AchievementBadge,
   UserSettings,
   WeeklyDayStat,
-} from '../types';
+} from '../types.ts';
 
 export const INITIAL_SETTINGS: UserSettings = {
   userName: 'عبد الله',

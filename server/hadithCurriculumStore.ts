@@ -8,11 +8,11 @@ import type {
   HadithLibraryRecord,
   HadithSourceReference,
   HadithVocabularyNote,
-} from '../src/types';
+} from '../src/types.ts';
 import {
   ensureHadithLibraryLoaded,
   stripArabicDiacritics,
-} from './hadithLibraryStore';
+} from './hadithLibraryStore.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data', 'hadith-library');
 const CURRICULUM_CACHE_PATH = path.join(DATA_DIR, 'unified-curriculum-v1.json');

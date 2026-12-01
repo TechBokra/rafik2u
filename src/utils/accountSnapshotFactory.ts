@@ -1,4 +1,4 @@
-import { DEFAULT_PERSONAL_GOALS, INITIAL_SETTINGS } from '../data/sampleData';
+import { DEFAULT_PERSONAL_GOALS, INITIAL_SETTINGS } from '../data/sampleData.ts';
 import type {
   AccountProgressSnapshot,
   HadithUserProgressState,
@@ -6,15 +6,15 @@ import type {
   QuranPageHifzState,
   SmartReviewMemory,
   UserSettings,
-} from '../types';
+} from '../types.ts';
 import {
   DEFAULT_HADITH_PROGRAM_SETTINGS,
   getTodayIsoDateKey,
-} from './hadithMemorizationEngine';
-import { createZeroPointsLedger } from './hijriCalendar';
-import { createDefaultDailyCheckin, getTodayDateKey } from './motivationEngine';
-import { generateDailySchedule } from './quranQuizGenerator';
-import { createDefaultQuranPageHifzState } from './quranPageUtils';
+} from './hadithMemorizationEngine.ts';
+import { createZeroPointsLedger } from './hijriCalendar.ts';
+import { createDefaultDailyCheckin, getTodayDateKey } from './motivationEngine.ts';
+import { generateDailySchedule } from './quranQuizGenerator.ts';
+import { createDefaultQuranPageHifzState } from './quranPageUtils.ts';
 
 export function createCleanDefaultPlan(): MemorizationPlan {
   return {

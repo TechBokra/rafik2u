@@ -1,4 +1,4 @@
-import type { PointsLedger } from '../types';
+import type { PointsLedger } from '../types.ts';
 
 export interface HijriDateKeys {
   dailyDateKey: string;

@@ -1,8 +1,8 @@
 import {
   compareAyahWithCharacterDiff,
   isWordMatchingUthmaniWord,
-} from './quranDiffEngine';
-import { cleanHadithPunctuationForCompare } from './hadithDiffEngine';
+} from './quranDiffEngine.ts';
+import { cleanHadithPunctuationForCompare } from './hadithDiffEngine.ts';
 import {
   CANONICAL_UTHMANI_BASMALAH,
   countLeadingIstiadhahTokens,
@@ -11,7 +11,7 @@ import {
   normalizeArabicForComparison,
   startsWithBasmalahText,
   startsWithBasmalahTokens,
-} from './quranQuizGenerator';
+} from './quranQuizGenerator.ts';
 import type {
   AcceptableNarrationOption,
   PotentialDifferenceItem,
@@ -19,7 +19,7 @@ import type {
   RecitationPositionItem,
   RecitationWordOrderItem,
   RecognizedWordTiming,
-} from '../types';
+} from '../types.ts';
 
 export const LOW_WORD_CONFIDENCE_THRESHOLD = 0.65;
 

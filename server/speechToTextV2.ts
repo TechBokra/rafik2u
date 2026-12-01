@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { v2, type protos } from '@google-cloud/speech';
-import type { RecognizedWordTiming } from '../src/types';
-import { buildTargetedPhraseHints } from '../src/utils/quranPageUtils';
+import type { RecognizedWordTiming } from '../src/types.ts';
+import { buildTargetedPhraseHints } from '../src/utils/quranPageUtils.ts';
 
 export interface SpeechCapabilitiesResponse {
   cloudSttV2Configured: boolean;

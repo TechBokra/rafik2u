@@ -1,4 +1,4 @@
-import { MutashabihReferenceOption } from '../types';
+import type { MutashabihReferenceOption } from '../types.ts';
 
 export interface VerifiedMutashabihGroup {
   id: string;

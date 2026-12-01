@@ -7,7 +7,7 @@ import type {
   AccountProgressSnapshot,
   AuthProvidersInfo,
   AuthUser,
-} from '../src/types';
+} from '../src/types.ts';
 
 const DATA_ROOT = path.resolve(process.cwd(), 'data');
 const AUTH_DIR = path.resolve(DATA_ROOT, 'auth');

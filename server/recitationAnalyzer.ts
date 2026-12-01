@@ -1,10 +1,10 @@
-import { evaluateTranscriptAgainstReference } from '../src/utils/recitationEvaluator';
-import { AcousticNoiseTracker } from './liveRecitationSocket';
-import { recognizeAudioViaCloudSpeechV2 } from './speechToTextV2';
+import { evaluateTranscriptAgainstReference } from '../src/utils/recitationEvaluator.ts';
+import { AcousticNoiseTracker } from './liveRecitationSocket.ts';
+import { recognizeAudioViaCloudSpeechV2 } from './speechToTextV2.ts';
 import type {
   AcceptableNarrationOption,
   RecitationAnalysisReport,
-} from '../src/types';
+} from '../src/types.ts';
 
 const ALLOWED_AUDIO_MIME_PREFIXES = [
   'audio/webm',

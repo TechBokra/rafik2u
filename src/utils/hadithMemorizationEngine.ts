@@ -1,11 +1,11 @@
-import {
+import type {
   HadithCurriculumItem,
   HadithExamAttempt,
   HadithProgramSettings,
   HadithQuizQuestionType,
   HadithRecordProgress,
   HadithUserProgressState,
-} from '../types';
+} from '../types.ts';
 
 export const DEFAULT_HADITH_PROGRAM_SETTINGS: HadithProgramSettings = {
   dailyNewLimit: 1,

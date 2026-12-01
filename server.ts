@@ -9,20 +9,20 @@ import {
   forceResyncHadithLibrary,
   getHadithById,
   searchHadithLibrary,
-} from './server/hadithLibraryStore';
+} from './server/hadithLibraryStore.ts';
 import {
   getCurriculumItemById,
   getCurriculumItemByIndex,
   getHadithCurriculumMeta,
   invalidateHadithCurriculumCache,
   listCurriculumItems,
-} from './server/hadithCurriculumStore';
+} from './server/hadithCurriculumStore.ts';
 import {
   analyzeRecitationAudio,
   isSupportedAudioMimeType,
-} from './server/recitationAnalyzer';
-import { attachLiveRecitationWebSocket } from './server/liveRecitationSocket';
-import { getSpeechCapabilities } from './server/speechToTextV2';
+} from './server/recitationAnalyzer.ts';
+import { attachLiveRecitationWebSocket } from './server/liveRecitationSocket.ts';
+import { getSpeechCapabilities } from './server/speechToTextV2.ts';
 import {
   authenticateIncomingRequest,
   clearSessionCookie,
@@ -37,13 +37,14 @@ import {
   saveUserAccountSnapshot,
   setSessionCookie,
   verifyMutationOriginOrHeader,
-} from './server/authStore';
-import { createFreshAccountSnapshot } from './src/utils/accountSnapshotFactory';
+} from './server/authStore.ts';
+import { createFreshAccountSnapshot } from './src/utils/accountSnapshotFactory.ts';
 import type {
+  AcceptableNarrationOption,
   AccountProgressSnapshot,
   HadithBookId,
   HadithRecordClassification,
-} from './src/types';
+} from './src/types.ts';
 
 dotenv.config();
 
@@ -63,7 +64,7 @@ interface AnalyzeRecitationRequest {
   toAyah?: number;
   referenceText?: string;
   ayahBoundaries?: { ayahNumber: number; text: string }[];
-  acceptableNarrations?: import('./src/types').AcceptableNarrationOption[];
+  acceptableNarrations?: AcceptableNarrationOption[];
   maxAllowedConfirmedErrors?: number;
 }
 

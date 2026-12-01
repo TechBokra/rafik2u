@@ -8,7 +8,7 @@ import type {
   HadithLibraryRecord,
   HadithLibrarySearchResponse,
   HadithRecordClassification,
-} from '../src/types';
+} from '../src/types.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data', 'hadith-library');
 const MANIFEST_PATH = path.join(DATA_DIR, 'manifest.json');

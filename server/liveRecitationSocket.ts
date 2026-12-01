@@ -5,18 +5,18 @@ import {
   evaluateTranscriptAgainstReference,
   prepareReferenceEvaluationTarget,
   type PreparedEvaluationTarget,
-} from '../src/utils/recitationEvaluator';
+} from '../src/utils/recitationEvaluator.ts';
 import type {
   AcceptableNarrationOption,
   RecitationAnalysisReport,
   RecognizedWordTiming,
-} from '../src/types';
+} from '../src/types.ts';
 import {
   createCloudSpeechV2StreamingSession,
   isCloudSpeechV2Configured,
   type SttV2StreamingSession,
-} from './speechToTextV2';
-import { authenticateIncomingRequest } from './authStore';
+} from './speechToTextV2.ts';
+import { authenticateIncomingRequest } from './authStore.ts';
 
 export const LIVE_RECITATION_WS_PATH = '/ws/recitation-live';
 

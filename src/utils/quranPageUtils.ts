@@ -7,11 +7,11 @@ import type {
   QuranPageStatus,
   QuranSurahProgressRecord,
   RecitationAnalysisReport,
-} from '../types';
+} from '../types.ts';
 import {
   normalizeArabicForComparison,
   stripOptionalLeadingBasmalah,
-} from './quranQuizGenerator';
+} from './quranQuizGenerator.ts';
 
 export const STORAGE_QURAN_PAGE_HIFZ_KEY = 'rifq_quran_page_hifz_v1';
 export const TOTAL_MUSHAF_PAGES = 604;

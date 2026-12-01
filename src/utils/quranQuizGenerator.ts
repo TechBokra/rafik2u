@@ -1,9 +1,9 @@
 import {
   VERIFIED_MUTASHABIHAT_GROUPS,
-  VerifiedMutashabihGroup,
-} from '../data/mutashabihatData';
-import { getJuzNumberForSurahAyah } from '../data/quranMetadata';
-import {
+  type VerifiedMutashabihGroup,
+} from '../data/mutashabihatData.ts';
+import { getJuzNumberForSurahAyah } from '../data/quranMetadata.ts';
+import type {
   DailyScheduleDay,
   MemorizationLevel,
   MemorizationPlan,
@@ -14,11 +14,11 @@ import {
   QuizQuestionType,
   QuizScopeMode,
   SmartReviewMemory,
-} from '../types';
+} from '../types.ts';
 import {
   compareAyahWithCharacterDiff,
-  QuranCharComparisonResult,
-} from './quranDiffEngine';
+  type QuranCharComparisonResult,
+} from './quranDiffEngine.ts';
 
 export const BASMALAH_RAW = 'بسم الله الرحمن الرحيم';
 export const CANONICAL_UTHMANI_BASMALAH =

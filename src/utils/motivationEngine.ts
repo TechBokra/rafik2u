@@ -1,4 +1,4 @@
-import {
+import type {
   CompletedSessionRecord,
   DailyMotivationCheckin,
   MonthlyComparisonSnapshot,
@@ -8,7 +8,7 @@ import {
   TajweedLevelNumber,
   TajweedProgressMap,
   WeeklyDayStat,
-} from '../types';
+} from '../types.ts';
 
 export function getTodayDateKey(): string {
   const now = new Date();
