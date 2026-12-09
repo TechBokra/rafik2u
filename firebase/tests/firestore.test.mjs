@@ -1,0 +1,45 @@
+import { after, before, beforeEach, test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+
+let env;
+before(async () => {
+  if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('Refusing to run without Firestore emulator');
+  env = await initializeTestEnvironment({ projectId: 'demo-rafiq', firestore: { rules: readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8') } });
+});
+beforeEach(async () => { await env.clearFirestore(); });
+after(async () => { await env?.cleanup(); });
+const db = uid => uid ? env.authenticatedContext(uid).firestore() : env.unauthenticatedContext().firestore();
+const own = (uid = 'student-a') => doc(db(uid), 'users', uid);
+const profile = () => ({ displayName: 'طالب تجريبي', createdAt: serverTimestamp() });
+test('owner creates, reads and changes permitted profile fields', async () => {
+  const ref = own();
+  await assertSucceeds(setDoc(ref, profile()));
+  await assertSucceeds(getDoc(ref));
+  await assertSucceeds(updateDoc(ref, { displayName: 'اسم جديد' }));
+});
+test('unauthenticated access and cross-user access denied', async () => {
+  await assertSucceeds(setDoc(own(), profile()));
+  await assertFails(getDoc(doc(db(), 'users', 'student-a')));
+  await assertFails(getDoc(doc(db('student-b'), 'users', 'student-a')));
+  await assertFails(setDoc(doc(db('student-b'), 'users', 'student-a'), profile()));
+  await assertFails(getDocs(collection(db('student-a'), 'users')));
+});
+test('cannot self-assign teacher/admin, forge creation time, or delete profile', async () => {
+  const ref = own();
+  await assertFails(setDoc(ref, { ...profile(), role: 'teacher' }));
+  await assertFails(setDoc(ref, { ...profile(), createdAt: 'forged' }));
+  await assertFails(setDoc(ref, { ...profile(), displayName: '' }));
+  await assertSucceeds(setDoc(ref, profile()));
+  await assertFails(updateDoc(ref, { role: 'admin' }));
+  await assertFails(updateDoc(ref, { createdAt: serverTimestamp() }));
+  await assertFails(deleteDoc(ref));
+});
+test('unimplemented circle, teacher, assessment and nested paths are denied', async () => {
+  const firestore = db('student-a');
+  for (const path of ['teacherProfiles/student-a','circles/c1','circles/c1/memberships/student-a','circles/c1/assessments/a1','users/student-a/recitationSessions/r1']) {
+    await assertFails(setDoc(doc(firestore, path), { owner: 'student-a' }));
+    await assertFails(getDoc(doc(firestore, path)));
+  }
+});
