@@ -3,15 +3,20 @@ const path = require('node:path');
 
 module.exports = () => {
   const mode = process.env.EXPO_PUBLIC_RAFIQ_FIREBASE_MODE || 'preview';
-  if (!['preview', 'emulator'].includes(mode)) throw new Error('Foundation supports preview or emulator mode only.');
-  const emulator = mode === 'emulator';
+  if (!['preview', 'emulator', 'dev'].includes(mode)) throw new Error('Supported modes: preview, emulator, dev.');
+  const connected = mode !== 'preview';
   const pkg = 'com.techbokra.rafiq.dev';
   const googleFile = './google-services.json';
-  if (emulator) {
+  if (connected) {
     const full = path.join(__dirname, googleFile);
-    if (!fs.existsSync(full)) throw new Error('Copy google-services.emulator.example.json to google-services.json.');
+    if (!fs.existsSync(full)) throw new Error('google-services.json is required for ' + mode + ' mode.');
     const config = JSON.parse(fs.readFileSync(full, 'utf8'));
-    if (config.project_info?.project_id !== 'demo-rafiq') throw new Error('Only demo-rafiq emulator configuration is supported.');
+    const projectId = config.project_info?.project_id || '';
+    if (mode === 'emulator' && projectId !== 'demo-rafiq') throw new Error('Emulator mode requires the demo-rafiq configuration.');
+    // Dev builds may only target a development project; anything production-like is refused.
+    if (mode === 'dev' && (!/^rafiq-dev[a-z0-9-]*$/.test(projectId) || projectId.includes('prod'))) {
+      throw new Error('Dev mode requires a rafiq-dev* Firebase project, got "' + projectId + '".');
+    }
     if (!config.client?.some(c => c.client_info?.android_client_info?.package_name === pkg)) {
       throw new Error('Firebase Android registration must match ' + pkg);
     }
@@ -22,14 +27,14 @@ module.exports = () => {
     version: '0.1.0',
     orientation: 'portrait',
     userInterfaceStyle: 'light',
-    android: { package: pkg, ...(emulator ? { googleServicesFile: googleFile } : {}) },
+    android: { package: pkg, ...(connected ? { googleServicesFile: googleFile } : {}) },
     ios: { bundleIdentifier: pkg },
     plugins: [
       'expo-dev-client',
       ['expo-audio', { microphonePermission: 'يسمح رفيق بالتسجيل عند طلبك لاختبار التسميع.', enableBackgroundRecording: false, enableBackgroundPlayback: false }],
       ['expo-localization', { supportedLocales: { android: ['ar'], ios: ['ar'] } }],
-      ...(emulator ? ['@react-native-firebase/app', '@react-native-firebase/auth', './plugins/withKotlinMetadataCompat'] : [])
+      ...(connected ? ['@react-native-firebase/app', '@react-native-firebase/auth', './plugins/withKotlinMetadataCompat'] : [])
     ],
-    extra: { supportsRTL: true, forcesRTL: true }
+    extra: { supportsRTL: true, forcesRTL: true, rafiqMode: mode }
   };
 };

@@ -1,0 +1,116 @@
+name: Rafiq Android dev APK (Firebase-connected)
+# Builds an APK connected to the rafiq-dev* Firebase project and, on manual request,
+# uploads it to Firebase App Distribution (group rafiq-internal). Never targets production.
+on:
+  push:
+    branches: [feature/foundation-completion]
+    paths: ['apps/mobile/**', 'packages/**', '.github/workflows/android-dev.yml']
+  workflow_dispatch:
+    inputs:
+      distribute:
+        description: 'Upload to App Distribution group rafiq-internal (only after testers are confirmed)'
+        type: boolean
+        default: false
+      release_notes:
+        description: 'Release notes for testers'
+        type: string
+        default: 'Rafiq dev build — synthetic test data only.'
+permissions:
+  contents: read
+concurrency:
+  group: rafiq-android-dev-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    if: vars.RAFIQ_DEV_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: firebase-dev
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_PUBLIC_RAFIQ_FIREBASE_MODE: dev
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Refuse anything that is not a rafiq-dev* project
+        env:
+          PROJECT: ${{ vars.RAFIQ_DEV_PROJECT_ID }}
+        run: '[[ "$PROJECT" =~ ^rafiq-dev[a-z0-9-]*$ && "$PROJECT" != *prod* ]] || { echo "Refusing $PROJECT"; exit 1; }'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Write dev google-services.json (from environment secret; not committed)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.RAFIQ_DEV_GOOGLE_SERVICES_JSON }}
+          P: ${{ vars.RAFIQ_DEV_PROJECT_ID }}
+        run: |
+          [ -n "$GOOGLE_SERVICES_JSON" ] || { echo "RAFIQ_DEV_GOOGLE_SERVICES_JSON is not set"; exit 1; }
+          printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+          node -e "const c=require('./google-services.json');if(c.project_info.project_id!==process.env.P)process.exit(1)"
+      - run: npx expo install --check
+      - run: npx expo prebuild --platform android --no-install --clean
+      - name: Assemble dev APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Validate APK
+        working-directory: apps/mobile/android/app/build/outputs/apk/release
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mv "$(ls *.apk | head -1)" rafiq-dev-firebase.apk
+          APK=rafiq-dev-firebase.apk
+          "$BT/apksigner" verify "$APK"
+          "$BT/aapt2" dump badging "$APK" | grep -q "package: name='com.techbokra.rafiq.dev'"
+          {
+            echo "## Rafiq dev APK (Firebase-connected: ${{ vars.RAFIQ_DEV_PROJECT_ID }})"
+            echo '```'
+            echo "commit: ${{ github.sha }}"
+            echo "sha256: $(sha256sum "$APK" | cut -d' ' -f1)"
+            echo "size:   $(du -h "$APK" | cut -f1)"
+            "$BT/aapt2" dump badging "$APK" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label)"
+            echo '```'
+          } | tee apk-report.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rafiq-android-dev-firebase
+          path: |
+            apps/mobile/android/app/build/outputs/apk/release/rafiq-dev-firebase.apk
+            apps/mobile/android/app/build/outputs/apk/release/apk-report.md
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove dev config from the workspace
+        if: always()
+        run: rm -f google-services.json
+      - uses: google-github-actions/auth@v2
+        if: github.event_name == 'workflow_dispatch' && inputs.distribute
+        with:
+          workload_identity_provider: ${{ vars.RAFIQ_DEV_WIF_PROVIDER }}
+          service_account: ${{ vars.RAFIQ_DEV_DEPLOY_SA }}
+      - name: Upload to App Distribution (group rafiq-internal)
+        if: github.event_name == 'workflow_dispatch' && inputs.distribute
+        working-directory: firebase
+        env:
+          APP_ID: ${{ vars.RAFIQ_DEV_ANDROID_APP_ID }}
+          PROJECT: ${{ vars.RAFIQ_DEV_PROJECT_ID }}
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          npm ci --no-audit --no-fund
+          npx firebase appdistribution:distribute ../apps/mobile/android/app/build/outputs/apk/release/rafiq-dev-firebase.apk \
+            --app "$APP_ID" --project "$PROJECT" --groups rafiq-internal --release-notes "$NOTES"

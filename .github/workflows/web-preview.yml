@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: 'Deploy to the dev Firebase project (requires secret + variables)'
+        description: 'Deploy to the dev Firebase project (keyless WIF; requires repo variables)'
         type: boolean
         default: false
 permissions:
@@ -27,6 +27,8 @@ jobs:
       VITE_RAFIQ_FIREBASE_PROJECT_ID: ${{ vars.RAFIQ_DEV_PROJECT_ID }}
       VITE_RAFIQ_FIREBASE_API_KEY: ${{ vars.RAFIQ_DEV_WEB_API_KEY }}
       VITE_RAFIQ_FIREBASE_AUTH_DOMAIN: ${{ vars.RAFIQ_DEV_PROJECT_ID && format('{0}.firebaseapp.com', vars.RAFIQ_DEV_PROJECT_ID) || '' }}
+      VITE_RAFIQ_FIREBASE_STORAGE_BUCKET: ${{ vars.RAFIQ_DEV_STORAGE_BUCKET }}
+      VITE_RAFIQ_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.RAFIQ_DEV_MESSAGING_SENDER_ID }}
       VITE_RAFIQ_FIREBASE_APP_ID: ${{ vars.RAFIQ_DEV_WEB_APP_ID }}
     steps:
       - uses: actions/checkout@v4
@@ -57,7 +59,7 @@ jobs:
           retention-days: 14
   deploy-dev:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy && vars.RAFIQ_DEV_PROJECT_ID != ''
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && vars.RAFIQ_DEV_PROJECT_ID != '' && vars.RAFIQ_DEV_WIF_PROVIDER != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: firebase-dev
@@ -77,9 +79,11 @@ jobs:
         with:
           name: rafiq-web-portals
           path: apps
+      # Keyless: GitHub OIDC -> Workload Identity Federation -> dev-only deploy service account.
       - uses: google-github-actions/auth@v2
         with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_RAFIQ_DEV }}
+          workload_identity_provider: ${{ vars.RAFIQ_DEV_WIF_PROVIDER }}
+          service_account: ${{ vars.RAFIQ_DEV_DEPLOY_SA }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
