@@ -50,9 +50,16 @@ else
     --attribute-condition="$COND"
 fi
 
+# Bind by immutable repository ID. Environment and branch are enforced by the provider's
+# attribute condition above (a token outside firebase-dev or the approved branches is never admitted).
 gcloud iam service-accounts add-iam-policy-binding "$SA" --role=roles/iam.workloadIdentityUser \
-  --member="principal://iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/$POOL/subject/repo:$REPO:environment:$ENVIRONMENT" \
+  --member="principalSet://iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/$POOL/attribute.repository_id/$REPO_ID" \
   --quiet >/dev/null
+# Remove the earlier exact-subject binding if present (GitHub's sub claim format can differ).
+gcloud iam service-accounts remove-iam-policy-binding "$SA" --role=roles/iam.workloadIdentityUser \
+  --member="principal://iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/$POOL/subject/repo:$REPO:environment:$ENVIRONMENT" \
+  --quiet >/dev/null 2>&1 || true
+gcloud iam service-accounts get-iam-policy "$SA" --format='value(bindings.members)'
 
 echo "RAFIQ_WIF_PROVIDER=projects/$NUMBER/locations/global/workloadIdentityPools/$POOL/providers/$PROVIDER"
 echo "RAFIQ_DEPLOY_SA=$SA"
