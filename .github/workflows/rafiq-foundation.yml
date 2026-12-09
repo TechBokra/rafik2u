@@ -3,7 +3,7 @@ on:
   push:
     branches: [feature/mobile-firebase-foundation, feature/foundation-completion]
   pull_request:
-    branches: [main, planning/mobile-firebase-foundation]
+    branches: [main, planning/mobile-firebase-foundation, feature/mobile-firebase-foundation]
   workflow_dispatch:
 permissions:
   contents: read

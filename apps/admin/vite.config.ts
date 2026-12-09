@@ -1,0 +1,21 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
+
+const pkg = (p: string) => fileURLToPath(new URL(`../../packages/${p}`, import.meta.url));
+
+export default defineConfig({
+  plugins: [react()],
+  resolve: {
+    alias: {
+      '@rafiq/core': pkg('core/src/index.ts'),
+      '@rafiq/shared-types': pkg('shared-types/src/index.ts'),
+      '@rafiq/design-tokens': pkg('design-tokens/src/index.ts'),
+      '@rafiq/web-shared': pkg('web-shared/src/index.ts'),
+    },
+    // Shared packages live outside this app; resolve their bare imports from this app's node_modules.
+    dedupe: ['react', 'react-dom', 'firebase'],
+  },
+  server: { fs: { allow: ['../..'] } },
+  build: { sourcemap: false, target: 'es2022' },
+});

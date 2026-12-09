@@ -1,0 +1,100 @@
+name: Rafiq web previews (dev only)
+# Builds the Student/Teacher and Admin portals and, when the development project is configured,
+# deploys them to Firebase Hosting on the rafiq-dev* project. Never targets production.
+on:
+  push:
+    branches: [feature/foundation-completion]
+    paths: ['apps/web/**', 'apps/admin/**', 'packages/**', 'firebase.json', 'firestore.rules', '.github/workflows/web-preview.yml']
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Deploy to the dev Firebase project (requires secret + variables)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: rafiq-web-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Public web config of the DEV project (repository variables, not secrets).
+      # When RAFIQ_DEV_PROJECT_ID is unset the portals build in offline demo mode.
+      VITE_RAFIQ_FIREBASE_MODE: ${{ vars.RAFIQ_DEV_PROJECT_ID && 'dev' || 'demo' }}
+      VITE_RAFIQ_FIREBASE_PROJECT_ID: ${{ vars.RAFIQ_DEV_PROJECT_ID }}
+      VITE_RAFIQ_FIREBASE_API_KEY: ${{ vars.RAFIQ_DEV_WEB_API_KEY }}
+      VITE_RAFIQ_FIREBASE_AUTH_DOMAIN: ${{ vars.RAFIQ_DEV_PROJECT_ID && format('{0}.firebaseapp.com', vars.RAFIQ_DEV_PROJECT_ID) || '' }}
+      VITE_RAFIQ_FIREBASE_APP_ID: ${{ vars.RAFIQ_DEV_WEB_APP_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Shared core tests
+        working-directory: packages/core
+        run: npm ci --no-audit --no-fund && npm run typecheck && npm test
+      - name: Student/Teacher portal
+        working-directory: apps/web
+        run: npm ci --no-audit --no-fund && npm run typecheck && npm run build
+      - name: Admin portal
+        working-directory: apps/admin
+        run: npm ci --no-audit --no-fund && npm run typecheck && npm run build
+      - name: Guard against leaked credentials in bundles
+        run: |
+          if grep -RIl -E '"private_key"|BEGIN (RSA )?PRIVATE KEY|service_account' apps/web/dist apps/admin/dist; then
+            echo "Credential-like content found in build output"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rafiq-web-portals
+          path: |
+            apps/web/dist
+            apps/admin/dist
+          retention-days: 14
+  deploy-dev:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && vars.RAFIQ_DEV_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: firebase-dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Refuse anything that is not a rafiq-dev* project
+        env:
+          PROJECT: ${{ vars.RAFIQ_DEV_PROJECT_ID }}
+        run: |
+          [[ "$PROJECT" =~ ^rafiq-dev[a-z0-9-]*$ && "$PROJECT" != *prod* ]] || { echo "Refusing to deploy to $PROJECT"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: rafiq-web-portals
+          path: apps
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_RAFIQ_DEV }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Deploy hosting + Firestore rules to the dev project
+        working-directory: firebase
+        env:
+          PROJECT: ${{ vars.RAFIQ_DEV_PROJECT_ID }}
+        run: |
+          npm ci --no-audit --no-fund
+          cd ..
+          npx --prefix firebase firebase target:apply hosting web "$PROJECT" --project "$PROJECT"
+          npx --prefix firebase firebase target:apply hosting admin "$PROJECT-admin" --project "$PROJECT"
+          npx --prefix firebase firebase deploy --only hosting:web,hosting:admin,firestore:rules --project "$PROJECT" --non-interactive
+          {
+            echo "## Dev preview URLs"
+            echo "- Student/Teacher: https://$PROJECT.web.app"
+            echo "- Admin: https://$PROJECT-admin.web.app"
+          } >> "$GITHUB_STEP_SUMMARY"

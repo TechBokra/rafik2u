@@ -68,8 +68,10 @@ describe('quran metadata and text comparison (copied from legacy)', () => {
     const ayah = 'قُلْ هُوَ ٱللَّهُ أَحَدٌ';
     const exact = compareAyahWithCharacterDiff('قل هو الله أحد', ayah);
     const missing = compareAyahWithCharacterDiff('قل هو أحد', ayah);
-    expect(JSON.stringify(exact)).not.toEqual(JSON.stringify(missing));
-    expect(exact).toBeTypeOf('object');
+    expect(exact.isMemorizationCorrect).toBe(true);
+    expect(exact.errorWordCount).toBe(0);
+    expect(missing.isMemorizationCorrect).toBe(false);
+    expect(missing.alignedWords.some(w => w.status === 'missing_word')).toBe(true);
   });
 });
 

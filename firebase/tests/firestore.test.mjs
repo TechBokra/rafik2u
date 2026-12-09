@@ -43,3 +43,22 @@ test('unimplemented circle, teacher, assessment and nested paths are denied', as
     await assertFails(getDoc(doc(firestore, path)));
   }
 });
+test('teacher/admin claims do not bypass deny-by-default before modules exist', async () => {
+  const teacher = env.authenticatedContext('teacher-1', { teacher: true }).firestore();
+  const admin = env.authenticatedContext('admin-1', { admin: true }).firestore();
+  await assertSucceeds(setDoc(own('student-a'), profile()));
+  for (const firestore of [teacher, admin]) {
+    await assertFails(getDoc(doc(firestore, 'users', 'student-a')));
+    await assertFails(getDocs(collection(firestore, 'users')));
+    await assertFails(setDoc(doc(firestore, 'circles', 'c1'), { name: 'x' }));
+  }
+});
+test('role-like fields are rejected under any name and via merge', async () => {
+  const ref = own();
+  for (const field of ['roles', 'isAdmin', 'teacher', 'admin', 'claims']) {
+    await assertFails(setDoc(ref, { ...profile(), [field]: true }));
+  }
+  await assertSucceeds(setDoc(ref, profile()));
+  await assertFails(setDoc(ref, { roles: ['admin'] }, { merge: true }));
+  await assertFails(updateDoc(ref, { displayName: 'x'.repeat(81) }));
+});
