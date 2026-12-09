@@ -1,0 +1,27 @@
+{
+  "$comment": "Public identifiers of the Rafiq DEVELOPMENT Firebase project. Not secrets: web/app config ships to every client. No credentials belong here. Production uses a separate project and file.",
+  "projectId": "rafiq-dev-techbokra",
+  "projectNumber": "309082429155",
+  "hosting": {
+    "web": "rafiq-dev-techbokra",
+    "admin": "rafiq-dev-techbokra-admin"
+  },
+  "web": {
+    "apiKey": "AIzaSyA1hD5QLNNfzkqDTRexyXbFiojE6D_D-ao",
+    "authDomain": "rafiq-dev-techbokra.firebaseapp.com",
+    "projectId": "rafiq-dev-techbokra",
+    "storageBucket": "rafiq-dev-techbokra.firebasestorage.app",
+    "messagingSenderId": "309082429155",
+    "appId": "1:309082429155:web:ab91df51974687a55a57d6"
+  },
+  "android": {
+    "packageName": "com.techbokra.rafiq.dev",
+    "appId": "1:309082429155:android:020b5ccea73aba705a57d6"
+  },
+  "ci": {
+    "workloadIdentityProvider": "projects/309082429155/locations/global/workloadIdentityPools/github/providers/github-oidc",
+    "serviceAccount": "rafiq-dev-deployer@rafiq-dev-techbokra.iam.gserviceaccount.com",
+    "githubEnvironment": "firebase-dev",
+    "appDistributionGroup": "rafiq-internal"
+  }
+}
