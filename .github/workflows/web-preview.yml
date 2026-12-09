@@ -93,6 +93,9 @@ jobs:
         with:
           workload_identity_provider: ${{ env.WIF_PROVIDER }}
           service_account: ${{ env.DEPLOY_SA }}
+          # Mint a short-lived token here so WIF/impersonation errors surface in this step.
+          token_format: access_token
+          access_token_lifetime: 1800s
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

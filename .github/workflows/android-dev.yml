@@ -70,9 +70,12 @@ jobs:
         with:
           workload_identity_provider: ${{ env.WIF_PROVIDER }}
           service_account: ${{ env.DEPLOY_SA }}
+          # Mint a short-lived token here so WIF/impersonation errors surface in this step.
+          token_format: access_token
+          access_token_lifetime: 1800s
       - name: Fetch dev google-services.json at build time (never committed)
         run: |
-          npx --yes firebase-tools@14.22.0 apps:sdkconfig ANDROID "$APP_ID" --project "$PROJECT" --out google-services.json
+          npx --yes firebase-tools@14.22.0 apps:sdkconfig ANDROID "$APP_ID" --project "$PROJECT" --out google-services.json --debug 2>&1 | grep -viE "token|bearer|authorization" | tail -40; test -s google-services.json
           node -e "const c=require('./google-services.json');if(c.project_info.project_id!==process.env.PROJECT||!c.client.some(x=>x.client_info.android_client_info.package_name==='com.techbokra.rafiq.dev'))process.exit(1)"
       - run: npx expo install --check
       - run: npx expo prebuild --platform android --no-install --clean
