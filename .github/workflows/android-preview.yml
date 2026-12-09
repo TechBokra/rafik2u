@@ -68,7 +68,7 @@ jobs:
             "$BT/apksigner" verify --verbose --print-certs "$APK" | grep -E "Verified|Signer #1 certificate DN|Verifies"
             echo '```'
             echo "Signed with the Expo template debug keystore: internal testing only, not for Play Store."
-          } | tee apk-report.md >> "$GITHUB_STEP_SUMMARY"
+          } | tee apk-report.md | tee -a "$GITHUB_STEP_SUMMARY"
           "$BT/apksigner" verify "$APK"
           "$BT/aapt2" dump badging "$APK" | grep -q "package: name='com.techbokra.rafiq.dev'"
       - uses: actions/upload-artifact@v4
