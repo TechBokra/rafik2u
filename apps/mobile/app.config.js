@@ -28,7 +28,7 @@ module.exports = () => {
       'expo-dev-client',
       ['expo-audio', { microphonePermission: 'يسمح رفيق بالتسجيل عند طلبك لاختبار التسميع.', enableBackgroundRecording: false, enableBackgroundPlayback: false }],
       ['expo-localization', { supportedLocales: { android: ['ar'], ios: ['ar'] } }],
-      ...(emulator ? ['@react-native-firebase/app', '@react-native-firebase/auth'] : [])
+      ...(emulator ? ['@react-native-firebase/app', '@react-native-firebase/auth', './plugins/withKotlinMetadataCompat'] : [])
     ],
     extra: { supportsRTL: true, forcesRTL: true }
   };
