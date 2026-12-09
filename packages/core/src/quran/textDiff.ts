@@ -1,6 +1,8 @@
 /**
- * Copied unchanged from the legacy prototype (src/utils/quranDiffEngine.ts) at baseline 14ea16c.
+ * Copied from the legacy prototype (src/utils/quranDiffEngine.ts) at baseline 14ea16c.
  * The legacy file remains in place; this copy is the shared, tested version.
+ * Change log vs legacy: Uthmani dotless yā' (ى read as ي) handling — see isUthmaniDotlessYaa
+ * and test/quranText.test.ts.
  * This is a TEXT comparison engine. It does not evaluate audio recitation
  * and no recitation-accuracy claim is made for it.
  */
@@ -220,6 +222,25 @@ export function splitWordIntoDisplayClusters(word: string): DisplayCluster[] {
   return clusters;
 }
 
+/**
+ * Decide whether an Uthmani ى is a dotless yā' (read as ي) rather than an
+ * alif maqṣūra (read as a long ā, standard spelling ى).
+ *  - ى carrying a dagger alef (عَلَىٰ, مُوسَىٰ, إِحْدَىٰهُمَا)  -> alif maqṣūra
+ *  - ى carrying its own vowel, sukūn or shadda (شَىْءٍ)        -> yā'
+ *  - ى followed by another letter in the same word          -> yā'
+ *  - word-final, unmarked ى after a kasra (ٱلَّذِى, فِى)       -> yā'
+ *  - otherwise (هُدًى after fatḥa/tanwīn)                     -> alif maqṣūra
+ */
+function isUthmaniDotlessYaa(clusters: DisplayCluster[], i: number): boolean {
+  const c = clusters[i];
+  if (c.baseChar !== 'ى' || c.hasDaggerAlef) return false;
+  const ownMarks = c.raw.slice(1);
+  if (/[\u064B-\u0652]/.test(ownMarks)) return true; // tanwīn, ḥarakāt, shadda, sukūn
+  if (i < clusters.length - 1) return true;
+  const prev = clusters[i - 1];
+  return !!prev && (prev.raw.includes('\u0650') || prev.raw.includes('\u064D'));
+}
+
 interface ComparisonVariant {
   chars: string[];
   clusterIndices: number[];
@@ -264,6 +285,15 @@ function buildExpectedVariantsFromUthmaniClusters(
     // Special Uthmani sequence: و followed by \u0670 (ٱلصَّلَوٰةَ -> الصلاة)
     if (c.baseChar === 'و' && c.hasDaggerAlef) {
       primaryChars.push('ا');
+      primaryClusterIdx.push(i);
+      continue;
+    }
+
+    // Uthmani dotless yā' (ى) that stands for a consonantal or long-ī yā' is
+    // spelled ي in standard orthography (شَىْءٍ -> شيء, ٱلَّذِى -> الذي, فِى -> في).
+    // Only the comparison form changes; the canonical text is never altered.
+    if (c.baseChar === 'ى' && isUthmaniDotlessYaa(clusters, i)) {
+      primaryChars.push('ي');
       primaryClusterIdx.push(i);
       continue;
     }
@@ -392,6 +422,12 @@ function isKeyboardVariantChar(
   // Alef + Hamza forms on top/bottom
   const alefHamzaGroup = new Set(['ا', 'أ', 'إ', 'آ']);
   if (alefHamzaGroup.has(expectedChar) && alefHamzaGroup.has(userChar)) {
+    return true;
+  }
+
+  // A learner typing the Uthmani dotless form ى where standard spelling has ي
+  // (e.g. شىء) is an orthographic variant, not a memorization error.
+  if (expectedChar === 'ي' && userChar === 'ى') {
     return true;
   }
 
