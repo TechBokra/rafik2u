@@ -9,8 +9,9 @@ module.exports = () => {
   const googleFile = './google-services.json';
   if (emulator) {
     const full = path.join(__dirname, googleFile);
-    if (!fs.existsSync(full)) throw new Error('Add DEV Android google-services.json (never production).');
+    if (!fs.existsSync(full)) throw new Error('Copy google-services.emulator.example.json to google-services.json.');
     const config = JSON.parse(fs.readFileSync(full, 'utf8'));
+    if (config.project_info?.project_id !== 'demo-rafiq') throw new Error('Only demo-rafiq emulator configuration is supported.');
     if (!config.client?.some(c => c.client_info?.android_client_info?.package_name === pkg)) {
       throw new Error('Firebase Android registration must match ' + pkg);
     }

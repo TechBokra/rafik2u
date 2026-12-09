@@ -29,7 +29,7 @@ export function AudioSpike() {
     try {
       await recorder.stop();
       active.current = false;
-      await setAudioModeAsync({ allowsRecording: false });
+      await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
       const result = recorder.uri;
       if (!mounted.current) { discard(result); return; }
       clip.current = result; setUri(result);
@@ -51,7 +51,8 @@ export function AudioSpike() {
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       if (!mounted.current || AppState.currentState !== 'active') {
-        await recorder.stop().catch(() => undefined); discard(recorder.uri); return;
+        await recorder.stop().catch(() => undefined); discard(recorder.uri);
+        await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined); return;
       }
       recorder.record(); active.current = true; setMessage('جاري التسجيل — الحد الأقصى 30 ثانية.');
     } catch { if (mounted.current) setMessage('تعذر بدء التسجيل.'); }
@@ -67,7 +68,7 @@ export function AudioSpike() {
     });
     return () => {
       mounted.current = false; sub.remove();
-      if (active.current) {
+      if (active.current && !inFlight.current) {
         void recorder.stop().then(() => discard(recorder.uri)).catch(() => undefined);
       }
       discard(clip.current);

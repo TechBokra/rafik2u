@@ -21,7 +21,7 @@ From firebase/: npm install; npm run verify. This invokes only a Firestore emula
 
 For full local Auth and Firestore: npm run emulators. Emulator endpoints: auth 9099, firestore 8080. No deploy script, no default real project alias.
 
-Native emulator app: create/register a DEV Android app com.techbokra.rafiq.dev in the owner's Firebase project and place its Android client configuration (google-services.json, NOT an Admin/service account key) in apps/mobile. This is ignored by git. Configure EXPO_PUBLIC_RAFIQ_FIREBASE_MODE=emulator in apps/mobile/.env; Android virtual device uses host 10.0.2.2. For USB physical device run adb reverse tcp:9099 tcp:9099 and adb reverse tcp:8080 tcp:8080, then set EXPO_PUBLIC_RAFIQ_EMULATOR_HOST=127.0.0.1. Rebuild the native dev client when plugins/config change. Use fake accounts only. Emulator mode is disabled outside __DEV__.
+Native emulator app: copy apps/mobile/google-services.emulator.example.json to apps/mobile/google-services.json (ignored by Git). It uses a synthetic demo-rafiq project with no real credentials, matching the emulator project ID. This fixture is for local emulator development only; validate it on Android before use. The configuration rejects other project IDs. Configure EXPO_PUBLIC_RAFIQ_FIREBASE_MODE=emulator in apps/mobile/.env; Android virtual device uses host 10.0.2.2. For USB physical device run adb reverse tcp:9099 tcp:9099 and adb reverse tcp:8080 tcp:8080, then set EXPO_PUBLIC_RAFIQ_EMULATOR_HOST=127.0.0.1. Rebuild the native dev client when plugins/config change. Use fake accounts only. Emulator mode is disabled outside __DEV__.
 
 ## Remaining gates
 - Complete locked install, TypeScript, Android JS bundle and actual Android compile/device test.
