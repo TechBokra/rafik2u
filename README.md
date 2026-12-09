@@ -12,6 +12,13 @@
 - Existing React web prototype remains intact at the initial baseline.
 - Foundation branches are development-only; nothing here is a production release.
 
+## Development environment (synthetic data only)
+
+- Student & Teacher portal: https://rafiq-dev-techbokra.web.app
+- Admin portal: https://rafiq-dev-techbokra-admin.web.app
+- Firebase project: `rafiq-dev-techbokra` (Spark, development only). Public identifiers live in `config/firebase-dev.json`.
+- CI deploys with keyless Workload Identity Federation from the `firebase-dev` environment only. See [RAFIQ-05 §0](docs/RAFIQ-05-Foundation-Completion-Report.md).
+
 ## Repository layout
 
 | Path | What it is |

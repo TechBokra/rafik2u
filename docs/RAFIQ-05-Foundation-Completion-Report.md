@@ -3,7 +3,72 @@
 Branch: `feature/foundation-completion` (stacked on `feature/mobile-firebase-foundation`, PR #2).
 Base commit reviewed: `fa318d0`. Legacy prototype baseline: `14ea16c` — **unchanged** (`git diff 14ea16c HEAD -- src server server.ts package.json bun.lock …` is empty).
 
-## 1. Status at a glance
+## 0. Phase 3 — development environment and operational validation (2026-12-10)
+
+**Status: development environment deployed and verified end to end. Physical-device testing is PENDING (owner).**
+
+| Deliverable | Result | Evidence |
+|---|---|---|
+| Firebase dev project | `rafiq-dev-techbokra` (no. 309082429155), Spark plan, no billing, Analytics and Gemini off | Firebase console |
+| Authentication | Email/Password enabled. Authorized domains: `localhost`, `rafiq-dev-techbokra.web.app`, `.firebaseapp.com`, `rafiq-dev-techbokra-admin.web.app` | console |
+| Firestore | `(default)`, europe-west1, Standard edition. Repo rules deployed (deny by default) | run 48422386727 log: "released rules firestore.rules" |
+| Apps registered | Web `1:309082429155:web:ab91df51974687a55a57d6`; Android `com.techbokra.rafiq.dev` = `1:309082429155:android:020b5ccea73aba705a57d6` | `config/firebase-dev.json` |
+| Student/Teacher URL | **https://rafiq-dev-techbokra.web.app** | deployed and tested live |
+| Admin URL | **https://rafiq-dev-techbokra-admin.web.app** | deployed and tested live |
+| Keyless CI (WIF) | Pool `github` / provider `github-oidc` ACTIVE. Condition pins repo ID, owner ID, `firebase-dev` environment, and the branches `feature/foundation-completion` and `main`. Deployer SA has **0 keys** | `firebase/scripts/setup-wif-dev.sh`; Cloud Shell output |
+| GitHub `firebase-dev` environment | Deployment branches limited to `feature/foundation-completion` and `main` | repo Settings → Environments |
+| Web deploy workflow | ✅ [run 48422386727](https://github.com/TechBokra/rafik2u/actions/runs/48422386727) (attempt 3 re-verified after the branch restriction) | |
+| Live security tests | ✅ 17/17 before role grants; ✅ 9/9 after; ✅ 5/5 UI flows | `docs/evidence/phase3-live-security-tests.md` |
+| Firebase-connected dev APK | ✅ [run 48422386546](https://github.com/TechBokra/rafik2u/actions/runs/48422386546). Details below | |
+| App Distribution | Release **0.1.0 (1)** uploaded. Group `rafiq-internal` exists and is **empty**; **no invitations sent** | run log: "uploaded new release 0.1.0 (1) successfully" |
+| Quran text accuracy | Uthmani dotless yā' issue fixed. 14 regression tests (26 core tests total) | `packages/core/test/quranText.test.ts` |
+| Physical Android device test | **PENDING — owner** | checklist §0.3 |
+
+Dev APK details:
+- sha256 `fc94d0367977c127653ada5b1cae4e553c529d5076e9660d27362f978fb800fc`
+- 73 MB
+- targetSdk 36
+- label «رفيق DEV»
+- built from commit `949d874`
+
+### 0.1 Issues found during Phase 3 and how they were fixed
+
+1. **`invalid_target` (run 48420340775).** The WIF pool and provider did not exist yet: the first Cloud Shell run stopped at "no active account". The owner authorized Cloud Shell, and the script then created them.
+2. **`iam.serviceAccounts.getAccessToken` denied.** The SA binding named one exact OIDC subject that did not match GitHub's `sub` claim. It was replaced by a `principalSet` bound to the immutable repository ID. Environment and branch are still enforced by the provider condition.
+3. **firebase-tools "Failed to authenticate".** firebase-tools hides token-minting errors. Fixed by minting the access token in the auth step (`token_format: access_token`), which also surfaced issue 2.
+4. **`workflow_dispatch` only works from the default branch.** Dev deploys and the APK upload now run on **push** to `feature/foundation-completion`. No PR was merged. The upload on push attaches no testers; distributing to `rafiq-internal` stays a manual dispatch once the workflow is on `main` and the testers are confirmed.
+5. **No stored config.** `google-services.json` is fetched at build time via WIF (`firebase apps:sdkconfig`). It is never committed and is removed after the build.
+
+### 0.2 Installing the dev APK (internal testers only)
+
+- **Now (repo members):** open the run page above → *Artifacts* → `rafiq-android-dev-firebase` → unzip → copy `rafiq-dev-firebase.apk` to the phone → allow "Install unknown apps" for the file manager → install. The artifact is kept until 2027-01-08.
+- **After testers are confirmed:** add their emails to `rafiq-internal` in App Distribution. Then distribute release 0.1.0 (1) to that group from the console, or run the workflow with `distribute = true`. Testers get an email invite → the Firebase App Tester app → install.
+- The APK is signed with the Expo template debug keystore. It is for internal use only and not for any store.
+
+### 0.3 Real-device acceptance checklist (to be completed by the owner)
+
+Record the device model, Android version and APK sha256 for each run.
+
+1. Installs without warnings other than "unknown sources"; the icon label reads «رفيق DEV».
+2. Launches with no crash; the whole layout is right-to-left Arabic; the tabs switch.
+3. «الاتصال» tab → create a new test account (`…@example.com`) → «تم إنشاء الحساب» → roles show «طالب».
+4. Save a display name → read it back.
+5. «اختبار العزل: محاولة منح نفسي صلاحية معلم» → must show **✓ رُفضت … كما هو متوقع**.
+6. «اختبار العزل: قراءة ملف مستخدم آخر» → must show **✓ رُفضت … كما هو متوقع**. Any **✗** result is a security defect: stop and report it.
+7. Sign out → sign in again → «استعادة كلمة المرور» sends an email to an inbox you control.
+8. «الصوت» tab → microphone permission prompt appears only on request → record and play back a short clip. This checks only that the audio path works; it is not a recitation assessment.
+9. Airplane mode → actions show a readable error and the app does not crash.
+
+### 0.4 Remaining items and governance
+
+- **Physical device results:** pending until the owner provides them.
+- **Tester emails:** pending. No invitations will be sent before the confirmed list arrives.
+- **Quran comparison engine:** a qualified Quran teacher must review its rules and the regression cases before it is used for any educational assessment. It compares **typed text only** and makes no recitation or memorization-assessment claims.
+- **Temporary Kotlin metadata workaround:** still in place (see §2).
+- **Synthetic accounts:** `rafiq.qa.{student,teacher,admin}@example.com` remain in the dev project for re-testing. Delete or reset them from the console when no longer needed.
+- **PRs:** #2 and #3 stay open for final review. Nothing has been merged to `main`.
+
+## 1. Status at a glance (foundation, superseded by §0 where they differ)
 
 | Deliverable | Status | Evidence |
 |---|---|---|
@@ -16,9 +81,9 @@ Base commit reviewed: `fa318d0`. Legacy prototype baseline: `14ea16c` — **unch
 | Shared packages (`core`, `shared-types`, `design-tokens`) | Done | 12/12 vitest tests. Mobile, web and admin all consume them. |
 | Student/Teacher web portal (`apps/web`) | Built | Arabic RTL, demo / emulator / dev modes |
 | Admin web portal (`apps/admin`) | Built | Arabic RTL. Claims-gated. No role-granting UI. |
-| Firebase Hosting dev URLs | **Blocked** | Waiting for the dev project and CI credential (§4) |
-| Firebase dev project (Auth, Firestore, rules) | **Blocked** | No Tech Bokra Google access in this session |
-| App Distribution | **Blocked** | Needs the dev project and a confirmed tester list |
+| Firebase Hosting dev URLs | Done (Phase 3) | See §0 |
+| Firebase dev project (Auth, Firestore, rules) | Done (Phase 3) | See §0 |
+| App Distribution | Configured (Phase 3); invitations pending | See §0 |
 | Interim previews | Available | Demo-mode builds published as private claude.ai artifacts. The owner can share them. |
 
 ## 2. What changed
@@ -84,7 +149,7 @@ Shared code is consumed through TS `paths`, Vite aliases and a Metro resolver. T
 
 ## 3. Unresolved issues and findings
 1. **Kotlin metadata workaround.** See above. It is temporary tech debt.
-2. **Legacy text-diff false positive.** «شيء» typed with ي is flagged against the Uthmani «شَىْءٍ». The engine was copied unchanged. Fix it in `packages/core` with a test before relying on it, and review with a teacher.
+2. **Legacy text-diff false positive — FIXED in Phase 3.** «شيء» typed with ي is flagged against the Uthmani «شَىْءٍ». The engine was copied unchanged. Fix it in `packages/core` with a test before relying on it, and review with a teacher.
 3. **APK signing.** The APK is signed with the Expo template debug keystore. That is fine for internal testers only. A release keystore (EAS credentials or a secured CI secret) is needed before any store track.
 4. **Firebase-connected behaviour.**
    - The release APK runs in preview mode: the emulator panel is `__DEV__`-only.
@@ -93,7 +158,7 @@ Shared code is consumed through TS `paths`, Vite aliases and a Metro resolver. T
 6. **`expo-system-ui` warning.** Prebuild warns that `userInterfaceStyle` needs `expo-system-ui`. This is cosmetic.
 7. **Juz metadata review.** The juz metadata and review intervals must be reviewed by a qualified teacher before learners use them.
 
-## 4. Steps that need Tech Bokra
+## 4. Steps that need Tech Bokra (historical — steps 1–4 completed in Phase 3; 5–6 remain: testers, device test)
 1. Create the dev Firebase project under the Tech Bokra account:
    - Name it `rafiq-dev-<suffix>` on the Spark plan, with no billing.
    - Enable Email/Password Auth.
