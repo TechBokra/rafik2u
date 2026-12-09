@@ -1,8 +1,11 @@
 name: Rafiq Android preview APK
 on:
   push:
-    branches: [feature/mobile-firebase-foundation]
-    paths: ['apps/mobile/**', '.github/workflows/android-preview.yml']
+    branches: [feature/mobile-firebase-foundation, feature/foundation-completion]
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/**'
+      - '.github/workflows/android-preview.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,11 +15,12 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: apps/mobile
     env:
+      # Synthetic demo-rafiq configuration only. No real Firebase project or secret is used.
       EXPO_PUBLIC_RAFIQ_FIREBASE_MODE: emulator
       CI: 'true'
     steps:
@@ -26,13 +30,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+      # The obsolete SDK "tools" package no longer exists in the SDK repository;
+      # setup-android@v3 installs it by default, which failed the previous run.
       - uses: android-actions/setup-android@v3
-      - run: npm install --no-audit --no-fund
+        with:
+          packages: 'platform-tools'
+      - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
+      - name: Check Expo SDK dependency alignment
+        run: npx expo install --check
       - name: Prepare synthetic emulator-only configuration
         run: cp google-services.emulator.example.json google-services.json
       - name: Generate Android project
@@ -40,8 +52,30 @@ jobs:
       - name: Assemble internal preview APK
         working-directory: apps/mobile/android
         run: ./gradlew assembleRelease --no-daemon
+      - name: Validate APK (signature, package, SDK levels)
+        working-directory: apps/mobile/android/app/build/outputs/apk/release
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=$(ls *.apk | head -1)
+          mv "$APK" rafiq-dev-internal-preview.apk
+          APK=rafiq-dev-internal-preview.apk
+          {
+            echo "## Rafiq internal preview APK"
+            echo '```'
+            echo "sha256: $(sha256sum "$APK" | cut -d' ' -f1)"
+            echo "size:   $(du -h "$APK" | cut -f1)"
+            "$BT/aapt2" dump badging "$APK" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label|native-code)"
+            "$BT/apksigner" verify --verbose --print-certs "$APK" | grep -E "Verified|Signer #1 certificate DN|Verifies"
+            echo '```'
+            echo "Signed with the Expo template debug keystore: internal testing only, not for Play Store."
+          } | tee apk-report.md >> "$GITHUB_STEP_SUMMARY"
+          "$BT/apksigner" verify "$APK"
+          "$BT/aapt2" dump badging "$APK" | grep -q "package: name='com.techbokra.rafiq.dev'"
       - uses: actions/upload-artifact@v4
         with:
           name: rafiq-android-preview-internal
-          path: apps/mobile/android/app/build/outputs/apk/release/*.apk
+          path: |
+            apps/mobile/android/app/build/outputs/apk/release/rafiq-dev-internal-preview.apk
+            apps/mobile/android/app/build/outputs/apk/release/apk-report.md
           if-no-files-found: error
+          retention-days: 30

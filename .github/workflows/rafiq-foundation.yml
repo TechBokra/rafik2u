@@ -1,7 +1,7 @@
 name: Rafiq foundation checks
 on:
   push:
-    branches: [feature/mobile-firebase-foundation]
+    branches: [feature/mobile-firebase-foundation, feature/foundation-completion]
   pull_request:
     branches: [main, planning/mobile-firebase-foundation]
   workflow_dispatch:
@@ -40,15 +40,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm install --no-audit --no-fund
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run bundle
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mobile-package-lock
-          path: apps/mobile/package-lock.json
-          if-no-files-found: ignore
   firestore-rules:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -64,11 +60,5 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm run verify
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: firebase-package-lock
-          path: firebase/package-lock.json
-          if-no-files-found: ignore
