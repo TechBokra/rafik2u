@@ -4,7 +4,7 @@ name: Rafiq web previews (dev only)
 on:
   push:
     branches: [feature/foundation-completion]
-    paths: ['apps/web/**', 'apps/admin/**', 'packages/**', 'firebase.json', 'firestore.rules', '.github/workflows/web-preview.yml']
+    paths: ['apps/web/**', 'apps/admin/**', 'packages/**', 'firebase.json', 'firestore.rules', 'config/firebase-dev.json', '.github/workflows/web-preview.yml']
   workflow_dispatch:
     inputs:
       deploy:
@@ -61,7 +61,9 @@ jobs:
           retention-days: 14
   deploy-dev:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy
+    # workflow_dispatch only works once this file is on main, so dev deploys run on push to the
+    # foundation branch. Google-side WIF conditions also restrict repo, environment and branch.
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/feature/foundation-completion') || (github.event_name == 'workflow_dispatch' && inputs.deploy)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: firebase-dev

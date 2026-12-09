@@ -4,7 +4,7 @@ name: Rafiq Android dev APK (Firebase-connected)
 on:
   push:
     branches: [feature/foundation-completion]
-    paths: ['apps/mobile/**', 'packages/**', '.github/workflows/android-dev.yml']
+    paths: ['apps/mobile/**', 'packages/**', 'config/firebase-dev.json', '.github/workflows/android-dev.yml']
   workflow_dispatch:
     inputs:
       distribute:
@@ -107,12 +107,18 @@ jobs:
       - name: Remove dev config from the workspace
         if: always()
         run: rm -f google-services.json
-      - name: Upload to App Distribution (group rafiq-internal)
-        if: github.event_name == 'workflow_dispatch' && inputs.distribute
+      # Push: upload the release to App Distribution with NO testers or groups (no invitations).
+      # Manual dispatch with distribute=true (after testers are confirmed): also distribute to the group.
+      - name: Upload release to App Distribution
         working-directory: firebase
         env:
-          NOTES: ${{ inputs.release_notes }}
+          NOTES: ${{ inputs.release_notes || 'Rafiq dev build - synthetic test data only.' }}
+          DISTRIBUTE: ${{ github.event_name == 'workflow_dispatch' && inputs.distribute }}
         run: |
           npm ci --no-audit --no-fund
-          npx firebase appdistribution:distribute ../apps/mobile/android/app/build/outputs/apk/release/rafiq-dev-firebase.apk \
-            --app "$APP_ID" --project "$PROJECT" --groups "$AD_GROUP" --release-notes "$NOTES"
+          APK=../apps/mobile/android/app/build/outputs/apk/release/rafiq-dev-firebase.apk
+          if [ "$DISTRIBUTE" = "true" ]; then
+            npx firebase appdistribution:distribute "$APK" --app "$APP_ID" --project "$PROJECT" --groups "$AD_GROUP" --release-notes "$NOTES"
+          else
+            npx firebase appdistribution:distribute "$APK" --app "$APP_ID" --project "$PROJECT" --release-notes "$NOTES"
+          fi
