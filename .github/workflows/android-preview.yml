@@ -43,10 +43,10 @@ jobs:
           packages: 'platform-tools'
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
-      - name: Check Expo SDK dependency alignment
-        run: npx expo install --check
       - name: Prepare synthetic emulator-only configuration
         run: cp google-services.emulator.example.json google-services.json
+      - name: Check Expo SDK dependency alignment
+        run: npx expo install --check
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install --clean
       - name: Assemble internal preview APK
