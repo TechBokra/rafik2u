@@ -33,6 +33,14 @@ jobs:
           RUN_ID: ${{ inputs.run-id }}
         run: |
           if [ -z "$RUN_ID" ]; then
+            # Push of e2e-only changes. If this same commit also triggered the APK workflow, that workflow runs
+            # this e2e with its own fresh APK; testing an older APK here would test the wrong build.
+            SAME=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=30" \
+              -q '[.workflow_runs[] | select(.name=="Rafiq Android dev APK (Firebase-connected)")] | length')
+            if [ "${SAME:-0}" -gt 0 ]; then
+              echo "This commit is tested by its own APK workflow run; skipping (no stale APK)." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "skip=1" >> "$GITHUB_OUTPUT"; exit 0
+            fi
             # Newest unexpired dev APK artifact built from this branch (a run can be 'failure' only because its e2e job failed).
             RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=rafiq-android-dev-firebase&per_page=30" \
               -q '[.artifacts[] | select(.expired|not) | select(.workflow_run.head_branch=="feature/foundation-completion")] | sort_by(.created_at) | last | .workflow_run.id // empty')
@@ -40,31 +48,38 @@ jobs:
           [ -n "$RUN_ID" ] || { echo "No successful dev APK run found"; exit 1; }
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"; echo "APK from run $RUN_ID"
       - uses: actions/download-artifact@v4
+        if: steps.src.outputs.skip != '1'
         with:
           name: rafiq-android-dev-firebase
           path: apk
           run-id: ${{ steps.src.outputs.run_id }}
           github-token: ${{ github.token }}
       - uses: actions/setup-node@v4
+        if: steps.src.outputs.skip != '1'
         with:
           node-version: 22
       - uses: actions/setup-java@v4
+        if: steps.src.outputs.skip != '1'
         with:
           distribution: temurin
           java-version: 17
       - name: Enable KVM
+        if: steps.src.outputs.skip != '1'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Install e2e deps and Maestro
+        if: steps.src.outputs.skip != '1'
         run: |
           (cd e2e && npm ci --no-audit --no-fund)
           curl -fsSL "https://get.maestro.mobile.dev" | bash
       - name: Generate a synthetic account for this run
+        if: steps.src.outputs.skip != '1'
         run: |
           echo "E2E_EMAIL=rafiq.android.$(date +%s).$RANDOM@example.com" >> "$GITHUB_ENV"
           PW="E2e-$(openssl rand -hex 12)"; echo "::add-mask::$PW"; echo "E2E_PASSWORD=$PW" >> "$GITHUB_ENV"
       - name: Run on emulator (API 34, x86_64)
+        if: steps.src.outputs.skip != '1'
         uses: reactivecircus/android-emulator-runner@v2
         env:
           MAESTRO_CLI_NO_ANALYTICS: '1'
@@ -76,7 +91,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
           script: bash e2e/android-e2e.sh "$GITHUB_WORKSPACE/apk/rafiq-dev-firebase.apk"
       - name: Summary
-        if: always()
+        if: steps.src.outputs.skip != '1' && (always())
         run: |
           {
             echo "## Android emulator e2e (dev project, synthetic account, APK run ${{ steps.src.outputs.run_id }})"
@@ -85,7 +100,7 @@ jobs:
             echo "Screenshots: $(ls e2e/android-artifacts/*.png 2>/dev/null | wc -l)"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Screenshots in the log (compact JPEG, base64) for reviewers without artifact access
-        if: always()
+        if: steps.src.outputs.skip != '1' && (always())
         run: |
           # Maestro's screenshot folder differs between versions: search the workspace and ~/.maestro.
           mapfile -t shots < <(find "$GITHUB_WORKSPACE" "$HOME/.maestro" -name 'v3-*.png' 2>/dev/null | awk -F/ '!seen[$NF]++' | sort -t/ -k1)
@@ -98,7 +113,7 @@ jobs:
             echo "=====SHOT $(basename "$f" .png)====="; base64 -w0 /tmp/s.jpg; echo; echo "=====END====="
           done
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: steps.src.outputs.skip != '1' && (always())
         with:
           name: rafiq-android-e2e
           path: e2e/android-artifacts
