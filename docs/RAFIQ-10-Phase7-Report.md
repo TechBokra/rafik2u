@@ -29,7 +29,7 @@
 - **Core:** 133 tests.
 - **Rules emulator:** passed, plus the `tester` claim case.
 - **Live e2e:** 11/11.
-- **Browser:** all app checks passed. The denial case timed out because CI's headless Chromium ignores `--deny-permission-prompts`, so it now rejects `getUserMedia` deterministically. That fix is on `fix/mic-denied-e2e` (7/7 locally) and is **waiting for a PR**: GitHub's API returns HTTP 500 for every PR-creation request from this session.
+- **Browser:** all app checks passed. The denial case timed out because CI's headless Chromium ignores `--deny-permission-prompts`, so it now rejects `getUserMedia` deterministically. That fix (7/7 locally) is merged in PR #18. PR creation briefly failed with GitHub HTTP 500 and then recovered.
 - **APK 0.3.2 (118):** App Distribution release `7d94nmie55sdg`, sha256 `addfbbd9…f786`. No testers invited.
 - **Android emulator e2e:** passed.
 
@@ -71,7 +71,7 @@ This needs approved operator credentials. The tester then signs in again.
 - `docs/PRODUCTION-READINESS.md` — five gates to a public release.
 
 ## Blockers and decisions for the owner
-1. **GitHub PR creation** returns HTTP 500 for this session. Please open, or allow me to retry, the PRs for `fix/mic-denied-e2e`, `site/rafiq-website` and (when ready for review) `feature/v0.4`.
+1. **v0.4.0 merge timing:** `feature/v0.4` stays separate until Omar's 0.3.2 results are in; then it goes through a PR.
 2. **Quran.Foundation registration** and acceptance of its terms.
 3. **Approve and send letters L1–L6**, and choose a fallback if the Egyptian permissions fail.
 4. **Fill the website blanks** (legal review recommended); then hosting and DNS for `rafiq.tech-bokra.com`.
