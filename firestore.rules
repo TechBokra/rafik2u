@@ -19,13 +19,24 @@ service cloud.firestore {
       allow update: if owner(uid) && d().diff(resource.data).affectedKeys().hasOnly(['displayName']) && validName();
       allow delete: if false; // Deletion requires a trusted, tested account deletion flow.
 
+      // Paths used for cross-document consistency checks within one atomic commit.
+      function sessionPath(sid) { return /databases/$(database)/documents/users/$(uid)/sessions/$(sid); }
+      function dayPath(date) { return /databases/$(database)/documents/users/$(uid)/days/$(date); }
+      function pagePath(p) { return /databases/$(database)/documents/users/$(uid)/pages/$(string(p)); }
+      function isSessionId(v) { return v is string && v.matches('^s[0-9a-z]{18,30}$'); }
+
       // ── Memorization plan (single active plan; settings stay configurable) ──
       match /plan/{planId} {
+        function intervalOk(l, i) { return l.size() <= i || (l[i] is int && l[i] >= 1 && l[i] <= 365 && (i == 0 || l[i] >= l[i - 1])); }
+        function validIntervals(l) {
+          return l is list && l.size() >= 1 && l.size() <= 10
+            && intervalOk(l, 0) && intervalOk(l, 1) && intervalOk(l, 2) && intervalOk(l, 3) && intervalOk(l, 4)
+            && intervalOk(l, 5) && intervalOk(l, 6) && intervalOk(l, 7) && intervalOk(l, 8) && intervalOk(l, 9);
+        }
         function validReview(r) {
           return r is map && r.keys().hasOnly(['recentDays', 'farMethod', 'intervalsDays', 'cycleDays', 'maxReviewPerDay'])
             && r.keys().hasAll(['recentDays', 'farMethod', 'intervalsDays', 'cycleDays', 'maxReviewPerDay'])
-            && intIn(r.recentDays, 0, 30) && r.farMethod in ['spaced', 'cycle']
-            && r.intervalsDays is list && r.intervalsDays.size() >= 1 && r.intervalsDays.size() <= 10
+            && intIn(r.recentDays, 0, 30) && r.farMethod in ['spaced', 'cycle'] && validIntervals(r.intervalsDays)
             && intIn(r.cycleDays, 1, 60) && intIn(r.maxReviewPerDay, 1, 40);
         }
         function validPlan() {
@@ -37,6 +48,7 @@ service cloud.firestore {
             && intIn(d().scope.fromPage, 1, 604) && intIn(d().scope.toPage, 1, 604) && d().scope.fromPage <= d().scope.toPage
             && d().direction in ['forward', 'backward'] && intIn(d().newPagesPerDay, 0, 5)
             && d().studyDays is list && d().studyDays.size() >= 1 && d().studyDays.size() <= 7
+            && d().studyDays.hasOnly([0, 1, 2, 3, 4, 5, 6]) && d().studyDays.toSet().size() == d().studyDays.size()
             && isDate(d().startDate) && d().technique is string && d().technique.size() <= 40
             && validReview(d().review) && d().updatedAt == request.time;
         }
@@ -46,50 +58,79 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // ── Per-page progress ──
+      // ── Per-page progress (self-reported) ──
       match /pages/{page} {
-        function validPage() {
+        function validShape() {
           return page.matches('^[1-9][0-9]{0,2}$') && int(page) <= 604 && d().page == int(page)
-            && d().keys().hasOnly(['page', 'stage', 'memorizedAt', 'nextReview', 'lastReviewed', 'reviews', 'lapses', 'updatedAt'])
-            && d().keys().hasAll(['page', 'stage', 'memorizedAt', 'nextReview', 'lastReviewed', 'reviews', 'lapses', 'updatedAt'])
+            && d().keys().hasOnly(['page', 'stage', 'memorizedAt', 'nextReview', 'lastReviewed', 'reviews', 'lapses', 'origin', 'lastSessionId', 'updatedAt'])
+            && d().keys().hasAll(['page', 'stage', 'memorizedAt', 'nextReview', 'lastReviewed', 'reviews', 'lapses', 'origin', 'lastSessionId', 'updatedAt'])
             && intIn(d().stage, 0, 9) && isDate(d().memorizedAt) && isDate(d().nextReview) && isDate(d().lastReviewed)
             && d().nextReview > d().lastReviewed && d().lastReviewed >= d().memorizedAt
             && intIn(d().reviews, 0, 100000) && intIn(d().lapses, 0, 100000)
+            && d().origin in ['new', 'inventory']
             && d().updatedAt == request.time;
         }
+        // A page written by a session must be listed in that session, created in the same commit.
+        function newFromSession() {
+          return d().origin == 'new' && isSessionId(d().lastSessionId) && !exists(sessionPath(d().lastSessionId))
+            && getAfter(sessionPath(d().lastSessionId)).data.date == d().memorizedAt
+            && d().page in getAfter(sessionPath(d().lastSessionId)).data.newPages;
+        }
+        function fromInventory() { return d().origin == 'inventory' && d().lastSessionId == null; }
+        function ratingTransition(r) {
+          return (r == 'good' && d().stage >= resource.data.stage && d().stage <= resource.data.stage + 1 && d().lapses == resource.data.lapses)
+            || (r == 'hard' && d().stage == resource.data.stage && d().lapses == resource.data.lapses)
+            || (r == 'forgot' && d().stage == 0 && d().lapses == resource.data.lapses + 1);
+        }
+        function reviewedInSession() {
+          return isSessionId(d().lastSessionId) && d().lastSessionId != resource.data.lastSessionId && !exists(sessionPath(d().lastSessionId))
+            && getAfter(sessionPath(d().lastSessionId)).data.date == d().lastReviewed
+            && page in getAfter(sessionPath(d().lastSessionId)).data.ratings
+            && ratingTransition(getAfter(sessionPath(d().lastSessionId)).data.ratings[page]);
+        }
         allow get, list: if owner(uid) || isAdmin();
-        allow create: if owner(uid) && validPage() && d().reviews == 0 && d().lapses == 0 && d().stage == 0;
-        // History only moves forward: memorizedAt is fixed, counters never decrease, one review per write.
-        allow update: if owner(uid) && validPage()
-          && d().memorizedAt == resource.data.memorizedAt
-          && d().reviews == resource.data.reviews + 1
-          && d().lapses >= resource.data.lapses && d().lapses <= resource.data.lapses + 1
-          && d().lastReviewed >= resource.data.lastReviewed;
+        allow create: if owner(uid) && validShape() && d().stage == 0 && d().reviews == 0 && d().lapses == 0
+          && d().lastReviewed == d().memorizedAt && (newFromSession() || fromInventory());
+        // History only moves forward: one review per write, origin and memorizedAt fixed, tied to its session.
+        allow update: if owner(uid) && validShape()
+          && d().origin == resource.data.origin && d().memorizedAt == resource.data.memorizedAt
+          && d().reviews == resource.data.reviews + 1 && d().lastReviewed > resource.data.lastReviewed
+          && reviewedInSession();
         allow delete: if false;
       }
 
-      // ── Immutable session log ──
+      // ── Immutable session log (self-assessment only; teacher assessment is a separate collection) ──
       match /sessions/{sessionId} {
+        function pageOk(l, i) { return l.size() <= i || (l[i] is int && l[i] >= 1 && l[i] <= 604 && existsAfter(pagePath(l[i])) && getAfter(pagePath(l[i])).data.lastSessionId == sessionId); }
+        function prevNew() { return exists(dayPath(d().date)) ? get(dayPath(d().date)).data.newDone : 0; }
+        function prevReview() { return exists(dayPath(d().date)) ? get(dayPath(d().date)).data.reviewDone : 0; }
         allow get, list: if owner(uid) || isAdmin();
-        allow create: if owner(uid)
-          && d().keys().hasOnly(['date', 'kind', 'newPages', 'ratings', 'client', 'createdAt'])
-          && d().keys().hasAll(['date', 'kind', 'newPages', 'ratings', 'client', 'createdAt'])
-          && isDate(d().date) && d().kind == 'daily'
-          && d().newPages is list && d().newPages.size() <= 5
-          && d().ratings is map && d().ratings.size() <= 70
+        allow create: if owner(uid) && isSessionId(sessionId)
+          && d().keys().hasOnly(['date', 'kind', 'newPages', 'ratings', 'client', 'assessment', 'createdAt'])
+          && d().keys().hasAll(['date', 'kind', 'newPages', 'ratings', 'client', 'assessment', 'createdAt'])
+          && isDate(d().date) && d().kind == 'daily' && d().assessment == 'self'
+          && d().newPages is list && d().newPages.size() <= 5 && d().newPages.toSet().size() == d().newPages.size()
+          && pageOk(d().newPages, 0) && pageOk(d().newPages, 1) && pageOk(d().newPages, 2) && pageOk(d().newPages, 3) && pageOk(d().newPages, 4)
+          && d().ratings is map && d().ratings.size() <= 70 && d().ratings.values().hasOnly(['good', 'hard', 'forgot'])
           && (d().newPages.size() + d().ratings.size()) > 0
           && d().client in ['web', 'android', 'ios']
-          && d().createdAt == request.time;
+          && d().createdAt == request.time
+          // The day summary must be updated in the same commit with matching counters.
+          && getAfter(dayPath(d().date)).data.lastSessionId == sessionId
+          && getAfter(dayPath(d().date)).data.newDone == prevNew() + d().newPages.size()
+          && getAfter(dayPath(d().date)).data.reviewDone == prevReview() + d().ratings.size();
         allow update, delete: if false;
       }
 
-      // ── Daily summary (streaks) ──
+      // ── Daily summary (streaks); only written together with a new session ──
       match /days/{date} {
         function validDay() {
           return date.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$') && d().date == date
-            && d().keys().hasOnly(['date', 'newDone', 'reviewDone', 'completed', 'updatedAt'])
-            && d().keys().hasAll(['date', 'newDone', 'reviewDone', 'completed', 'updatedAt'])
+            && d().keys().hasOnly(['date', 'newDone', 'reviewDone', 'completed', 'lastSessionId', 'updatedAt'])
+            && d().keys().hasAll(['date', 'newDone', 'reviewDone', 'completed', 'lastSessionId', 'updatedAt'])
             && intIn(d().newDone, 0, 100) && intIn(d().reviewDone, 0, 200) && d().completed is bool
+            && isSessionId(d().lastSessionId) && !exists(sessionPath(d().lastSessionId))
+            && existsAfter(sessionPath(d().lastSessionId)) && getAfter(sessionPath(d().lastSessionId)).data.date == date
             && d().updatedAt == request.time;
         }
         allow get, list: if owner(uid) || isAdmin();

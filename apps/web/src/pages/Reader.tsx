@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { getAyah, getPage, juzOfAyahId, surahs, firstPageOfSurah, TOTAL_PAGES } from '@rafiq/quran-text';
+import { getAyah, getPage, juzOfAyahId, surahs, firstPageOfSurah, toDisplayText, TOTAL_PAGES } from '@rafiq/quran-text';
 import { arNum, Card, ensureQuran } from '@rafiq/web-shared';
 import type { PageProgress } from '@rafiq/core';
 
@@ -34,13 +34,13 @@ export function Reader({ page, setPage, progress }: { page: number; setPage: (p:
           {ayahs.map(a => <React.Fragment key={a.id}>
             {a.ayah === 1 && <>
               <div className="rq-mushaf__surah">سورة {surahs()[a.surah - 1].name}</div>
-              {a.surah !== 1 && a.surah !== 9 && <div className="rq-mushaf__basmala">{basmala}</div>}
+              {a.surah !== 1 && a.surah !== 9 && <div className="rq-mushaf__basmala">{toDisplayText(basmala)}</div>}
             </>}
-            <span>{a.text}</span><span className="rq-ayah-no">﴿{arNum(a.ayah)}﴾</span>{' '}
+            <span>{toDisplayText(a.text)}</span><span className="rq-ayah-no">﴿{arNum(a.ayah)}﴾</span>{' '}
           </React.Fragment>)}
         </div>
       </div>
-      <p className="rq-small rq-muted">النص: رواية حفص، مصحف المدينة (٦٠٤ صفحات)، من مجمع الملك فهد عبر موسوعة القرآن الكريم (quranenc.com). البيانات مُتحقق منها آليًا ومثبتة ببصمة sha256، وتحتاج مراجعة بشرية من معلم مؤهل قبل الاعتماد التعليمي.</p>
+      <p className="rq-small rq-muted">الخط: Amiri Quran (رخصة SIL OFL 1.1). النص: رواية حفص، مصحف المدينة (٦٠٤ صفحات)، من مجمع الملك فهد عبر موسوعة القرآن الكريم (quranenc.com). البيانات مُتحقق منها آليًا ومثبتة ببصمة sha256، وتحتاج مراجعة بشرية من معلم مؤهل قبل الاعتماد التعليمي.</p>
     </div>
   </Card>;
 }

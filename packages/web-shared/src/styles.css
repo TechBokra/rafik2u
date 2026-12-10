@@ -1,5 +1,7 @@
 /* Rafiq shared web styles. Colors/spacing come from @rafiq/design-tokens CSS variables. */
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Amiri+Quran&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap');
+/* Quran text: bundled Amiri Quran (SIL OFL 1.1, see packages/quran-text/fonts). */
+@font-face { font-family: 'Rafiq Quran'; src: url('../../quran-text/fonts/AmiriQuran-Regular.ttf') format('truetype'); font-display: swap; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -134,3 +136,5 @@ textarea { min-height: 90px; resize: vertical; }
 .rq-progressbar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--rafiq-green), #3f8a5f); }
 .rq-success { background: var(--rafiq-greenSoft); border: 1px solid #c9dccf; color: var(--rafiq-green); padding: 14px 16px; border-radius: 12px; font-weight: 600; }
 .rq-error { background: var(--rafiq-dangerSoft); color: var(--rafiq-danger); padding: 10px 12px; border-radius: 8px; font-size: 14px; }
+
+.rq-pagegrid span.inv { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.55) 0 4px, transparent 4px 8px); }

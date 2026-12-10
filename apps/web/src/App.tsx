@@ -9,8 +9,9 @@ import { useStudent } from './useStudent';
 import { Today } from './pages/Today';
 import { Reader } from './pages/Reader';
 import { PlanEditor } from './pages/PlanEditor';
+import { Inventory } from './pages/Inventory';
 
-type Page = 'today' | 'mushaf' | 'progress' | 'plan' | 'practice' | 'teacher' | 'about';
+type Page = 'today' | 'mushaf' | 'progress' | 'plan' | 'inventory' | 'practice' | 'teacher' | 'about';
 
 export function App() {
   const s = useSession();
@@ -22,6 +23,7 @@ export function App() {
     { id: 'mushaf', label: 'المصحف', show: true },
     { id: 'progress', label: 'تقدّمي', show: true },
     { id: 'plan', label: 'خطتي', show: true },
+    { id: 'inventory', label: 'محفوظاتي السابقة', show: true },
     { id: 'practice', label: 'تدريب كتابي', show: true },
     { id: 'teacher', label: 'مساحة المعلم', show: teacher },
     { id: 'about', label: 'حالة المنصة', show: true },
@@ -52,7 +54,9 @@ function StudentArea({ page, setPage, mushafPage, setMushafPage, openPage, teach
   const { snap, error, reload, uid } = useStudent();
   if (error) return <Card title="تعذّر تحميل بياناتك"><p className="rq-error">{error}</p><button className="rq-btn" onClick={() => void reload()}>إعادة المحاولة</button></Card>;
   if (!snap || !uid) return <p className="rq-muted">جارٍ تحميل خطتك…</p>;
-  const savePlan = async (p: Parameters<typeof s.repo.savePlan>[1]) => { await s.repo.savePlan(uid, p); await reload(); setPage('today'); };
+  const firstPlan = !snap.plan;
+  // New students are offered the inventory step right after creating their first plan.
+  const savePlan = async (p: Parameters<typeof s.repo.savePlan>[1]) => { await s.repo.savePlan(uid, p); await reload(); setPage(firstPlan ? 'inventory' : 'today'); };
   if (page === 'mushaf') return <Reader page={mushafPage} setPage={setMushafPage} progress={snap.progress} />;
   if (page === 'practice') return <Practice />;
   if (page === 'teacher' && teacher) return <TeacherSpace />;
@@ -61,6 +65,7 @@ function StudentArea({ page, setPage, mushafPage, setMushafPage, openPage, teach
     <PlanEditor initial={snap.plan} onSave={savePlan} onboarding={!snap.plan} />
     {page === 'plan' && <Card title="ملفي الشخصي"><ProfileEditor /><p className="rq-small rq-muted">يُحفظ الاسم فقط. لا يمكن تعديل الصلاحيات من هنا.</p></Card>}
   </>;
+  if (page === 'inventory') return <Inventory snap={snap} reload={reload} done={() => setPage('today')} />;
   if (page === 'progress') return <ProgressView snap={snap} onOpenPage={openPage} />;
   return <Today snap={snap} reload={reload} openPage={openPage} />;
 }

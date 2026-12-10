@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { buildDailyTasks, localToday, RATING_LABELS_AR, summarize, type Rating } from '@rafiq/core';
+import { buildDailyTasks, localToday, newSessionId, RATING_LABELS_AR, summarize, type Rating } from '@rafiq/core';
 import { pageLabel } from '@rafiq/quran-text';
 import { arNum, authErrorAr, Card, ensureQuran, useSession, type StudentSnapshot } from '@rafiq/web-shared';
 
@@ -13,6 +13,8 @@ export function Today({ snap, reload, openPage }: { snap: StudentSnapshot; reloa
   const [memorized, setMemorized] = useState<number[]>([]);
   const [ratings, setRatings] = useState<Record<number, Rating>>({});
   const [busy, setBusy] = useState(false);
+  // Kept across retries so a resubmission after a network error is recognised as the same session.
+  const [pendingId, setPendingId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [labels, setLabels] = useState(false);
   useEffect(() => { void ensureQuran().then(() => setLabels(true)); }, []);
@@ -25,12 +27,20 @@ export function Today({ snap, reload, openPage }: { snap: StudentSnapshot; reloa
 
   async function save() {
     if (!s.user) return;
-    setBusy(true); setMsg(null);
+    if (busy) return;
+    const sid = pendingId ?? newSessionId();
+    setPendingId(sid); setBusy(true); setMsg(null);
     try {
-      const w = await s.repo.commitSession(s.user.uid, snap, today, { memorized, ratings });
-      setMsg({ ok: true, text: w.day.completed ? 'أحسنت! أتممت ورد اليوم وحُفظ التقدم.' : 'حُفظ ما أنجزته، وبقي جزء من ورد اليوم.' });
+      const r = await s.repo.commitSession(s.user.uid, snap, today, { memorized, ratings }, sid);
+      setPendingId(null);
+      setMsg({ ok: true, text: r.duplicate ? 'هذه الجلسة محفوظة مسبقًا (لم تُكرر).' : r.writes!.day.completed ? 'أحسنت! أتممت ورد اليوم وحُفظ التقدم.' : 'حُفظ ما أنجزته، وبقي جزء من ورد اليوم.' });
       await reload();
-    } catch (e) { setMsg({ ok: false, text: authErrorAr(e) }); }
+    } catch (e) {
+      const m = (e as Error)?.message ?? '';
+      // Task list changed on another device: refresh and start a new session.
+      if (/not due|not a new page|Nothing to save/.test(m)) { setPendingId(null); setMsg({ ok: false, text: 'تغيّرت مهام اليوم (ربما من جهاز آخر). حدّثنا القائمة، راجعها ثم احفظ مجددًا.' }); await reload(); }
+      else setMsg({ ok: false, text: `${authErrorAr(e)} يمكنك إعادة المحاولة بأمان دون تكرار.` });
+    }
     finally { setBusy(false); }
   }
 
@@ -38,7 +48,7 @@ export function Today({ snap, reload, openPage }: { snap: StudentSnapshot; reloa
     <section className="rq-hero">
       <span>السلام عليكم{s.user?.displayName ? `، ${s.user.displayName}` : ''}</span>
       <h1>ورد اليوم</h1>
-      <p>{tasks.isStudyDay ? `حفظ جديد: ${arNum(tasks.newPages.length)} صفحة · مراجعة: ${arNum(reviewPages.length)} صفحة` : 'اليوم ليس من أيام الحفظ في خطتك. يمكنك القراءة والمراجعة الحرة من المصحف.'}</p>
+      <p>{!tasks.started ? `تبدأ خطتك في ${plan.startDate}.` : tasks.isStudyDay ? `الهدف اليومي: ${arNum(tasks.newTarget)} صفحة جديدة (أُنجز ${arNum(tasks.newDoneToday)}) · مراجعة متبقية: ${arNum(reviewPages.length)}` : 'اليوم ليس من أيام الحفظ في خطتك. يمكنك القراءة والمراجعة الحرة من المصحف.'}</p>
     </section>
     <div className="rq-stats">
       <div className="rq-stat"><div className="rq-stat__v">{arNum(summary.goalDone)}/{arNum(summary.goalTotal)}</div><div className="rq-stat__l">صفحات الهدف</div><div className="rq-progressbar" style={{ marginTop: 8 }}><i style={{ width: `${summary.percent}%` }} /></div></div>
@@ -61,7 +71,7 @@ export function Today({ snap, reload, openPage }: { snap: StudentSnapshot; reloa
           </div>;
         })}</div>
       </Card>}
-      {reviewPages.length > 0 && <Card title="المراجعة" aside={<span className="rq-small rq-muted">قيّم نفسك بصدق — التقييم ذاتي وليس اختبارًا</span>}>
+      {reviewPages.length > 0 && <Card title="المراجعة" aside={<span className="rq-badge rq-badge--placeholder" title="هذا تقييم ذاتي من الطالب، وليس تقييمًا معتمدًا من معلم">تقييم ذاتي</span>}>
         <div className="rq-stack">{reviewPages.map(({ p, kind }) => <div key={p} className={`rq-task ${ratings[p] ? 'rq-task--done' : ''}`}>
           <div><div className="rq-task__t">صفحة {arNum(p)} <span className="rq-badge rq-badge--available">مراجعة {kind}</span></div><div className="rq-task__s">{label(p)}</div></div>
           <div className="rq-row">

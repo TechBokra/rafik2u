@@ -44,7 +44,8 @@ export function SettingsScreen() {
     <Card title="عن هذه النسخة">
       <Muted>{MODE_LABEL[mode]}</Muted>
       <Muted>نص المصحف: {src.text?.origin} — {src.text?.package} ({src.text?.license}). بيانات الصفحات: {src.metadata?.package}.</Muted>
-      <Muted>لا يوجد تقييم آلي للتلاوة. التقييم في المراجعة ذاتي من الطالب.</Muted>
+      <Muted>خط المصحف: Amiri Quran © The Amiri Quran Project Authors — رخصة SIL Open Font License 1.1.</Muted>
+      <Muted>لا يوجد تقييم آلي للتلاوة. التقييم في المراجعة ذاتي من الطالب وليس تقييم معلم.</Muted>
     </Card>
   </>;
 }

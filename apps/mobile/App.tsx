@@ -8,13 +8,13 @@ import { colors } from './src/theme';
 import { AuthProvider, useAuth } from './src/auth';
 import { firebaseEnabled, mode, MODE_LABEL } from './src/firebase';
 import type { StudentSnapshot } from './src/repo';
-import { AuthScreen, MushafScreen, PlanScreen, ProgressScreen, TodayScreen } from './src/screens';
+import { AuthScreen, InventoryScreen, MushafScreen, PlanScreen, ProgressScreen, TodayScreen } from './src/screens';
 import { SettingsScreen } from './src/SettingsScreen';
 import { Btn, Card, Loading, Muted, Notice } from './src/ui';
 
 loadQuran(quranData as unknown as QuranData);
 
-type Tab = 'today' | 'mushaf' | 'progress' | 'plan' | 'more';
+type Tab = 'today' | 'mushaf' | 'progress' | 'plan' | 'inventory' | 'more';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'today', label: 'اليوم' }, { id: 'mushaf', label: 'المصحف' }, { id: 'progress', label: 'تقدّمي' },
   { id: 'plan', label: 'خطتي' }, { id: 'more', label: 'المزيد' },
@@ -45,7 +45,11 @@ function Main() {
   else if (tab === 'more') body = <SettingsScreen />;
   else if (err) body = <Notice tone="error">{err}</Notice>;
   else if (!snap) body = <Loading label="جارٍ تحميل خطتك…" />;
-  else if (!snap.plan || tab === 'plan') body = <PlanScreen initial={snap.plan} onSave={async p => { await a.repo.savePlan(uid!, p); await reload(); setTab('today'); }} />;
+  else if (tab === 'inventory' && snap.plan) body = <InventoryScreen snap={snap} reload={reload} done={() => setTab('today')} />;
+  else if (!snap.plan || tab === 'plan') body = <>
+    <PlanScreen initial={snap.plan} onSave={async p => { const first = !snap.plan; await a.repo.savePlan(uid!, p); await reload(); setTab(first ? 'inventory' : 'today'); }} />
+    {snap.plan && <Btn title="محفوظاتي السابقة (قبل البدء)" onPress={() => setTab('inventory')} />}
+  </>;
   else if (tab === 'progress') body = <ProgressScreen snap={snap} openPage={openPage} />;
   else body = <TodayScreen snap={snap} reload={reload} openPage={openPage} />;
 

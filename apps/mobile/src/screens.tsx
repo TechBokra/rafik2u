@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
-  buildDailyTasks, defaultPlan, goalPagesInOrder, localToday, RATING_LABELS_AR, summarize, validatePlan, WEEKDAYS_AR,
+  buildDailyTasks, defaultPlan, goalPagesInOrder, localToday, newSessionId, RATING_LABELS_AR, summarize, validatePlan, WEEKDAYS_AR,
   type MemorizationPlan, type Rating,
 } from '@rafiq/core';
-import { getAyah, getPage, juzOfAyahId, pageLabel, surahs, firstPageOfSurah, TOTAL_PAGES } from '@rafiq/quran-text';
+import { getAyah, getPage, juzOfAyahId, pageLabel, surahs, firstPageOfSurah, pagesCoveredBySurahs, toDisplayText, TOTAL_PAGES } from '@rafiq/quran-text';
+
+/** Bundled Amiri Quran (SIL OFL); embedded by the expo-font config plugin. */
+export const QURAN_FONT = 'AmiriQuran-Regular';
 import { colors } from './theme';
 import { arNum, Body, Btn, Card, Field, Muted, Notice, Row, s, Stat, Stepper, Toggle } from './ui';
 import { authErrorAr, useAuth } from './auth';
@@ -20,6 +23,7 @@ export function TodayScreen({ snap, reload, openPage }: { snap: StudentSnapshot;
   const [memorized, setMemorized] = useState<number[]>([]);
   const [ratings, setRatings] = useState<Record<number, Rating>>({});
   const [busy, setBusy] = useState(false);
+  const [pendingId, setPendingId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const reviews = [...tasks.recentReview.map(p => ({ p, kind: 'قريبة' })), ...tasks.farReview.map(p => ({ p, kind: 'بعيدة' }))];
   const total = tasks.newPages.length + reviews.length;
@@ -27,20 +31,26 @@ export function TodayScreen({ snap, reload, openPage }: { snap: StudentSnapshot;
   const doneToday = snap.days.find(d => d.date === today)?.completed;
   async function save() {
     if (!a.user) return;
-    setBusy(true); setMsg(null);
+    if (busy) return;
+    const sid = pendingId ?? newSessionId();
+    setPendingId(sid); setBusy(true); setMsg(null);
     try {
-      const w = await a.repo.commitSession(a.user.uid, snap, today, { memorized, ratings });
-      setMemorized([]); setRatings({});
-      setMsg({ ok: true, t: w.day.completed ? 'أحسنت! أتممت ورد اليوم وحُفظ التقدم.' : 'حُفظ ما أنجزته، وبقي جزء من ورد اليوم.' });
+      const r = await a.repo.commitSession(a.user.uid, snap, today, { memorized, ratings }, sid);
+      setPendingId(null); setMemorized([]); setRatings({});
+      setMsg({ ok: true, t: r.duplicate ? 'هذه الجلسة محفوظة مسبقًا (لم تُكرر).' : r.writes!.day.completed ? 'أحسنت! أتممت ورد اليوم وحُفظ التقدم.' : 'حُفظ ما أنجزته، وبقي جزء من ورد اليوم.' });
       await reload();
-    } catch (e) { setMsg({ ok: false, t: authErrorAr(e) }); }
+    } catch (e) {
+      const m = (e as Error)?.message ?? '';
+      if (/not due|not a new page|Nothing to save/.test(m)) { setPendingId(null); setMemorized([]); setRatings({}); setMsg({ ok: false, t: 'تغيّرت مهام اليوم (ربما من جهاز آخر). حدّثنا القائمة، راجعها ثم احفظ مجددًا.' }); await reload(); }
+      else setMsg({ ok: false, t: `${authErrorAr(e)} يمكنك إعادة المحاولة بأمان دون تكرار.` });
+    }
     finally { setBusy(false); }
   }
   return <>
     <View style={{ borderRadius: 20, padding: 22, gap: 8, backgroundColor: colors.green }}>
       <Text style={{ color: '#F1F2E9', fontSize: 15, textAlign: 'right' }}>السلام عليكم{a.user?.displayName ? `، ${a.user.displayName}` : ''}</Text>
       <Text style={{ color: colors.gold, fontSize: 28, fontWeight: '700', textAlign: 'right' }}>وِرد اليوم</Text>
-      <Text style={{ color: '#F1F2E9', fontSize: 15, textAlign: 'right' }}>{tasks.isStudyDay ? `حفظ جديد: ${arNum(tasks.newPages.length)} · مراجعة: ${arNum(reviews.length)}` : 'اليوم ليس من أيام الحفظ في خطتك.'}</Text>
+      <Text style={{ color: '#F1F2E9', fontSize: 15, textAlign: 'right' }}>{!tasks.started ? `تبدأ خطتك في ${plan.startDate}.` : tasks.isStudyDay ? `الهدف: ${arNum(tasks.newTarget)} جديد (أُنجز ${arNum(tasks.newDoneToday)}) · مراجعة متبقية: ${arNum(reviews.length)}` : 'اليوم ليس من أيام الحفظ في خطتك.'}</Text>
     </View>
     <View style={[s.row, { gap: 10 }]}>
       <Stat value={`${arNum(sum.goalDone)}/${arNum(sum.goalTotal)}`} label="صفحات الهدف" />
@@ -57,7 +67,7 @@ export function TodayScreen({ snap, reload, openPage }: { snap: StudentSnapshot;
         </Row>
       </View>)}
     </Card>}
-    {tasks.isStudyDay && reviews.length > 0 && <Card title="المراجعة" aside={<Muted>تقييم ذاتي</Muted>}>
+    {tasks.isStudyDay && reviews.length > 0 && <Card title="المراجعة" aside={<Muted>تقييم ذاتي — ليس تقييم معلم</Muted>}>
       {reviews.map(({ p, kind }) => <View key={p} style={{ gap: 8, paddingVertical: 6, borderTopWidth: 1, borderColor: colors.line }}>
         <Body bold>صفحة {arNum(p)} · مراجعة {kind}</Body><Muted>{arNum(pageLabel(p))}</Muted>
         <Row>
@@ -94,10 +104,10 @@ export function MushafScreen({ page, setPage }: { page: number; setPage: (p: num
       </View>}
     </Card>
     <View style={{ backgroundColor: '#fffdf6', borderRadius: 16, borderWidth: 1, borderColor: '#e8dcb5', padding: 16 }}>
-      <Text style={{ writingDirection: 'rtl', textAlign: 'center', fontSize: 24, lineHeight: 50, color: '#1e2a24' }}>
+      <Text style={{ writingDirection: 'rtl', textAlign: 'center', fontSize: 24, lineHeight: 52, color: '#1e2a24', fontFamily: QURAN_FONT }}>
         {ayahs.map(a => <React.Fragment key={a.id}>
-          {a.ayah === 1 && <Text>{'\n'}<Text style={{ color: colors.green, fontWeight: '700', fontSize: 20 }}>سورة {surahs()[a.surah - 1].name}</Text>{'\n'}{a.surah !== 1 && a.surah !== 9 ? <Text style={{ color: colors.green }}>{basmala}{'\n'}</Text> : null}</Text>}
-          <Text>{a.text}</Text><Text style={{ color: colors.goldDeep, fontSize: 16 }}> ﴿{arNum(a.ayah)}﴾ </Text>
+          {a.ayah === 1 && <Text>{'\n'}<Text style={{ color: colors.green, fontSize: 20 }}>سورة {surahs()[a.surah - 1].name}</Text>{'\n'}{a.surah !== 1 && a.surah !== 9 ? <Text style={{ color: colors.green }}>{toDisplayText(basmala)}{'\n'}</Text> : null}</Text>}
+          <Text>{toDisplayText(a.text)}</Text><Text style={{ color: colors.goldDeep, fontSize: 16, fontFamily: undefined }}> ﴿{arNum(a.ayah)}﴾ </Text>
         </React.Fragment>)}
       </Text>
     </View>
@@ -151,7 +161,9 @@ export function ProgressScreen({ snap, openPage }: { snap: StudentSnapshot; open
   const sum = summarize(snap.plan, snap.progress, snap.days.filter(d => d.completed).map(d => d.date), today);
   const pages = [...goalPagesInOrder(snap.plan)].sort((a, b) => a - b);
   const shade = ['#d8eadd', '#b7d8c1', '#8fc2a0', '#3f8a5f'];
+  const inv = Object.values(snap.progress).filter(x => x.origin === 'inventory').length;
   return <>
+    <Notice>تقدّم مُبلَّغ ذاتيًا: الحفظ والتقييمات يسجلها الطالب بنفسه، وليست تقييمًا معتمدًا من معلم.{inv ? ` منها ${arNum(inv)} صفحة محفوظة قبل البدء.` : ''}</Notice>
     <View style={[s.row, { gap: 10 }]}>
       <Stat value={`${arNum(sum.percent)}٪`} label="من الهدف" />
       <Stat value={arNum(sum.memorized)} label="صفحات محفوظة" />
@@ -193,5 +205,32 @@ export function AuthScreen() {
     {mode === 'in' && <Btn kind="ghost" title="نسيت كلمة المرور" disabled={busy || !email} onPress={() => void run(() => a.resetPassword(email), 'أُرسل رابط الاستعادة إن كان الحساب موجودًا.')} />}
     {msg && <Notice tone="error">{msg}</Notice>}
     <Muted>الحسابات الجديدة تكون «طالب». صلاحيات المعلم والمشرف تُمنح من الخادم فقط.</Muted>
+  </Card>;
+}
+
+// ─────────────── Initial inventory ───────────────
+export function InventoryScreen({ snap, reload, done }: { snap: StudentSnapshot; reload: () => Promise<void>; done: () => void }) {
+  const a = useAuth();
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const cover = useMemo(() => pagesCoveredBySurahs(sel), [sel]);
+  const toAdd = cover.full.filter(p => !snap.progress[p]);
+  const toggle = (n: number) => setSel(x => { const y = new Set(x); if (y.has(n)) y.delete(n); else y.add(n); return y; });
+  const range = (x: number, y: number) => setSel(cur => new Set([...cur, ...Array.from({ length: y - x + 1 }, (_, i) => x + i)]));
+  return <Card title="ما الذي تحفظه بالفعل؟" aside={<Muted>تصريح ذاتي</Muted>}>
+    <Notice>اختر السور التي تحفظها قبل البدء. تُسجَّل كمحفوظات سابقة بتصريح ذاتي (ليست تقييم معلم) وتُجدول مراجعتها تدريجيًا.</Notice>
+    <Row><Btn small title="جزء عمّ" onPress={() => range(78, 114)} /><Btn small title="جزء تبارك" onPress={() => range(67, 77)} /><Btn small title="الفاتحة" onPress={() => toggle(1)} /><Btn small kind="ghost" title="مسح" onPress={() => setSel(new Set())} /></Row>
+    <Row>{surahs().map(x => <Toggle key={x.n} title={`${arNum(x.n)} ${x.name}`} selected={sel.has(x.n)} onPress={() => toggle(x.n)} />)}</Row>
+    {cover.partial.length > 0 && <Muted>صفحات مشتركة مع سور لم تخترها لن تُضاف: {cover.partial.map(arNum).join('، ')}</Muted>}
+    <Muted>سيُضاف {arNum(toAdd.length)} صفحة.</Muted>
+    {msg && <Notice tone={msg.ok ? 'ok' : 'error'}>{msg.t}</Notice>}
+    <Btn kind="primary" title={busy ? 'جارٍ الحفظ…' : 'أضف إلى محفوظاتي'} disabled={busy || toAdd.length === 0} onPress={async () => {
+      if (!a.user) return;
+      setBusy(true); setMsg(null);
+      try { const n = await a.repo.addInventory(a.user.uid, snap, toAdd, localToday()); setMsg({ ok: true, t: `أُضيفت ${arNum(n)} صفحة.` }); setSel(new Set()); await reload(); }
+      catch (e) { setMsg({ ok: false, t: authErrorAr(e) }); } finally { setBusy(false); }
+    }} />
+    <Btn kind="ghost" title="تم" onPress={done} />
   </Card>;
 }

@@ -89,3 +89,32 @@ export function pageLabel(page: number): string {
 export const firstPageOfSurah = (n: number) => pageOfAyahId(getSurah(n).firstAyahId);
 export const lastPageOfSurah = (n: number) => pageOfAyahId(getSurah(n).firstAyahId + getSurah(n).ayahs - 1);
 export const sourcesInfo = () => q().sources;
+
+/**
+ * Pages whose every ayah belongs to the given surahs. Pages shared with an unselected surah are
+ * returned separately as `partial`, so the student decides about them explicitly.
+ */
+export function pagesCoveredBySurahs(selected: Iterable<number>): { full: number[]; partial: number[] } {
+  const set = new Set(selected);
+  const full: number[] = [], partial: number[] = [];
+  for (let p = 1; p <= TOTAL_PAGES; p++) {
+    const ss = new Set(getPage(p).map(a => a.surah));
+    const hit = [...ss].filter(s => set.has(s)).length;
+    if (hit === ss.size) full.push(p); else if (hit > 0) partial.push(p);
+  }
+  return { full, partial };
+}
+
+/**
+ * Display mapping for the KFGQPC text. The King Fahd Complex encoding uses three code points as
+ * *open (staggered) tanween* by font convention; Unicode has dedicated characters for them.
+ *   U+0657 → U+08F0 ARABIC OPEN FATHATAN
+ *   U+065E → U+08F1 ARABIC OPEN DAMMATAN
+ *   U+0656 → U+08F2 ARABIC OPEN KASRATAN
+ * Applied only when rendering with a standards-based font (Amiri Quran). The stored canonical
+ * text, its checksum and the comparison engine are never changed.
+ */
+const DISPLAY_MAP: Record<string, string> = { '\u0657': '\u08F0', '\u065E': '\u08F1', '\u0656': '\u08F2' };
+export function toDisplayText(text: string): string {
+  return text.replace(/[\u0656\u0657\u065E]/g, c => DISPLAY_MAP[c]);
+}

@@ -42,6 +42,8 @@ jobs:
       - name: Verify Quran data against its pinned sources
         working-directory: packages/quran-text
         run: npm ci --no-audit --no-fund && npm run verify
+      - name: Shape every ayah with the bundled Quran font (HarfBuzz, 0 missing glyphs)
+        run: python3 -m pip install --quiet uharfbuzz==0.57.0 && python3 packages/quran-text/scripts/shape-check.py
       - name: Shared core tests
         working-directory: packages/core
         run: npm ci --no-audit --no-fund && npm run typecheck && npm test
@@ -66,7 +68,7 @@ jobs:
     needs: build
     # workflow_dispatch only works once this file is on main, so dev deploys run on push to the
     # foundation branch. Google-side WIF conditions also restrict repo, environment and branch.
-    if: (github.event_name == 'push' && (github.ref == 'refs/heads/feature/foundation-completion' || github.ref == 'refs/heads/feature/student-journey')) || (github.event_name == 'workflow_dispatch' && inputs.deploy)
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/feature/foundation-completion') || (github.event_name == 'workflow_dispatch' && inputs.deploy)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: firebase-dev

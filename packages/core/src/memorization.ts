@@ -38,6 +38,8 @@ export interface MemorizationPlan {
   review: ReviewSettings;
 }
 
+export type PageOrigin = 'new' | 'inventory';
+
 export interface PageProgress {
   page: number;
   stage: number;
@@ -46,15 +48,24 @@ export interface PageProgress {
   lastReviewed: string;
   reviews: number;
   lapses: number;
+  /** 'new' = memorized through Rafiq; 'inventory' = already memorized before starting (self-declared). */
+  origin: PageOrigin;
 }
 
 export interface DailyTasks {
   date: string;
+  /** false before the plan's startDate. */
+  started: boolean;
   isStudyDay: boolean;
   newPages: number[];
   recentReview: number[];
   farReview: number[];
   remainingInGoal: number;
+  /** Daily target and what is already done today (partial sessions). */
+  newTarget: number;
+  newDoneToday: number;
+  reviewDoneToday: number;
+  farCapRemaining: number;
 }
 
 export const DEFAULT_REVIEW: ReviewSettings = {
@@ -112,42 +123,75 @@ export function goalPagesInOrder(plan: MemorizationPlan): number[] {
 }
 
 export function buildDailyTasks(plan: MemorizationPlan, progress: Record<number, PageProgress>, today: string): DailyTasks {
-  const isStudyDay = plan.studyDays.includes(weekday(today));
-  const remaining = goalPagesInOrder(plan).filter(p => !progress[p]);
+  const started = today >= plan.startDate;
+  const isStudyDay = started && plan.studyDays.includes(weekday(today));
   const all = Object.values(progress);
-  const doneToday = (x: PageProgress) => x.lastReviewed === today;
-  const recent = all.filter(x => !doneToday(x) && daysBetween(x.memorizedAt, today) >= 1 && daysBetween(x.memorizedAt, today) <= plan.review.recentDays)
+  const age = (x: PageProgress) => daysBetween(x.memorizedAt, today);
+  const memorizedToday = (x: PageProgress) => x.origin === 'new' && x.memorizedAt === today;
+  const reviewedToday = (x: PageProgress) => x.lastReviewed === today && x.reviews > 0;
+  const inRecentWindow = (x: PageProgress) => x.origin === 'new' && age(x) >= 1 && age(x) <= plan.review.recentDays;
+
+  // Daily target counts pages memorized today, so finishing a session never unlocks extra new pages.
+  const newDoneToday = all.filter(memorizedToday).length;
+  const newQuota = Math.max(0, plan.newPagesPerDay - newDoneToday);
+  const remaining = goalPagesInOrder(plan).filter(p => !progress[p]);
+
+  const recent = all.filter(x => inRecentWindow(x) && !reviewedToday(x))
     .sort((a, b) => b.memorizedAt.localeCompare(a.memorizedAt) || a.page - b.page).map(x => x.page);
-  const recentSet = new Set(recent);
-  const older = all.filter(x => !recentSet.has(x.page) && !doneToday(x) && daysBetween(x.memorizedAt, today) > plan.review.recentDays);
+  // Far review: everything outside the recent window (inventory pages always), not memorized today.
+  const farPool = all.filter(x => !memorizedToday(x) && !inRecentWindow(x) && (x.origin === 'inventory' || age(x) >= 1));
+  const farDoneToday = farPool.filter(reviewedToday).length;
+  const farCapRemaining = Math.max(0, plan.review.maxReviewPerDay - farDoneToday);
+  const farOpen = farPool.filter(x => !reviewedToday(x));
 
   let far: number[];
   if (plan.review.farMethod === 'spaced') {
-    far = older.filter(x => x.nextReview <= today)
+    far = farOpen.filter(x => x.nextReview <= today)
       .sort((a, b) => a.nextReview.localeCompare(b.nextReview) || a.page - b.page).map(x => x.page);
   } else {
-    // Fixed cycle: memorized pages (in mushaf order) split into cycleDays buckets; today's bucket is due.
-    const ordered = older.map(x => x.page).sort((a, b) => a - b);
+    // Fixed cycle: far pages (mushaf order) split into cycleDays buckets counted from startDate.
     const n = plan.review.cycleDays;
     const day = ((daysBetween(plan.startDate, today) % n) + n) % n;
-    far = ordered.filter((_, i) => i % n === day);
-    // Pages whose last review is older than a full cycle are pulled in first.
-    const stale = older.filter(x => daysBetween(x.lastReviewed, today) > n && !far.includes(x.page)).map(x => x.page);
-    far = [...stale, ...far];
+    const ordered = farPool.map(x => x.page).sort((a, b) => a - b);
+    const bucket = new Set(ordered.filter((_, i) => i % n === day));
+    const open = new Set(farOpen.map(x => x.page));
+    const stale = farOpen.filter(x => daysBetween(x.lastReviewed, today) > n && !bucket.has(x.page)).map(x => x.page);
+    far = [...stale, ...[...bucket].filter(p => open.has(p))];
   }
+  const reviewDoneToday = all.filter(reviewedToday).length;
   return {
-    date: today,
-    isStudyDay,
-    newPages: isStudyDay ? remaining.slice(0, plan.newPagesPerDay) : [],
+    date: today, started, isStudyDay,
+    newPages: isStudyDay ? remaining.slice(0, newQuota) : [],
     recentReview: isStudyDay ? recent : [],
-    farReview: isStudyDay ? far.slice(0, plan.review.maxReviewPerDay) : [],
+    farReview: isStudyDay ? far.slice(0, farCapRemaining) : [],
     remainingInGoal: remaining.length,
+    newTarget: isStudyDay ? Math.min(plan.newPagesPerDay, newDoneToday + remaining.length) : 0,
+    newDoneToday, reviewDoneToday, farCapRemaining,
   };
+}
+
+/** True when nothing is left for today (all of today's target done, or not a study day). */
+export function isDayComplete(t: DailyTasks): boolean {
+  return t.isStudyDay && t.newPages.length === 0 && t.recentReview.length === 0 && t.farReview.length === 0
+    && (t.newDoneToday + t.reviewDoneToday > 0);
 }
 
 /** Record a newly memorized page. */
 export function memorizePage(plan: MemorizationPlan, page: number, today: string): PageProgress {
-  return { page, stage: 0, memorizedAt: today, lastReviewed: today, reviews: 0, lapses: 0, nextReview: addDaysToIsoDate(today, plan.review.intervalsDays[0]) };
+  return { page, stage: 0, memorizedAt: today, lastReviewed: today, reviews: 0, lapses: 0, nextReview: addDaysToIsoDate(today, plan.review.intervalsDays[0]), origin: 'new' };
+}
+
+/**
+ * Initial inventory: pages the student says they already know. They enter far review directly,
+ * spread over the coming days so the daily cap is respected (no flood on day one).
+ */
+export function inventoryPages(plan: MemorizationPlan, pages: number[], progress: Record<number, PageProgress>, today: string): PageProgress[] {
+  const fresh = [...new Set(pages)].filter(p => Number.isInteger(p) && p >= 1 && p <= 604 && !progress[p]).sort((a, b) => a - b);
+  const perDay = Math.max(1, plan.review.maxReviewPerDay);
+  return fresh.map((page, i) => ({
+    page, stage: 0, memorizedAt: today, lastReviewed: today, reviews: 0, lapses: 0, origin: 'inventory',
+    nextReview: addDaysToIsoDate(today, 1 + Math.floor(i / perDay)),
+  }));
 }
 
 /** Apply a review rating. good → next stage; hard → same stage; forgot → back to first interval. */

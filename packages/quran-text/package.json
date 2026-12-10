@@ -7,7 +7,8 @@
   "types": "src/index.ts",
   "scripts": {
     "build:data": "node scripts/build-data.mjs",
-    "verify": "node scripts/build-data.mjs --verify"
+    "verify": "node scripts/build-data.mjs --verify && node scripts/check-font.mjs",
+    "verify:font": "node scripts/check-font.mjs"
   },
   "devDependencies": {
     "quran-json": "3.1.2",

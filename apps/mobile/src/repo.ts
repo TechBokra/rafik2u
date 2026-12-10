@@ -1,8 +1,8 @@
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, writeBatch,
+  collection, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, writeBatch,
 } from '@react-native-firebase/firestore';
 import {
-  buildSessionWrites, paths, planFromDoc, progressFromDocs, SERVER,
+  buildSessionWrites, chunk, inventoryPages, paths, planFromDoc, progressFromDocs, SERVER,
   type MemorizationPlan, type PageProgress, type SessionInput, type SessionWrites,
 } from '@rafiq/core';
 import { clients } from './firebase';
@@ -11,10 +11,13 @@ import { clients } from './firebase';
 export interface DayDoc { date: string; newDone: number; reviewDone: number; completed: boolean }
 export interface SessionDoc { id: string; date: string; newPages: number[]; ratings: Record<string, string>; client: string }
 export interface StudentSnapshot { plan: MemorizationPlan | null; progress: Record<number, PageProgress>; days: DayDoc[]; sessions: SessionDoc[] }
+export interface CommitResult { writes: SessionWrites | null; duplicate: boolean }
 export interface StudentRepo {
   load(uid: string): Promise<StudentSnapshot>;
   savePlan(uid: string, plan: MemorizationPlan): Promise<void>;
-  commitSession(uid: string, snap: StudentSnapshot, today: string, input: SessionInput): Promise<SessionWrites>;
+  /** Idempotent by sessionId — identical contract to the web repo. */
+  commitSession(uid: string, snap: StudentSnapshot, today: string, input: SessionInput, sessionId: string): Promise<CommitResult>;
+  addInventory(uid: string, snap: StudentSnapshot, pages: number[], today: string): Promise<number>;
 }
 
 function materialize<T extends object>(o: T): Record<string, unknown> {
@@ -44,16 +47,38 @@ export function firestoreRepo(): StudentRepo {
       const { db } = clients();
       await setDoc(doc(db, paths.plan(uid)), { ...plan, updatedAt: serverTimestamp() });
     },
-    async commitSession(uid, snap, today, input) {
+    async commitSession(uid, snap, today, input, sessionId) {
+      if (!snap.plan) throw new Error('No plan');
+      const plan = snap.plan;
+      const { db } = clients();
+      const touched = [...new Set([...input.memorized, ...Object.keys(input.ratings).map(Number)])];
+      return runTransaction(db, async tx => {
+        if ((await tx.get(doc(db, paths.sessions(uid), sessionId))).exists()) return { writes: null, duplicate: true };
+        const daySnap = await tx.get(doc(db, paths.day(uid, today)));
+        const fresh: Record<number, PageProgress> = { ...snap.progress };
+        for (const p of touched) {
+          const ps = await tx.get(doc(db, paths.page(uid, p)));
+          if (ps.exists()) Object.assign(fresh, progressFromDocs([ps.data() as Record<string, unknown>])); else delete fresh[p];
+        }
+        const prev = daySnap.exists() ? (daySnap.data() as DayDoc) : undefined;
+        const w = buildSessionWrites(plan, fresh, today, input, 'android', sessionId, prev);
+        for (const p of w.pages) tx.set(doc(db, paths.page(uid, p.page)), materialize(p));
+        tx.set(doc(db, paths.sessions(uid), sessionId), materialize(w.session));
+        tx.set(doc(db, paths.day(uid, today)), materialize(w.day));
+        return { writes: w, duplicate: false };
+      });
+    },
+    async addInventory(uid, snap, pages, today) {
       if (!snap.plan) throw new Error('No plan');
       const { db } = clients();
-      const w = buildSessionWrites(snap.plan, snap.progress, today, input, 'android', snap.days.find(d => d.date === today));
-      const b = writeBatch(db);
-      for (const p of w.pages) b.set(doc(db, paths.page(uid, p.page)), materialize(p));
-      b.set(doc(collection(db, paths.sessions(uid))), materialize(w.session));
-      b.set(doc(db, paths.day(uid, today)), materialize(w.day));
-      await b.commit();
-      return w;
+      const existing = progressFromDocs((await getDocs(collection(db, paths.pages(uid)))).docs.map(d => d.data() as Record<string, unknown>));
+      const docs = inventoryPages(snap.plan, pages, existing, today);
+      for (const part of chunk(docs)) {
+        const b = writeBatch(db);
+        for (const x of part) b.set(doc(db, paths.page(uid, x.page)), { ...x, lastSessionId: null, updatedAt: serverTimestamp() });
+        await b.commit();
+      }
+      return docs.length;
     },
   };
 }
@@ -65,17 +90,26 @@ export function memoryRepo(): StudentRepo {
   return {
     async load() { return clone(state); },
     async savePlan(_uid, plan) { state = { ...state, plan }; },
-    async commitSession(_uid, snap, today, input) {
+    async commitSession(_uid, snap, today, input, sessionId) {
       if (!snap.plan) throw new Error('No plan');
-      const w = buildSessionWrites(snap.plan, state.progress, today, input, 'android', state.days.find(d => d.date === today));
+      if (state.sessions.some(x => x.id === sessionId)) return { writes: null, duplicate: true };
+      const w = buildSessionWrites(snap.plan, state.progress, today, input, 'android', sessionId, state.days.find(d => d.date === today));
       const progress = { ...state.progress };
-      for (const p of w.pages) { const { updatedAt: _u, ...rest } = p; progress[p.page] = rest; }
+      for (const p of w.pages) { const { updatedAt: _u, lastSessionId: _l, ...rest } = p; progress[p.page] = rest; }
       state = {
         ...state, progress,
         days: [{ date: today, newDone: w.day.newDone, reviewDone: w.day.reviewDone, completed: w.day.completed }, ...state.days.filter(d => d.date !== today)],
-        sessions: [{ id: `demo-${Date.now()}`, date: today, newPages: w.session.newPages, ratings: w.session.ratings, client: 'android' }, ...state.sessions],
+        sessions: [{ id: sessionId, date: today, newPages: w.session.newPages, ratings: w.session.ratings, client: 'android' }, ...state.sessions],
       };
-      return w;
+      return { writes: w, duplicate: false };
+    },
+    async addInventory(_uid, snap, pages, today) {
+      if (!snap.plan) throw new Error('No plan');
+      const docs = inventoryPages(snap.plan, pages, state.progress, today);
+      const progress = { ...state.progress };
+      for (const x of docs) progress[x.page] = x;
+      state = { ...state, progress };
+      return docs.length;
     },
   };
 }

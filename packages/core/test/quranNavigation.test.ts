@@ -46,3 +46,40 @@ describe('verified Quran navigation (Hafs, Madani 604 pages)', () => {
     expect(ikhlas.isMemorizationCorrect).toBe(true);
   });
 });
+
+describe('inventory helper: pages covered by surahs', () => {
+  it('Juz Amma surahs (78–114) cover pages 582–604 fully', async () => {
+    const { pagesCoveredBySurahs } = await import('@rafiq/quran-text');
+    const r = pagesCoveredBySurahs(Array.from({ length: 37 }, (_, i) => 78 + i));
+    expect(r.full[0]).toBe(582);
+    expect(r.full[r.full.length - 1]).toBe(604);
+    expect(r.full.length).toBe(23);
+    expect(r.partial).toEqual([]);
+  });
+  it('a surah sharing its page is reported as partial, not silently included', async () => {
+    const { pagesCoveredBySurahs } = await import('@rafiq/quran-text');
+    const r = pagesCoveredBySurahs([112]);   // al-Ikhlas shares page 604 with al-Falaq and an-Nas
+    expect(r.full).toEqual([]);
+    expect(r.partial).toEqual([604]);
+  });
+});
+
+describe('KFGQPC open tanween (U+0656/0657/065E)', () => {
+  it('the comparison engine treats them like tanween: standard spelling is accepted', () => {
+    const a = getAyah(2, 20).text;                       // ends «قَدِيرٞ» with U+065E
+    expect(a.includes('ٞ')).toBe(true);
+    const tail = a.split(' ').slice(-6).join(' ');   // «إِنَّ ٱللَّهَ عَلَىٰ كُلِّ شَيۡءٖ قَدِيرٞ» — U+0656 and U+065E
+    expect(tail.includes('\u0656')).toBe(true);
+    expect(compareAyahWithCharacterDiff('إن الله على كل شيء قدير', tail).isMemorizationCorrect).toBe(true);
+    expect(compareAyahWithCharacterDiff('ختم الله على قلوبهم وعلى سمعهم وعلى أبصارهم غشاوة ولهم عذاب عظيم', getAyah(2, 7).text).isMemorizationCorrect).toBe(true);
+  });
+  it('display mapping changes only those three code points and never the stored text', async () => {
+    const { toDisplayText } = await import('@rafiq/quran-text');
+    const a = getAyah(2, 7).text;
+    const d = toDisplayText(a);
+    expect(d.length).toBe(a.length);
+    expect(d).toContain('ࣱ');
+    expect(d.replace(/[ࣰ-ࣲ]/g, '')).toBe(a.replace(/[ٖٗٞ]/g, ''));
+    expect(getAyah(2, 7).text).toBe(a);
+  });
+});

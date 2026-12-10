@@ -101,7 +101,7 @@ function Students() {
   }, [sel, s.repo]);
   if (!s.db) return <Card title="الطلاب" aside={<DemoBadge />}><p className="rq-muted">قائمة الطلاب متاحة في مشروع التطوير فقط (لا بيانات في وضع العرض).</p></Card>;
   return <>
-    <p className="rq-note">عرض للقراءة فقط لدعم الاختبار. لا يستطيع المشرف تعديل بيانات الطلاب، وقواعد Firestore ترفض أي كتابة منه.</p>
+    <p className="rq-note">عرض للقراءة فقط لدعم الاختبار. لا يستطيع المشرف تعديل بيانات الطلاب، وقواعد Firestore ترفض أي كتابة منه. كل التقدم المعروض <strong>مُبلَّغ ذاتيًا</strong> من الطالب؛ تقييم المعلم سيكون في سجل منفصل (RAFIQ-06).</p>
     {err && <p className="rq-error">{err}</p>}
     <div className="rq-grid" style={{ gridTemplateColumns: 'minmax(220px, 1fr) minmax(0, 3fr)' }}>
       <Card title={`الحسابات (${arNum(list?.length ?? 0)})`}>

@@ -11,7 +11,7 @@
  * No other access. Timestamps marked SERVER are set with serverTimestamp() by each SDK.
  */
 import {
-  buildDailyTasks, memorizePage, reviewPage,
+  buildDailyTasks, isDayComplete, memorizePage, reviewPage,
   type DailyTasks, type MemorizationPlan, type PageProgress, type Rating,
 } from './memorization';
 
@@ -28,58 +28,92 @@ export const paths = {
   day: (uid: string, date: string) => `users/${uid}/days/${date}`,
 };
 
+/** Every progress record written by a student is self-reported. Teacher assessment is a separate collection (RAFIQ-06). */
+export const SELF_ASSESSMENT = 'self' as const;
+
 export interface SessionRecord {
   date: string;
   kind: 'daily';
   newPages: number[];
   ratings: Record<string, Rating>;
   client: 'web' | 'android' | 'ios';
+  assessment: typeof SELF_ASSESSMENT;
   createdAt: Server;
 }
-export interface DaySummary { date: string; newDone: number; reviewDone: number; completed: boolean; updatedAt: Server }
+export interface DaySummary { date: string; newDone: number; reviewDone: number; completed: boolean; lastSessionId: string; updatedAt: Server }
+export type PageWrite = PageProgress & { lastSessionId: string | null; updatedAt: Server };
 
 export interface SessionInput {
   /** Pages from today's newPages the student confirms as memorized. */
   memorized: number[];
-  /** Ratings for review pages (recent + far). */
+  /** Self-ratings for review pages (recent + far). */
   ratings: Record<number, Rating>;
 }
 
 export interface SessionWrites {
-  pages: (PageProgress & { updatedAt: Server })[];
+  sessionId: string;
+  pages: PageWrite[];
   session: SessionRecord;
   day: DaySummary;
 }
 
+/** Client-generated idempotency key: a retried or double-tapped save reuses it and is written at most once. */
+export function newSessionId(now = Date.now(), rand: () => number = Math.random): string {
+  const r = Array.from({ length: 12 }, () => '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(rand() * 36)]).join('');
+  return `s${now.toString(36)}${r}`;
+}
+export const isValidSessionId = (id: string) => /^s[0-9a-z]{18,30}$/.test(id);
+
 /**
- * Turns what the student did today into the exact documents to write in one batch.
- * Rejects anything not on today's task list, so a client cannot mark arbitrary pages.
+ * Turns what the student did into the exact documents to write atomically.
+ * `progress` and `previousDay` must be FRESH (read inside the transaction for the touched pages).
+ * Rejects anything not on today's task list, so a stale or duplicated client cannot double-count.
  */
 export function buildSessionWrites(
   plan: MemorizationPlan, progress: Record<number, PageProgress>, today: string,
-  input: SessionInput, client: SessionRecord['client'], previousDay?: { newDone: number; reviewDone: number },
+  input: SessionInput, client: SessionRecord['client'], sessionId: string,
+  previousDay?: { newDone: number; reviewDone: number },
 ): SessionWrites {
+  if (!isValidSessionId(sessionId)) throw new Error('Invalid session id');
   const tasks: DailyTasks = buildDailyTasks(plan, progress, today);
   const reviewable = new Set([...tasks.recentReview, ...tasks.farReview]);
   const allowedNew = new Set(tasks.newPages);
-  for (const p of input.memorized) if (!allowedNew.has(p)) throw new Error(`Page ${p} is not a new page for today`);
-  for (const k of Object.keys(input.ratings)) if (!reviewable.has(Number(k))) throw new Error(`Page ${k} is not due for review today`);
-  if (!input.memorized.length && !Object.keys(input.ratings).length) throw new Error('Nothing to save');
+  const memorized = [...new Set(input.memorized)];
+  for (const p of memorized) if (!allowedNew.has(p)) throw new Error(`Page ${p} is not a new page for today`);
+  const ratingEntries = Object.entries(input.ratings).map(([k, v]) => [Number(k), v] as const);
+  for (const [p, r] of ratingEntries) {
+    if (!reviewable.has(p)) throw new Error(`Page ${p} is not due for review today`);
+    if (!['good', 'hard', 'forgot'].includes(r)) throw new Error(`Invalid rating for page ${p}`);
+  }
+  if (!memorized.length && !ratingEntries.length) throw new Error('Nothing to save');
 
-  const pages: SessionWrites['pages'] = [];
-  for (const p of input.memorized) pages.push({ ...memorizePage(plan, p, today), updatedAt: SERVER });
-  for (const [k, rating] of Object.entries(input.ratings)) pages.push({ ...reviewPage(plan, progress[Number(k)], rating, today), updatedAt: SERVER });
+  const after: Record<number, PageProgress> = { ...progress };
+  const pages: PageWrite[] = [];
+  for (const p of memorized) { const x = memorizePage(plan, p, today); after[p] = x; pages.push({ ...x, lastSessionId: sessionId, updatedAt: SERVER }); }
+  for (const [p, rating] of ratingEntries) { const x = reviewPage(plan, progress[p], rating, today); after[p] = x; pages.push({ ...x, lastSessionId: sessionId, updatedAt: SERVER }); }
 
-  const newDone = (previousDay?.newDone ?? 0) + input.memorized.length;
-  const reviewDone = (previousDay?.reviewDone ?? 0) + Object.keys(input.ratings).length;
-  const allDone = tasks.newPages.every(p => input.memorized.includes(p)) && [...reviewable].every(p => p in input.ratings || String(p) in input.ratings);
   const ratingsOut: Record<string, Rating> = {};
-  for (const [k, v] of Object.entries(input.ratings)) ratingsOut[String(k)] = v;
+  for (const [p, r] of ratingEntries) ratingsOut[String(p)] = r;
   return {
+    sessionId,
     pages,
-    session: { date: today, kind: 'daily', newPages: [...input.memorized], ratings: ratingsOut, client, createdAt: SERVER },
-    day: { date: today, newDone, reviewDone, completed: allDone, updatedAt: SERVER },
+    session: { date: today, kind: 'daily', newPages: memorized, ratings: ratingsOut, client, assessment: SELF_ASSESSMENT, createdAt: SERVER },
+    day: {
+      date: today,
+      newDone: (previousDay?.newDone ?? 0) + memorized.length,
+      reviewDone: (previousDay?.reviewDone ?? 0) + ratingEntries.length,
+      completed: isDayComplete(buildDailyTasks(plan, after, today)),
+      lastSessionId: sessionId,
+      updatedAt: SERVER,
+    },
   };
+}
+
+/** Inventory documents (already-memorized pages), written in chunks of at most 450 per batch. */
+export function chunk<T>(xs: T[], size = 450): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += size) out.push(xs.slice(i, i + size));
+  return out;
 }
 
 /** Parse Firestore page docs into a progress map, dropping anything malformed. */
@@ -91,6 +125,7 @@ export function progressFromDocs(docs: Array<Record<string, unknown>>): Record<n
     out[page] = {
       page, stage: Number(d.stage) || 0, memorizedAt: String(d.memorizedAt), nextReview: String(d.nextReview),
       lastReviewed: String(d.lastReviewed), reviews: Number(d.reviews) || 0, lapses: Number(d.lapses) || 0,
+      origin: d.origin === 'inventory' ? 'inventory' : 'new',
     };
   }
   return out;

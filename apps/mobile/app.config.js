@@ -34,6 +34,8 @@ module.exports = () => {
       'expo-dev-client',
       ['expo-audio', { microphonePermission: 'يسمح رفيق بالتسجيل عند طلبك لاختبار التسميع.', enableBackgroundRecording: false, enableBackgroundPlayback: false }],
       ['expo-localization', { supportedLocales: { android: ['ar'], ios: ['ar'] } }],
+      // Amiri Quran (SIL OFL 1.1) embedded natively; family name on Android = file name.
+      ['expo-font', { fonts: ['../../packages/quran-text/fonts/AmiriQuran-Regular.ttf'] }],
       ...(connected ? ['@react-native-firebase/app', '@react-native-firebase/auth', './plugins/withKotlinMetadataCompat'] : [])
     ],
     extra: { supportsRTL: true, forcesRTL: true, rafiqMode: mode }
