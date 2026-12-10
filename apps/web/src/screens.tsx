@@ -111,7 +111,7 @@ export function Session({ close }: { close: () => void }) {
   const unit = units[0];
   const segsOf = (u: Unit) => (u.kind === 'ayahs' ? [u.seg] : pageSegments(u.page));
   async function commit(input: SessionInput) {
-    if (busy) return false;
+    if (busy || st.stale) return false;
     const sid = pendingId ?? newSessionId(); setPendingId(sid); setBusy(true); setMsg(null);
     try {
       const r = await st.repo.commitSession(st.uid, snap, today, input, sid); setPendingId(null);
