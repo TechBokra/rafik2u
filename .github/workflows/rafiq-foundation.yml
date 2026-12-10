@@ -1,7 +1,7 @@
 name: Rafiq foundation checks
 on:
   push:
-    branches: [feature/mobile-firebase-foundation, feature/foundation-completion, feature/student-journey]
+    branches: [feature/mobile-firebase-foundation, feature/foundation-completion, feature/student-journey, feature/phase5-learner]
   pull_request:
     branches: [main, planning/mobile-firebase-foundation, feature/mobile-firebase-foundation]
   workflow_dispatch:
