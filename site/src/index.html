@@ -1,0 +1,76 @@
+<style>
+.cover{background:radial-gradient(120% 90% at 75% 20%,#2a6a56 0%,var(--green) 55%,#0f3127 100%);color:#f1f2e9}
+.cover .wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(20px,4vw,56px);align-items:center;min-height:min(78vh,620px)}
+.cover h1{color:#fff}.cover p{font-size:clamp(17px,1.6vw,20px);color:#dfe8e2}
+.cover .pill{display:inline-block;border:1px solid #e9d5a780;color:var(--gold);border-radius:99px;padding:4px 14px;font-size:14px;margin-bottom:14px}
+.art{position:relative;aspect-ratio:1;max-width:440px;width:100%;justify-self:center}
+.art::before{content:"";position:absolute;inset:6%;border-radius:50% 50% 18px 18px / 42% 42% 18px 18px;background:radial-gradient(60% 50% at 50% 35%,#e9d5a755,#e9d5a700 70%);border:2px solid #e9d5a760}
+.art img{position:absolute;inset:12%;width:76%;height:76%;filter:drop-shadow(0 18px 30px #0007)}
+.status{margin-top:22px;display:flex;flex-wrap:wrap;gap:10px}.status span{background:#ffffff14;border:1px solid #ffffff22;border-radius:12px;padding:8px 14px;font-size:15px}
+@media(max-width:760px){.cover .wrap{grid-template-columns:1fr;min-height:0}.art{max-width:260px;order:-1}}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px}
+.feat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
+.feat b{display:block;font-size:19px;margin-bottom:6px;color:light-dark(var(--green),#cfe3d8)}
+.feat svg{width:40px;height:40px;margin-bottom:8px}
+.day{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:0;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card)}
+.day div{padding:18px;border-inline-start:1px solid var(--line)}.day div:first-child{border-inline-start:0}
+.day small{display:block;color:var(--goldDeep);font-weight:700}
+.principles li{margin-block:6px}
+</style>
+<section class="cover band" aria-labelledby="t">
+  <div class="wrap">
+    <div>
+      <span class="pill">مجاني · غير ربحي · بالعربية أولًا</span>
+      <h1 id="t">رفيق — رفيقك اليومي في حفظ القرآن الكريم</h1>
+      <p>خطة يومية بقدر ما تستطيع: آيات جديدة تحفظها، ومراجعة منظَّمة لما حفظته حتى لا يتفلّت، وتسميع لنفسك بصوتك. تبدأ دون حساب، وتحفظ تقدّمك متى شئت.</p>
+      <div class="status"><span>قيد الاختبار الداخلي</span><span>أندرويد أولًا</span><span>لا إعلانات ولا اشتراكات</span></div>
+    </div>
+    <div class="art" aria-hidden="true"><img src="mark.svg" alt=""></div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="what">
+  <div class="wrap">
+    <h2 id="what">ماذا يفعل رفيق؟</h2>
+    <div class="grid">
+      <div class="feat"><svg viewBox="0 0 40 40" fill="none" stroke="#9A7B34" stroke-width="2.5" stroke-linecap="round"><rect x="6" y="8" width="28" height="26" rx="4"/><path d="M6 15h28M13 5v6M27 5v6M13 22h6M13 28h12"/></svg><b>ورد يومي على قدرك</b>تحدد عدد الآيات أو الصفحات وأيام الحفظ في الأسبوع، ويرتّب لك رفيق ورد كل يوم.</div>
+      <div class="feat"><svg viewBox="0 0 40 40" fill="none" stroke="#9A7B34" stroke-width="2.5" stroke-linecap="round"><path d="M20 8v24M8 14c4-3 8-3 12 0 4-3 8-3 12 0v18c-4-3-8-3-12 0-4-3-8-3-12 0z"/></svg><b>حفظ بالآيات</b>تتقدّم آية بآية في السورة، ومعك النص من المصحف المدني برواية حفص، والاستماع لقارئ ترتاح له.</div>
+      <div class="feat"><svg viewBox="0 0 40 40" fill="none" stroke="#9A7B34" stroke-width="2.5" stroke-linecap="round"><path d="M32 20a12 12 0 1 1-4-9"/><path d="M32 8v7h-7"/></svg><b>مراجعة لا تنسى</b>يعيد عليك ما حفظته على فترات متباعدة بحسب تقييمك لنفسك: أتقنته، أو بصعوبة، أو نسيته.</div>
+      <div class="feat"><svg viewBox="0 0 40 40" fill="none" stroke="#9A7B34" stroke-width="2.5" stroke-linecap="round"><rect x="15" y="6" width="10" height="18" rx="5"/><path d="M9 19a11 11 0 0 0 22 0M20 30v5"/></svg><b>سمّع لنفسك</b>سجّل تلاوتك واستمع إليها لتعرف مواضع الخطأ. التسجيل يبقى على جهازك وحده.</div>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="flow" style="padding-top:0">
+  <div class="wrap">
+    <h2 id="flow">يوم مع رفيق</h2>
+    <div class="day">
+      <div><small>١ · استمع</small>استمع للآيات الجديدة مع تكرار تختاره.</div>
+      <div><small>٢ · احفظ</small>اقرأ وكرّر حتى تثبت.</div>
+      <div><small>٣ · سمّع</small>اخفِ النص وسمّع لنفسك، وسجّل إن شئت.</div>
+      <div><small>٤ · راجع</small>راجع ما حلّ موعده وقيّم نفسك بصدق.</div>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="pr" style="padding-top:0">
+  <div class="wrap leaf principles">
+    <h2 id="pr">مبادئنا</h2>
+    <ul>
+      <li><b>النص القرآني لا يُغيَّر.</b> نعتمد نص مجمع الملك فهد (رواية حفص)، ونوثّق كل معالجة للعرض فقط. التفاصيل في <a href="sources.html">المصادر والحقوق</a>.</li>
+      <li><b>لا تقييم آلي للتلاوة.</b> رفيق لا يحكم على تلاوتك بالذكاء الاصطناعي؛ التقييم لك، وللمعلم المتقن.</li>
+      <li><b>محتوى التجويد</b> لا يُتاح للمتعلّمين إلا بعد مراجعته من معلمين مؤهلين.</li>
+      <li><b>التلاوات بإذن أصحابها.</b> لا نُدرج في الإصدار العام إلا تلاوات ثبت لنا الإذن باستخدامها.</li>
+      <li><b>خصوصيتك أولًا.</b> لا إعلانات، ولا أدوات تتبّع أو تحليلات، ولا بيع للبيانات. <a href="privacy.html">سياسة الخصوصية</a>.</li>
+      <li><b>مجاني تمامًا</b> ولا يُقصد به الربح.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="story" style="padding-top:0">
+  <div class="wrap leaf">
+    <h2 id="story">قصة رفيق</h2>
+    <p>بدأ رفيق فكرةً من الأستاذ عمر: أن يجد كل من يحفظ القرآن وحده رفيقًا يوميًا يذكّره بورده، وينظّم مراجعته، ويعينه على الثبات. تطوّر الفكرة وتشغّلها Tech Bokra مبادرةً مجتمعية مجانية.</p>
+    <p class="muted">رفيق الآن في مرحلة اختبار داخلي على أجهزة حقيقية. سيُعلن هنا عن إتاحته على Google Play بعد اكتمال الاختبار واعتماد حقوق التلاوات.</p>
+  </div>
+</section>
