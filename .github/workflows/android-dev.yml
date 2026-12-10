@@ -12,9 +12,9 @@ on:
         type: boolean
         default: false
       release_notes:
-        description: 'Release notes for testers'
+        description: 'Extra release notes (appended to RELEASE_NOTES.md top section)'
         type: string
-        default: 'Rafiq dev build — synthetic test data only.'
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -50,6 +50,8 @@ jobs:
             echo "WIF_PROVIDER=$(jq -r .ci.workloadIdentityProvider $C)"
             echo "DEPLOY_SA=$(jq -r .ci.serviceAccount $C)"
             echo "AD_GROUP=$(jq -r .ci.appDistributionGroup $C)"
+            # Monotonic Android versionCode across all builds of this workflow.
+            echo "RAFIQ_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))"
           } >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
@@ -115,11 +117,15 @@ jobs:
       - name: Upload release to App Distribution
         working-directory: firebase
         env:
-          NOTES: ${{ inputs.release_notes || 'Rafiq dev build - synthetic test data only.' }}
+          EXTRA_NOTES: ${{ inputs.release_notes }}
           DISTRIBUTE: ${{ github.event_name == 'workflow_dispatch' && inputs.distribute }}
         run: |
           npm ci --no-audit --no-fund
           APK=../apps/mobile/android/app/build/outputs/apk/release/rafiq-dev-firebase.apk
+          # Release notes = first section of apps/mobile/RELEASE_NOTES.md + build identity.
+          awk '/^## /{n++} n==1' ../apps/mobile/RELEASE_NOTES.md > notes.txt
+          printf '\nBuild %s (versionCode %s) · %s@%s\n%s\n' "$GITHUB_RUN_NUMBER" "$RAFIQ_VERSION_CODE" "$GITHUB_REF_NAME" "${GITHUB_SHA::7}" "$EXTRA_NOTES" >> notes.txt
+          NOTES=$(cat notes.txt)
           if [ "$DISTRIBUTE" = "true" ]; then
             npx firebase appdistribution:distribute "$APK" --app "$APP_ID" --project "$PROJECT" --groups "$AD_GROUP" --release-notes "$NOTES"
           else
