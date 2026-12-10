@@ -42,7 +42,7 @@ const s = useSession();
 
 function Overview() {
   return <>
-    <section className="rq-hero"><span>رفيق ٠٫٣٫١</span><h1>لوحة الإدارة</h1><p>إدارة التطبيق والمحتوى والمتابعة التشغيلية. التطبيق موجّه للمتعلم الفرد: استمع ← احفظ ← سمّع لنفسك ← راجع ← تقدّم.</p></section>
+    <section className="rq-hero"><span>رفيق ٠٫٣٫٢</span><h1>لوحة الإدارة</h1><p>إدارة التطبيق والمحتوى والمتابعة التشغيلية. التطبيق موجّه للمتعلم الفرد: استمع ← احفظ ← سمّع لنفسك ← راجع ← تقدّم.</p></section>
     <div className="rq-grid">
       <Card title="مصادر التلاوة">
         <table className="rq-table"><thead><tr><th>القارئ</th><th>الرواية</th><th>المصدر</th><th>الحقوق</th></tr></thead>

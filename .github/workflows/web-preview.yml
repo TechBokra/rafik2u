@@ -132,7 +132,7 @@ jobs:
   live-e2e:
     needs: deploy-dev
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -150,14 +150,23 @@ jobs:
         env:
           E2E_PHASE: web
         run: npx vitest run --reporter=verbose
+      - name: Browser — microphone record/playback and deployed Permissions-Policy (Chromium, fake mic)
+        if: always()
+        working-directory: e2e
+        run: |
+          npx playwright install --with-deps chromium >/dev/null
+          node browser/web-mic.mjs
       - name: Summary
         if: always()
         working-directory: e2e
         run: |
-          { echo '## Live e2e (web)'; echo '```json'; cat results.json 2>/dev/null || echo '{}'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '## Live e2e (web)'; echo '```json'; cat results.json 2>/dev/null || echo '{}'; echo '```';
+            echo '## Browser microphone e2e'; echo '```json'; cat browser/artifacts/web-mic.json 2>/dev/null || echo '{}'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: rafiq-live-e2e-web
-          path: e2e/results.json
+          path: |
+            e2e/results.json
+            e2e/browser/artifacts/
           if-no-files-found: ignore

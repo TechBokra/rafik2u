@@ -3,6 +3,11 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.3.2 — تثبيت إضافي (development)
+- Review of ayahs: when a fully reviewed page sits between memorized ayahs of the same surah, the surah review now lists the exact ranges (e.g. «البقرة ١–٥، البقرة ١٧–٢٤») and never repeats the ayahs of that page.
+- Moving device progress into an account is now resumable and safe: if the connection drops, nothing is lost, the progress is never offered to a different account, and the next sign-in to the same account offers «إكمال النقل». If you keep practising without an account while a move is running, that new work is kept.
+- Web portal (internal): your own recordings are tested automatically in a browser; Quran recitations play only for approved test accounts until audio rights are approved. Reading, memorizing and recording stay open to everyone.
+
 ## 0.3.1 — تثبيت النسخة التجريبية الأولى (development)
 - Review of ayahs and short surahs: ayahs memorized in ayah mode are now reviewed even when their page is not complete (e.g. An-Nas, or the first ayahs of a long surah), on their own spaced schedule, sharing the daily review limit, never twice (pages already tracked are reviewed as pages). Existing history is kept.
 - Moving progress into an account is now always your choice: after signing in, Rafiq shows what it would add and asks «نقل إلى حسابي» or «احتفظ به على الجهاز فقط». Nothing in the account is ever overwritten. After moving, the device's guest progress is archived so it cannot be offered to another account.

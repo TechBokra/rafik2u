@@ -91,6 +91,22 @@ export function configureAudioRelease(release: AudioRelease) { audioRelease = re
 export const currentAudioRelease = () => audioRelease;
 export class AudioSourceNotApprovedError extends Error { constructor(id: string) { super(`audio source not approved for production: ${id}`); } }
 
+/**
+ * Audio access on a build (0.3.2). 'open': anyone using the build may listen (private internal APKs, or a
+ * production build — where only approved sources exist anyway). 'allowlist': only signed-in accounts that
+ * carry the server-granted `tester` (or `admin`) claim may listen — used by the publicly reachable dev web
+ * portal while audio rights are unapproved. Reading, memorizing and recording stay available to everyone.
+ */
+export type AudioAccess = 'open' | 'allowlist';
+let audioAccess: AudioAccess = 'open';
+let listenerAllowed = false;
+export function configureAudioAccess(mode: AudioAccess) { audioAccess = mode; }
+/** Set from the signed-in account's ID-token claims (tester/admin); false for guests. */
+export function setAudioListenerAllowed(allowed: boolean) { listenerAllowed = allowed; }
+export const canPlayAudio = () => audioAccess === 'open' || listenerAllowed;
+export class AudioAccessRestrictedError extends Error { constructor() { super('audio playback is limited to approved testers on this build'); } }
+export const AUDIO_RESTRICTED_AR = 'الاستماع إلى التلاوات متاح في هذه النسخة التجريبية للمختبرين المعتمدين فقط، إلى أن تُعتمد حقوق التلاوات. يمكنك القراءة والحفظ وتسجيل تلاوتك كالمعتاد.';
+
 /** Reciters the learner can pick in this build. */
 export const availableReciters = () => recitersForRelease(audioRelease);
 export const reciterById = (id: string | null | undefined): Reciter => {
@@ -103,6 +119,7 @@ export function ayahUrl(r: Reciter, surah: number, ayah: number): string {
   if (!Number.isInteger(surah) || surah < 1 || surah > 114) throw new Error('surah out of range');
   if (!Number.isInteger(ayah) || ayah < 1 || ayah > SURAH_AYAH_COUNTS[surah - 1]) throw new Error('ayah out of range');
   if (audioRelease === 'production' && !isProductionApproved(r)) throw new AudioSourceNotApprovedError(r.id);
+  if (!canPlayAudio()) throw new AudioAccessRestrictedError();
   return `${r.base}${pad3(surah)}${pad3(ayah)}.mp3`;
 }
 

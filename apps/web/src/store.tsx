@@ -4,7 +4,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import {
-  createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday,
+  canPlayAudio, createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday, setAudioListenerAllowed,
   type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
 } from '@rafiq/core';
 import { browserKV, firestoreRepo, getFirebaseClients } from '@rafiq/web-shared';
@@ -29,6 +29,8 @@ interface Store {
   prefs: Prefs; setPrefs(p: Partial<Prefs>): void;
   lastImport: { pages: number; surahs: number; plan: boolean } | null;
   importOffer: ImportPreview | null; importing: boolean; confirmImport(): Promise<void>; declineImport(): void;
+  /** Quran audio playback allowed on this build for this user (dev portal: tester/admin claim only). */
+  canListen: boolean;
   /** Owner key for data kept only in this tab (e.g. recordings): 'guest' or 'u:<uid>'. */
   ownerKey: string;
   signIn(email: string, password: string): Promise<void>;
@@ -53,6 +55,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(!auth);
   const [prefs, setPrefsState] = useState<Prefs>(readPrefs);
   const [ls, setLs] = useState<LearnerState | null>(null);
+  const [canListen, setCanListen] = useState(canPlayAudio());
   const session = useMemo(() => createLearnerSession({ guest: guestRepo, cloud, today: localToday, onChange: setLs }), [cloud]);
   const repo: StudentRepo = useMemo(() => guardedRepo(session), [session]);
   const uid = account.kind === 'account' ? account.uid : 'guest';
@@ -70,7 +73,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!auth || !db) return;
     return onIdTokenChanged(auth, async u => {
-      if (!u) { setAccount({ kind: 'guest' }); setAuthReady(true); return; }
+      if (!u) { setAudioListenerAllowed(false); setCanListen(canPlayAudio()); setAccount({ kind: 'guest' }); setAuthReady(true); return; }
+      try { const c = (await u.getIdTokenResult()).claims; setAudioListenerAllowed(c.tester === true || c.admin === true); } catch { setAudioListenerAllowed(false); }
+      setCanListen(canPlayAudio());
       let name = u.displayName;
       try { name = ((await getDoc(doc(db, 'users', u.uid))).data()?.displayName as string) ?? name; } catch { /* no profile yet */ }
       setAccount({ kind: 'account', uid: u.uid, email: u.email, displayName: name });
@@ -84,6 +89,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     lastImport: ls?.lastImport ?? null,
     importOffer: ls?.importOffer && ls.importOffer.uid === uid ? ls.importOffer : null, importing: !!ls?.importing,
     async confirmImport() { await session.confirmImport(); }, declineImport() { session.declineImport(); },
+    canListen,
     ownerKey: ownerUid === null ? 'none' : ownerUid === 'guest' ? 'guest' : `u:${ownerUid}`,
     setPrefs: p => setPrefsState(prev => { const next = { ...prev, ...p }; try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* */ } return next; }),
     async signIn(email, password) { await signInWithEmailAndPassword(need().auth, email.trim(), password); },
