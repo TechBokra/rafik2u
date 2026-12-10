@@ -1,0 +1,10 @@
+# v0.4.0 — after a device reboot: progress and settings persist (app restart), reminder still enabled.
+appId: com.techbokra.rafiq.dev
+---
+- launchApp: { stopApp: true }
+- extendedWaitUntil: { visible: { id: "start-today" }, timeout: 90000 }
+- takeScreenshot: v4-12-home-after-reboot
+- tapOn: { id: "nav-more" }
+- tapOn: { id: "more-settings" }
+- assertVisible: ".*التذكير مفعّل.*"
+- takeScreenshot: v4-12-settings-after-reboot

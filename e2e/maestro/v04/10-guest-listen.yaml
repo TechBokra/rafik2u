@@ -1,0 +1,20 @@
+# v0.4.0 — guest: start listening (real audio). The script then checks background / lock-screen behaviour via adb.
+appId: com.techbokra.rafiq.dev
+---
+- launchApp:
+    clearState: true
+    permissions: { all: deny }
+- extendedWaitUntil: { visible: { id: "ob-next" }, timeout: 90000 }
+- tapOn: { id: "ob-next" }
+- tapOn: { id: "ob-next" }
+- scrollUntilVisible: { element: { id: "ob-next" } }
+- tapOn: { id: "ob-next" }
+- scrollUntilVisible: { element: { id: "ob-finish" } }
+- tapOn: { id: "ob-finish" }
+- extendedWaitUntil: { visible: { id: "start-today" }, timeout: 30000 }
+- tapOn: { id: "start-today" }
+- extendedWaitUntil: { visible: { id: "listen-play" }, timeout: 20000 }
+- tapOn: { id: "repeat-5" }
+- tapOn: { id: "listen-play" }
+- extendedWaitUntil: { visible: ".*التكرار.*", timeout: 45000 }
+- takeScreenshot: v4-10-listening

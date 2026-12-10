@@ -1,0 +1,14 @@
+# v0.4.0 — turn the optional daily reminder on (grants POST_NOTIFICATIONS), pick a time.
+appId: com.techbokra.rafiq.dev
+---
+- launchApp: { stopApp: false }
+- extendedWaitUntil: { visible: { id: "nav-more" }, timeout: 30000 }
+- tapOn: { id: "nav-more" }
+- tapOn: { id: "more-settings" }
+- takeScreenshot: v4-11-settings
+- assertVisible: { id: "bg-play" }
+- tapOn: { id: "reminder-toggle" }
+- tapOn: { text: "Allow", optional: true }
+- extendedWaitUntil: { visible: ".*التذكير مفعّل.*", timeout: 15000 }
+- tapOn: "٢١:٣٠"
+- takeScreenshot: v4-11-reminder-on

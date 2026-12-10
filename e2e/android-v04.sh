@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# v0.4.0 emulator validation (preview APK, guest mode, no Firebase): background + lock-screen playback,
+# media-session controls, reminders, reboot recovery, app restart, notification permission denied.
+# Emulator results are NOT physical-device certification.
+set -uo pipefail
+cd "$(dirname "$0")"
+APK="$1"; PKG=com.techbokra.rafiq.dev
+OUT="$PWD/android-artifacts"; mkdir -p "$OUT"
+export PATH="$HOME/.maestro/bin:$PATH"
+RES="$OUT/v04-results.md"; echo "| Check | Result | Evidence |" > "$RES"; echo "|---|---|---|" >> "$RES"
+FAILS=0
+rec() { echo "| $1 | $2 | $3 |" >> "$RES"; [ "$2" = PASS ] || FAILS=$((FAILS+1)); echo "[$2] $1 — $3"; }
+flow() { maestro test --test-output-dir "$OUT/$1" "maestro/v04/$1.yaml" > "$OUT/$1.log" 2>&1; }
+mstate() { adb shell dumpsys media_session | tr -d '\r' | awk -v p="$PKG" '$0 ~ "package="p {f=1} f && /PlaybackState \{state=/ {match($0,/state=[0-9]+/); print substr($0,RSTART+6,RLENGTH-6); exit}'; }
+mtitle() { adb shell dumpsys media_session | tr -d '\r' | awk -v p="$PKG" '$0 ~ "package="p {f=1} f && /description=/ {print; exit}' | sed 's/^ *//' | cut -c1-120; }
+alarms() { adb shell dumpsys alarm | tr -d '\r' | grep -c "$PKG" || true; }
+fg() { adb shell dumpsys activity services "$PKG" | tr -d '\r' | grep -m1 -oE "isForeground=(true|false)" || echo "isForeground=?"; }
+
+adb install -r "$APK" >/dev/null && rec "Install preview APK" PASS "$(basename "$APK")"
+
+# 1) Playback starts in the app
+if flow 10-guest-listen; then rec "Guest listening starts (real audio)" PASS "flow 10"; else rec "Guest listening starts" FAIL "flow 10 (see log)"; fi
+sleep 3
+S=$(mstate); T=$(mtitle)
+[ "$S" = 3 ] && rec "Media session PLAYING with lock-screen metadata" PASS "state=$S; $T" || rec "Media session PLAYING with lock-screen metadata" FAIL "state=${S:-none}; $T"
+# 2) App in background
+adb shell input keyevent KEYCODE_HOME; sleep 20
+S=$(mstate); [ "$S" = 3 ] && rec "Keeps playing in the background (20 s after Home)" PASS "state=$S; $(fg)" || rec "Keeps playing in the background" FAIL "state=${S:-none}; $(fg)"
+# 3) Screen locked for > 3 minutes (Android stops background audio without an active lock-screen session)
+adb shell input keyevent KEYCODE_SLEEP; sleep 200
+S=$(mstate); [ "$S" = 3 ] && rec "Still playing after 200 s with the screen locked" PASS "state=$S" || rec "Still playing after 200 s locked" FAIL "state=${S:-none}"
+# 4) Lock-screen / notification controls (dispatched through the media session, as the lock screen does)
+adb shell cmd media_session dispatch pause >/dev/null 2>&1; sleep 3
+S=$(mstate); [ "$S" = 2 ] && rec "Lock-screen PAUSE control" PASS "state=$S" || rec "Lock-screen PAUSE control" FAIL "state=${S:-none}"
+adb shell cmd media_session dispatch play >/dev/null 2>&1; sleep 4
+S=$(mstate); [ "$S" = 3 ] && rec "Lock-screen PLAY control" PASS "state=$S" || rec "Lock-screen PLAY control" FAIL "state=${S:-none}"
+adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 2
+adb exec-out screencap -p > "$OUT/v4-10b-after-lock.png" 2>/dev/null || true
+adb shell cmd media_session dispatch pause >/dev/null 2>&1
+
+# 5) Reminders on → alarms scheduled
+if flow 11-reminder-on; then rec "Reminder enabled with permission" PASS "flow 11"; else rec "Reminder enabled with permission" FAIL "flow 11 (see log)"; fi
+sleep 3; A1=$(alarms)
+[ "${A1:-0}" -gt 0 ] && rec "Local reminders scheduled (AlarmManager)" PASS "$A1 alarm entries for $PKG" || rec "Local reminders scheduled" FAIL "0 alarm entries"
+# 6) Reboot → reminders restored, app state persists
+adb reboot; adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 3; done; sleep 25
+adb shell wm dismiss-keyguard >/dev/null 2>&1; adb shell input keyevent KEYCODE_WAKEUP
+A2=$(alarms)
+[ "${A2:-0}" -gt 0 ] && rec "Reminders restored after reboot" PASS "$A2 alarm entries" || rec "Reminders restored after reboot" FAIL "0 alarm entries"
+if flow 12-after-reboot; then rec "App restart: plan and settings persist" PASS "flow 12"; else rec "App restart: plan and settings persist" FAIL "flow 12 (see log)"; fi
+# 7) Notifications refused → guidance, nothing scheduled
+adb shell pm revoke "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
+adb shell pm clear-permission-flags "$PKG" android.permission.POST_NOTIFICATIONS user-set user-fixed >/dev/null 2>&1
+if flow 13-reminder-denied; then rec "Notifications denied → guidance shown" PASS "flow 13"; else rec "Notifications denied → guidance shown" FAIL "flow 13 (see log)"; fi
+sleep 2; A3=$(alarms)
+[ "${A3:-0}" -eq 0 ] && rec "No reminders scheduled without permission" PASS "0 alarm entries" || rec "No reminders scheduled without permission" FAIL "$A3 alarm entries"
+
+cat "$RES"
+for f in "$OUT"/*.log; do echo "::group::$(basename "$f")"; tail -30 "$f"; echo "::endgroup::"; done
+[ "$FAILS" -eq 0 ]
