@@ -87,8 +87,11 @@ jobs:
       - name: Screenshots in the log (compact JPEG, base64) for reviewers without artifact access
         if: always()
         run: |
-          shopt -s nullglob
-          for f in e2e/android-artifacts/v3-*.png; do
+          # Maestro's screenshot folder differs between versions: search the workspace and ~/.maestro.
+          mapfile -t shots < <(find "$GITHUB_WORKSPACE" "$HOME/.maestro" -name 'v3-*.png' 2>/dev/null | awk -F/ '!seen[$NF]++' | sort -t/ -k1)
+          echo "found ${#shots[@]} screenshots: ${shots[0]:-none}"
+          mkdir -p e2e/android-artifacts && for f in "${shots[@]}"; do cp -f "$f" e2e/android-artifacts/ 2>/dev/null || true; done
+          for f in "${shots[@]}"; do
             convert "$f" -resize 360x -quality 70 /tmp/s.jpg 2>/dev/null || continue
             echo "=====SHOT $(basename "$f" .png)====="; base64 -w0 /tmp/s.jpg; echo; echo "=====END====="
           done

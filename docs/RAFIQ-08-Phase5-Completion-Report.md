@@ -123,11 +123,17 @@ Run and screenshots: §7.
 | Typecheck web/admin/mobile; Vite builds; Android preview APK (native) | ✅ | each commit |
 | Audio sources (9 reciters × 114 surahs alignment + durations) | **9/9 verified** | `audio-verify.yml` |
 | Live web e2e on `rafiq-dev-techbokra` after deploy | **8/8** (web↔web sync, daily target, retry/duplicate, stale snapshot, inventory, live rule denials, guest→account import, no-overwrite re-import, ayah sync) | run 48542973927 |
-| Android emulator e2e, dev APK 0.3.0 against live dev | see §7.1 | `android-e2e.yml` |
+| Android emulator e2e, dev APK 0.3.0 against live dev | **passed end to end** (§7.1) | run 48548766411, job `android-e2e / emulator` |
 
 ### 7.1 Android emulator e2e (API 34, x86_64, real dev APK, live Firebase)
 - **Steps:** guest onboarding → listening (the repetition indicator appears only after the basmala file has played to the end) → strict microphone checks → confirm → recordings list → mushaf page playback («يُتلى الآن» only while playing) → progress → account creation with import → web checks → web raises the target → the app continues the surah → web confirms.
-- **Result:** _see the final run in §9_.
+- **Result: ✅ passed** (run 48548766411, dev APK from the same run, live `rafiq-dev-techbokra`). Every step passed:
+  - **Audio.** Session listening reached the ayah repetitions, which requires the basmala file to finish playing. Mushaf page playback reported «يُتلى الآن», shown only while actually playing.
+  - **Microphone, strict.** The first tap right after granting the permission started recording; no second tap was allowed. Record → «حُفظ التسجيل» → play → re-record → delete → «حُذف التسجيل» → record again. «تسجيلاتي» showed «على هذا الجهاز فقط».
+  - **Guest → account.** Sign-up showed «نُقل تقدّمك…». The web check read An-Nas 1–5 in the new account.
+  - **Web → Android.** Web raised the target to 8. The relaunched app offered An-Nas 6, then Al-Falaq 1–2. Both were saved (`client: android`). The web check found An-Nas completed, Al-Falaq at 2, and `newAyahsDone = 3`. The synthetic account was deleted.
+- **Bugs this test found and fixed before release:** the account screen was unmounted after sign-up (PR #8), and an empty account briefly showed onboarding before the import (PR #9).
+- **Emulator caveat:** the emulator's microphone and speaker are virtual. This proves the recording and playback logic, permissions and file handling, but not real audio quality or device routing. That's in Omar's checklist.
 
 ## 8. Known limits and next steps
 - **Physical-device testing is pending Omar** (`docs/RAFIQ-08-device-checklist-ar.md`). Emulator results are not a substitute: real microphones, speaker routing and Bluetooth still need a check.
