@@ -15,9 +15,16 @@ service cloud.firestore {
     match /users/{uid} {
       allow get: if owner(uid) || isAdmin();
       allow list: if isAdmin();
-      allow create: if owner(uid) && d().keys().hasAll(['displayName', 'createdAt']) && d().keys().hasOnly(['displayName', 'createdAt']) && validName() && d().createdAt == request.time;
-      allow update: if owner(uid) && d().diff(resource.data).affectedKeys().hasOnly(['displayName']) && validName();
-      allow delete: if false; // Deletion requires a trusted, tested account deletion flow.
+      // Account deletion (v0.4.0): the owner first replaces this document with a tombstone that holds only
+      // deletionRequestedAt (no name). While it exists every write under the account is refused (so another
+      // signed-in device cannot recreate data) and only then may the owner delete their own documents.
+      // The tombstone itself is never deleted by the client; it outlives the auth user and is removed by the
+      // owner-run firebase/scripts/purge-deleted-accounts.mjs. It can never be unset by the client.
+      function tombstone() { return d().keys().hasOnly(['deletionRequestedAt']) && d().deletionRequestedAt == request.time; }
+      allow create: if owner(uid) && ((d().keys().hasAll(['displayName', 'createdAt']) && d().keys().hasOnly(['displayName', 'createdAt']) && validName() && d().createdAt == request.time) || tombstone());
+      allow update: if owner(uid) && !('deletionRequestedAt' in resource.data)
+        && ((d().diff(resource.data).affectedKeys().hasOnly(['displayName']) && validName()) || tombstone());
+      allow delete: if false;
 
       // Paths used for cross-document consistency checks within one atomic commit.
       function sessionPath(sid) { return /databases/$(database)/documents/users/$(uid)/sessions/$(sid); }
@@ -27,6 +34,10 @@ service cloud.firestore {
       // Guest → account import marker (create-only documents; dates may not be in the future, +1 day for time zones).
       function notFuture(s) { return timestamp.date(int(s.split('-')[0]), int(s.split('-')[1]), int(s.split('-')[2])) <= request.time + duration.value(1, 'd'); }
       function isSessionId(v) { return v is string && v.matches('^s[0-9a-z]{18,30}$'); }
+      function userPath() { return /databases/$(database)/documents/users/$(uid); }
+      // True while the account is being deleted (tombstone present). Writes are refused; owner deletes allowed.
+      function deleting() { return exists(userPath()) && ('deletionRequestedAt' in get(userPath()).data); }
+      function ownerDeleting() { return owner(uid) && deleting(); }
 
       // ── Memorization plan (single active plan; settings stay configurable) ──
       match /plan/{planId} {
@@ -59,8 +70,8 @@ service cloud.firestore {
         }
         allow get: if owner(uid) || isAdmin();
         allow list: if owner(uid) || isAdmin();
-        allow create, update: if owner(uid) && validPlan();
-        allow delete: if false;
+        allow create, update: if owner(uid) && validPlan() && !deleting();
+        allow delete: if ownerDeleting();
       }
 
       // ── Per-page progress (self-reported) ──
@@ -96,15 +107,15 @@ service cloud.firestore {
             && ratingTransition(getAfter(sessionPath(d().lastSessionId)).data.ratings[page]);
         }
         allow get, list: if owner(uid) || isAdmin();
-        allow create: if owner(uid) && validShape() && (
+        allow create: if owner(uid) && !deleting() && validShape() && (
           (d().stage == 0 && d().reviews == 0 && d().lapses == 0 && d().lastReviewed == d().memorizedAt && (newFromSession() || fromInventory()))
           || fromImport());
         // History only moves forward: one review per write, origin and memorizedAt fixed, tied to its session.
-        allow update: if owner(uid) && validShape()
+        allow update: if owner(uid) && !deleting() && validShape()
           && d().origin == resource.data.origin && d().memorizedAt == resource.data.memorizedAt
           && d().reviews == resource.data.reviews + 1 && d().lastReviewed > resource.data.lastReviewed
           && reviewedInSession();
-        allow delete: if false;
+        allow delete: if ownerDeleting();
       }
 
       // ── Immutable session log (self-assessment only; teacher assessment is a separate collection) ──
@@ -139,8 +150,9 @@ service cloud.firestore {
             && countersOk(s, getAfter(dayPath(s.date)).data, prevDayData(s.date));
         }
         allow get, list: if owner(uid) || isAdmin();
-        allow create: if owner(uid) && isSessionId(sessionId) && sessionOk(d(), d().get('newAyahs', []));
-        allow update, delete: if false;
+        allow create: if owner(uid) && !deleting() && isSessionId(sessionId) && sessionOk(d(), d().get('newAyahs', []));
+        allow update: if false;
+        allow delete: if ownerDeleting();
       }
 
       // ── Ayah-mode progress per surah: ayahs 1..done memorized (self-reported), written only with a session ──
@@ -187,13 +199,13 @@ service cloud.firestore {
             && listed(getAfter(sessionPath(d().lastSessionId)).data, sameDay ? prev.done + 1 : d().todayStart + 1);
         }
         allow get, list: if owner(uid) || isAdmin();
-        allow create: if owner(uid) && n.matches('^[1-9][0-9]{0,2}$') && int(n) <= 114 && shapeOk(d(), countOf(int(n))) && (
+        allow create: if owner(uid) && !deleting() && n.matches('^[1-9][0-9]{0,2}$') && int(n) <= 114 && shapeOk(d(), countOf(int(n))) && (
           (fromSession() && d().startedOn == d().updatedOn && d().todayStart < d().done
             && listed(getAfter(sessionPath(d().lastSessionId)).data, d().todayStart + 1))
           || (d().lastSessionId == 'import' && notFuture(d().updatedOn)));
-        allow update: if owner(uid) && n.matches('^[1-9][0-9]{0,2}$') && int(n) <= 114 && shapeOk(d(), countOf(int(n))) && fromSession()
+        allow update: if owner(uid) && !deleting() && n.matches('^[1-9][0-9]{0,2}$') && int(n) <= 114 && shapeOk(d(), countOf(int(n))) && fromSession()
           && (updateOk(resource.data, resource.data.updatedOn == d().updatedOn) || reviewedOk(resource.data, getAfter(sessionPath(d().lastSessionId)).data));
-        allow delete: if false;
+        allow delete: if ownerDeleting();
       }
 
       // ── Daily summary (streaks); only written together with a new session ──
@@ -208,10 +220,10 @@ service cloud.firestore {
             && d().updatedAt == request.time;
         }
         allow get, list: if owner(uid) || isAdmin();
-        allow create: if owner(uid) && validDay();
-        allow update: if owner(uid) && validDay() && d().newDone >= resource.data.newDone && d().reviewDone >= resource.data.reviewDone
+        allow create: if owner(uid) && !deleting() && validDay();
+        allow update: if owner(uid) && !deleting() && validDay() && d().newDone >= resource.data.newDone && d().reviewDone >= resource.data.reviewDone
           && d().get('newAyahsDone', 0) >= resource.data.get('newAyahsDone', 0);
-        allow delete: if false;
+        allow delete: if ownerDeleting();
       }
     }
 

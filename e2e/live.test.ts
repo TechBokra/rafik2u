@@ -13,8 +13,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { initializeApp, deleteApp, type FirebaseApp } from 'firebase/app';
 import { createUserWithEmailAndPassword, deleteUser, getAuth, signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc, getFirestore, serverTimestamp, setDoc, terminate, updateDoc } from 'firebase/firestore';
-import { addDaysToIsoDate, createLearnerSession, defaultPlan, localToday, newSessionId, buildDailyTasks, localRepo, memoryKV } from '@rafiq/core';
+import { addDaysToIsoDate, createLearnerSession, defaultPlan, localToday, newSessionId, buildDailyTasks, localRepo, memoryKV, accountDeletion, memoryKV as kvMem } from '@rafiq/core';
 import { firestoreRepo } from '@rafiq/web-repo';
+import { firebaseDeletionBackend } from '@rafiq/web-deletion';
 
 const cfg = JSON.parse(readFileSync(new URL('../config/firebase-dev.json', import.meta.url), 'utf8'));
 if (!/^rafiq-dev[a-z0-9-]*$/.test(cfg.projectId) || cfg.projectId.includes('prod')) throw new Error('Refusing: not a dev project');
@@ -213,6 +214,53 @@ describe.runIf(PHASE === 'web')('live 0.3.1: shared device — explicit import, 
     // A forged schedule (skipping ahead) is refused.
     await expect(updateDoc(doc(cx.db, `users/${cx.uid}/surahs/114`), { review: { rStage: 6, rNext: '2099-01-01', rLast: today, rCount: 9, rLapses: 0 } })).rejects.toMatchObject({ code: 'permission-denied' });
     ok('0.3.1 ayah revision live: An-Nas (page 604 incomplete) reviewed by surah; schedule saved; forged schedule denied');
+  });
+});
+
+describe.runIf(PHASE === 'web' || PHASE === 'deletion' || PHASE === 'branch')('live: account deletion (real auth + Firestore, deployed rules)', () => {
+  const email = `rafiq.e2e.delete.${Date.now()}.${rand()}@example.com`, password = `E2e-${rand()}${rand()}`;
+  let A: Awaited<ReturnType<typeof client>>, A2: Awaited<ReturnType<typeof client>>, X: Awaited<ReturnType<typeof client>>;
+  beforeAll(async () => {
+    A = await client('del', email, password, true);
+    await setDoc(doc(A.db, 'users', A.uid), { displayName: 'QA e2e delete (synthetic)', createdAt: serverTimestamp() });
+    await A.repo.savePlan(A.uid, defaultPlan(addDaysToIsoDate(today, -3), { unit: 'ayah', newAyahsPerDay: 3, studyDays: [0, 1, 2, 3, 4, 5, 6] }));
+    const s = await A.repo.load(A.uid);
+    await A.repo.commitSession(A.uid, s, today, { memorized: [], ratings: {}, ayahs: [buildDailyTasks(s.plan!, s.progress, today, s.surahs).newAyahs[0]] }, newSessionId());
+    A2 = await client('del-2nd-device', email, password);                 // the same account on a second device
+    X = await client('del-other', `rafiq.e2e.keep.${Date.now()}.${rand()}@example.com`, password, true);
+    await X.repo.savePlan(X.uid, defaultPlan(today, {}));
+  });
+  afterAll(async () => { try { if (X?.auth.currentUser) await deleteUser(X.auth.currentUser); } catch { /* */ } });
+
+  it('wrong password deletes nothing; another account cannot be targeted', async () => {
+    const cleaned: string[] = [];
+    const del = accountDeletion(firebaseDeletionBackend(A.auth, A.db), kvMem(), async u => { cleaned.push(u); });
+    await expect(del.run(A.uid, 'wrong-password-1')).rejects.toMatchObject({ code: 'wrong-password' });
+    await expect(del.run(X.uid, password)).rejects.toMatchObject({ code: 'wrong-account' });
+    expect((await A.repo.load(A.uid)).sessions.length).toBe(1);
+    expect(cleaned).toEqual([]);
+    ok('deletion: wrong password and cross-account attempts change nothing');
+  });
+
+  it('verified deletion removes every document and the auth user; a second device is frozen out', async () => {
+    const steps: string[] = []; const cleaned: string[] = [];
+    const del = accountDeletion(firebaseDeletionBackend(A.auth, A.db), kvMem(), async u => { cleaned.push(u); });
+    // Interrupt after the tombstone, then resume (as after an app restart).
+    const backend = firebaseDeletionBackend(A.auth, A.db);
+    const interrupted = accountDeletion({ ...backend, deleteDocs: async () => { throw new Error('network'); } }, kvMem(), async () => undefined);
+    await expect(interrupted.run(A.uid, password)).rejects.toMatchObject({ step: 'data' });
+    // The account is now frozen: the second device can no longer write.
+    const s2 = await A2.repo.load(A2.uid);
+    expect(code(await A2.repo.savePlan(A2.uid, { ...s2.plan!, newAyahsPerDay: 4 }).catch(e => e))).toBe('permission-denied');
+    const j = await del.run(A.uid, password, st => steps.push(st));
+    expect(j.step).toBe('done');
+    expect(steps).toContain('auth');
+    expect(cleaned).toEqual([A.uid]);
+    await expect(signInWithEmailAndPassword(getAuth(initializeApp(cfg.web, `del-check-${Date.now()}`)), email, password)).rejects.toMatchObject({ code: expect.stringMatching(/invalid-credential|user-not-found/) });
+    // The other account is untouched.
+    expect((await X.repo.load(X.uid)).plan).not.toBeNull();
+    results.deletion = { steps };
+    ok('deletion: tombstone froze the second device; resumed after interruption; all data + auth user deleted; other account intact');
   });
 });
 

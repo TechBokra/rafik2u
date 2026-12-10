@@ -3,10 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:rules": "node --test tests/firestore.test.mjs tests/student.test.mjs tests/ayah.test.mjs tests/grant-role.test.mjs",
+    "test:rules": "node --test tests/firestore.test.mjs tests/student.test.mjs tests/ayah.test.mjs tests/grant-role.test.mjs tests/deletion.test.mjs tests/deletion-scripts.test.mjs",
     "emulators": "firebase emulators:start --project demo-rafiq --config ../firebase.json",
     "verify": "firebase emulators:exec --only firestore,auth --project demo-rafiq --config ../firebase.json \"npm run test:rules\"",
-    "grant-role": "node scripts/grant-role.mjs"
+    "grant-role": "node scripts/grant-role.mjs",
+    "delete-account": "node scripts/delete-account.mjs",
+    "purge-deleted": "node scripts/purge-deleted-accounts.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "5.0.0",
