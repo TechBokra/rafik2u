@@ -1,0 +1,679 @@
+{
+ "_comment": "RAFIQ-06 isolation matrix. The reference model (packages/core/src/circles.ts decide()) and the future Firestore rules tests MUST both reproduce every 'expect'. Synthetic ids only.",
+ "world": {
+  "claims": {
+   "tA": {
+    "teacher": true
+   },
+   "tB": {
+    "teacher": true
+   },
+   "tAB": {
+    "teacher": true
+   },
+   "tGone": {
+    "teacher": true
+   },
+   "tNoClaim": {},
+   "tOwner": {
+    "teacher": true
+   },
+   "adm": {
+    "admin": true
+   },
+   "s1": {},
+   "s2": {},
+   "s3": {},
+   "s4": {},
+   "s5": {}
+  },
+  "circles": {
+   "cA": {
+    "status": "active",
+    "teacherIds": [
+     "tA",
+     "tAB"
+    ],
+    "ownerId": "adm"
+   },
+   "cB": {
+    "status": "active",
+    "teacherIds": [
+     "tB",
+     "tAB"
+    ],
+    "ownerId": "adm"
+   },
+   "cOwn": {
+    "status": "active",
+    "teacherIds": [
+     "tOwner"
+    ],
+    "ownerId": "tOwner"
+   },
+   "cArc": {
+    "status": "archived",
+    "teacherIds": [
+     "tA"
+    ],
+    "ownerId": "adm"
+   },
+   "cNoClaim": {
+    "status": "active",
+    "teacherIds": [
+     "tNoClaim"
+    ],
+    "ownerId": "adm"
+   }
+  },
+  "members": {
+   "cA": {
+    "s1": {
+     "status": "active"
+    },
+    "s2": {
+     "status": "active"
+    },
+    "s4": {
+     "status": "left"
+    },
+    "s5": {
+     "status": "pending"
+    }
+   },
+   "cB": {
+    "s2": {
+     "status": "active"
+    },
+    "s3": {
+     "status": "active"
+    }
+   },
+   "cOwn": {
+    "s1": {
+     "status": "removed"
+    }
+   },
+   "cArc": {
+    "s3": {
+     "status": "active"
+    }
+   },
+   "cNoClaim": {
+    "s1": {
+     "status": "active"
+    }
+   }
+  },
+  "viewers": {
+   "s1": {
+    "tA": {
+     "circles": [
+      "cA"
+     ],
+     "updatedOn": "2026-12-01"
+    },
+    "tAB": {
+     "circles": [
+      "cA"
+     ],
+     "updatedOn": "2026-12-01"
+    },
+    "tOwner": {
+     "circles": [
+      "cOwn"
+     ],
+     "updatedOn": "2026-12-01"
+    },
+    "tNoClaim": {
+     "circles": [
+      "cNoClaim"
+     ],
+     "updatedOn": "2026-12-01"
+    },
+    "tGone": {
+     "circles": [
+      "cA"
+     ],
+     "updatedOn": "2026-11-01"
+    }
+   },
+   "s2": {
+    "tA": {
+     "circles": [
+      "cA"
+     ],
+     "updatedOn": "2026-12-01"
+    },
+    "tB": {
+     "circles": [
+      "cB"
+     ],
+     "updatedOn": "2026-12-01"
+    },
+    "tAB": {
+     "circles": [
+      "cA",
+      "cB"
+     ],
+     "updatedOn": "2026-12-01"
+    }
+   },
+   "s3": {
+    "tB": {
+     "circles": [
+      "cB"
+     ],
+     "updatedOn": "2026-12-01"
+    },
+    "tA": {
+     "circles": [
+      "cArc",
+      "cB"
+     ],
+     "updatedOn": "2026-12-01"
+    }
+   },
+   "s4": {
+    "tA": {
+     "circles": [
+      "cA"
+     ],
+     "updatedOn": "2026-11-01"
+    }
+   },
+   "s5": {
+    "tA": {
+     "circles": [
+      "cA"
+     ],
+     "updatedOn": "2026-12-01"
+    }
+   }
+  }
+ },
+ "cases": [
+  {
+   "id": "AZ-01",
+   "who": "s1",
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "pages"
+   },
+   "expect": true,
+   "why": "student reads own progress"
+  },
+  {
+   "id": "AZ-02",
+   "who": "s1",
+   "action": {
+    "kind": "write-student",
+    "student": "s1",
+    "area": "pages"
+   },
+   "expect": true,
+   "why": "student writes own progress (rules of RAFIQ-07 still apply)"
+  },
+  {
+   "id": "AZ-03",
+   "who": "s2",
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "pages"
+   },
+   "expect": false,
+   "why": "another student, even in the same circle"
+  },
+  {
+   "id": "AZ-04",
+   "who": null,
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "pages"
+   },
+   "expect": false,
+   "why": "unauthenticated"
+  },
+  {
+   "id": "AZ-10",
+   "who": "tA",
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "pages"
+   },
+   "expect": true,
+   "why": "teacher of cA, s1 active in cA, pointer present"
+  },
+  {
+   "id": "AZ-11",
+   "who": "tA",
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "plan"
+   },
+   "expect": true,
+   "why": "plan readable"
+  },
+  {
+   "id": "AZ-12",
+   "who": "tA",
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "sessions"
+   },
+   "expect": true,
+   "why": "sessions (self-ratings) readable, labelled self-reported"
+  },
+  {
+   "id": "AZ-13",
+   "who": "tA",
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "profile"
+   },
+   "expect": false,
+   "why": "data minimisation: no profile/e-mail"
+  },
+  {
+   "id": "AZ-14",
+   "who": "tA",
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "memberships"
+   },
+   "expect": false,
+   "why": "teacher cannot see the student's other circles"
+  },
+  {
+   "id": "AZ-15",
+   "who": "tA",
+   "action": {
+    "kind": "write-student",
+    "student": "s1",
+    "area": "pages"
+   },
+   "expect": false,
+   "why": "teachers never write student progress"
+  },
+  {
+   "id": "AZ-16",
+   "who": "tA",
+   "action": {
+    "kind": "write-student",
+    "student": "s1",
+    "area": "sessions"
+   },
+   "expect": false,
+   "why": "teacher cannot inject self-assessments"
+  },
+  {
+   "id": "AZ-20",
+   "who": "tA",
+   "action": {
+    "kind": "read-student",
+    "student": "s3",
+    "area": "pages"
+   },
+   "expect": false,
+   "why": "s3 only in cB (+ archived cArc); pointer cites cArc,cB but tA teaches neither active"
+  },
+  {
+   "id": "AZ-21",
+   "who": "tB",
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "pages"
+   },
+   "expect": false,
+   "why": "tB has no pointer and no shared circle with s1"
+  },
+  {
+   "id": "AZ-22",
+   "who": "tA",
+   "action": {
+    "kind": "read-circle",
+    "circle": "cB"
+   },
+   "expect": false,
+   "why": "teacher of A cannot read circle B"
+  },
+  {
+   "id": "AZ-23",
+   "who": "tA",
+   "action": {
+    "kind": "list-members",
+    "circle": "cB"
+   },
+   "expect": false,
+   "why": "…nor list its members"
+  },
+  {
+   "id": "AZ-24",
+   "who": "tA",
+   "action": {
+    "kind": "create-assessment",
+    "circle": "cB",
+    "student": "s2"
+   },
+   "expect": false,
+   "why": "…nor assess in it, even for a shared student"
+  },
+  {
+   "id": "AZ-30",
+   "who": "tAB",
+   "action": {
+    "kind": "read-student",
+    "student": "s2",
+    "area": "pages"
+   },
+   "expect": true,
+   "why": "teacher of both circles; pointer cites both"
+  },
+  {
+   "id": "AZ-31",
+   "who": "tA",
+   "action": {
+    "kind": "read-student",
+    "student": "s2",
+    "area": "pages"
+   },
+   "expect": true,
+   "why": "s2 in cA and cB; tA via cA"
+  },
+  {
+   "id": "AZ-32",
+   "who": "tB",
+   "action": {
+    "kind": "read-student",
+    "student": "s2",
+    "area": "pages"
+   },
+   "expect": true,
+   "why": "s2 in cA and cB; tB via cB"
+  },
+  {
+   "id": "AZ-40",
+   "who": "tA",
+   "action": {
+    "kind": "read-student",
+    "student": "s4",
+    "area": "pages"
+   },
+   "expect": false,
+   "why": "s4 left cA: stale pointer grants nothing"
+  },
+  {
+   "id": "AZ-41",
+   "who": "tOwner",
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "pages"
+   },
+   "expect": false,
+   "why": "s1 removed from cOwn: stale pointer grants nothing"
+  },
+  {
+   "id": "AZ-42",
+   "who": "tA",
+   "action": {
+    "kind": "read-student",
+    "student": "s5",
+    "area": "pages"
+   },
+   "expect": false,
+   "why": "pending (awaiting approval) members are not readable"
+  },
+  {
+   "id": "AZ-43",
+   "who": "s5",
+   "action": {
+    "kind": "read-circle",
+    "circle": "cA"
+   },
+   "expect": true,
+   "why": "pending student may see the circle card"
+  },
+  {
+   "id": "AZ-44",
+   "who": "s4",
+   "action": {
+    "kind": "read-circle",
+    "circle": "cA"
+   },
+   "expect": false,
+   "why": "left student no longer reads the circle"
+  },
+  {
+   "id": "AZ-45",
+   "who": "s4",
+   "action": {
+    "kind": "read-assessment",
+    "circle": "cA",
+    "student": "s4"
+   },
+   "expect": true,
+   "why": "student keeps own assessment history after leaving"
+  },
+  {
+   "id": "AZ-46",
+   "who": "tA",
+   "action": {
+    "kind": "create-assessment",
+    "circle": "cA",
+    "student": "s4"
+   },
+   "expect": false,
+   "why": "cannot assess a student who left"
+  },
+  {
+   "id": "AZ-50",
+   "who": "tGone",
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "pages"
+   },
+   "expect": false,
+   "why": "removed from cA.teacherIds: stale pointer grants nothing"
+  },
+  {
+   "id": "AZ-51",
+   "who": "tNoClaim",
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "pages"
+   },
+   "expect": false,
+   "why": "listed on a circle but no teacher claim"
+  },
+  {
+   "id": "AZ-52",
+   "who": "tNoClaim",
+   "action": {
+    "kind": "create-assignment",
+    "circle": "cNoClaim"
+   },
+   "expect": false,
+   "why": "no claim → no teacher actions"
+  },
+  {
+   "id": "AZ-53",
+   "who": "tA",
+   "action": {
+    "kind": "create-assignment",
+    "circle": "cArc"
+   },
+   "expect": false,
+   "why": "archived circle is read-only for teachers"
+  },
+  {
+   "id": "AZ-54",
+   "who": "tA",
+   "action": {
+    "kind": "read-circle",
+    "circle": "cArc"
+   },
+   "expect": false,
+   "why": "archived circle hidden from its former teacher (admin keeps it)"
+  },
+  {
+   "id": "AZ-55",
+   "who": "adm",
+   "action": {
+    "kind": "read-circle",
+    "circle": "cArc"
+   },
+   "expect": true,
+   "why": "admin sees archived circles"
+  },
+  {
+   "id": "AZ-60",
+   "who": "tA",
+   "action": {
+    "kind": "create-assignment",
+    "circle": "cA"
+   },
+   "expect": true,
+   "why": "teacher assigns in own circle"
+  },
+  {
+   "id": "AZ-61",
+   "who": "tA",
+   "action": {
+    "kind": "create-assessment",
+    "circle": "cA",
+    "student": "s1"
+   },
+   "expect": true,
+   "why": "teacher records an assessment for an active member"
+  },
+  {
+   "id": "AZ-62",
+   "who": "tA",
+   "action": {
+    "kind": "remove-member",
+    "circle": "cA",
+    "student": "s2"
+   },
+   "expect": true,
+   "why": "teacher may remove a member of own circle"
+  },
+  {
+   "id": "AZ-63",
+   "who": "tA",
+   "action": {
+    "kind": "edit-teachers",
+    "circle": "cA"
+   },
+   "expect": false,
+   "why": "co-teacher cannot change the teacher list of an admin-created circle"
+  },
+  {
+   "id": "AZ-64",
+   "who": "tOwner",
+   "action": {
+    "kind": "edit-teachers",
+    "circle": "cOwn"
+   },
+   "expect": true,
+   "why": "teacher-created circle: owner manages co-teachers"
+  },
+  {
+   "id": "AZ-65",
+   "who": "s1",
+   "action": {
+    "kind": "create-assessment",
+    "circle": "cA",
+    "student": "s1"
+   },
+   "expect": false,
+   "why": "students cannot write teacher assessments"
+  },
+  {
+   "id": "AZ-66",
+   "who": "s1",
+   "action": {
+    "kind": "list-members",
+    "circle": "cA"
+   },
+   "expect": false,
+   "why": "students cannot list classmates"
+  },
+  {
+   "id": "AZ-67",
+   "who": "s1",
+   "action": {
+    "kind": "read-assessment",
+    "circle": "cA",
+    "student": "s2"
+   },
+   "expect": false,
+   "why": "students cannot read classmates' assessments"
+  },
+  {
+   "id": "AZ-68",
+   "who": "s1",
+   "action": {
+    "kind": "read-assessment",
+    "circle": "cA",
+    "student": "s1"
+   },
+   "expect": true,
+   "why": "student reads own assessments"
+  },
+  {
+   "id": "AZ-70",
+   "who": "adm",
+   "action": {
+    "kind": "read-student",
+    "student": "s1",
+    "area": "pages"
+   },
+   "expect": true,
+   "why": "admin read-only"
+  },
+  {
+   "id": "AZ-71",
+   "who": "adm",
+   "action": {
+    "kind": "write-student",
+    "student": "s1",
+    "area": "pages"
+   },
+   "expect": false,
+   "why": "admin never writes student progress"
+  },
+  {
+   "id": "AZ-72",
+   "who": "adm",
+   "action": {
+    "kind": "edit-teachers",
+    "circle": "cA"
+   },
+   "expect": true,
+   "why": "admin assigns teachers"
+  },
+  {
+   "id": "AZ-73",
+   "who": "adm",
+   "action": {
+    "kind": "create-assessment",
+    "circle": "cA",
+    "student": "s1"
+   },
+   "expect": false,
+   "why": "admin is not a teacher of the circle"
+  }
+ ]
+}
