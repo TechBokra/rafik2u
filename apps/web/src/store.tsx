@@ -51,7 +51,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [lastImport, setLastImport] = useState<Store['lastImport']>(null);
   const repo: StudentRepo = account.kind === 'account' && cloud ? cloud : guestRepo;
   const uid = account.kind === 'account' ? account.uid : 'guest';
-  const importing = useRef(false);
 
   useEffect(() => {
     if (!auth || !db) return;
@@ -68,25 +67,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try { setLoadError(null); const x = await repo.load(uid); setSnap(x); setSnapUid(uid); }
     catch { setLoadError('تعذّر تحميل تقدّمك. تحقق من الاتصال ثم أعد المحاولة.'); }
   }, [repo, uid]);
-  const reloadRef = useRef(reload); reloadRef.current = reload;
   // Keep showing the current data while the new source loads, so open screens (e.g. the account screen
   // right after sign-up) are not unmounted and the learner is not bounced back to a menu.
-  useEffect(() => { void reload(); }, [reload]);
-
+  // On switching to an account, merge the guest's local progress FIRST (create-only; the cloud is never
+  // overwritten), then load. Loading before the import would briefly show an empty account (no plan) and
+  // send the learner to onboarding.
   useEffect(() => {
-    if (account.kind !== 'account' || !cloud || importing.current) return;
-    importing.current = true;
+    let cancelled = false;
     void (async () => {
-      try {
-        if (await guestRepo.hasData() && (await guestRepo.importedTo()) !== account.uid) {
-          const r = await cloud.importLocal(account.uid, await guestRepo.load('guest'), localToday());
-          await guestRepo.markImported(account.uid);
-          setLastImport(r);
-        }
-      } catch { /* local copy kept; retried on next sign-in */ }
-      finally { importing.current = false; await reloadRef.current(); }
+      if (account.kind === 'account' && cloud) {
+        try {
+          if (await guestRepo.hasData() && (await guestRepo.importedTo()) !== account.uid) {
+            const r = await cloud.importLocal(account.uid, await guestRepo.load('guest'), localToday());
+            await guestRepo.markImported(account.uid);
+            if (!cancelled) setLastImport(r);
+          }
+        } catch { /* local copy kept; retried on next sign-in */ }
+      }
+      if (!cancelled) await reload();
     })();
-  }, [account, cloud]);
+    return () => { cancelled = true; };
+  }, [reload]);
+
 
   const need = () => { if (!auth || !db) throw new Error('unavailable'); return { auth, db }; };
   const value: Store = {
