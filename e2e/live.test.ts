@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { initializeApp, deleteApp, type FirebaseApp } from 'firebase/app';
 import { createUserWithEmailAndPassword, deleteUser, getAuth, signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc, getFirestore, serverTimestamp, setDoc, terminate, updateDoc } from 'firebase/firestore';
-import { defaultPlan, localToday, newSessionId, buildDailyTasks } from '@rafiq/core';
+import { defaultPlan, localToday, newSessionId, buildDailyTasks, localRepo, memoryKV } from '@rafiq/core';
 import { firestoreRepo } from '@rafiq/web-repo';
 
 const cfg = JSON.parse(readFileSync(new URL('../config/firebase-dev.json', import.meta.url), 'utf8'));
@@ -108,6 +108,56 @@ describe.runIf(PHASE === 'web')('live: web ↔ web sync, concurrency and rules',
     await expect(getDoc(doc(A.db, 'users/some-other-user/pages/1'))).rejects.toMatchObject({ code: 'permission-denied' });
     await expect(setDoc(doc(A.db, `users/${A.uid}/sessions/${newSessionId()}`), { date: today, kind: 'daily', newPages: [600], ratings: {}, client: 'web', assessment: 'teacher', createdAt: serverTimestamp() })).rejects.toMatchObject({ code: 'permission-denied' });
     ok('live rules deny: forged page, orphan session, self-assigned role, cross-user read, student-written teacher assessment');
+  });
+});
+
+describe.runIf(PHASE === 'web')('live: ayah-based targets and guest → account import', () => {
+  const email = `rafiq.e2e.ayah.${Date.now()}.${rand()}@example.com`;
+  const password = `E2e-${rand()}${rand()}`;
+  let A: Awaited<ReturnType<typeof client>>, B: Awaited<ReturnType<typeof client>>;
+  beforeAll(async () => {
+    // 1. A guest on this device memorizes An-Nas 1–4 (local only, no network).
+    const guest = localRepo(memoryKV());
+    const gplan = defaultPlan(today, { unit: 'ayah', newAyahsPerDay: 4, studyDays: [0, 1, 2, 3, 4, 5, 6] });
+    await guest.savePlan('guest', gplan);
+    await guest.commitSession('guest', await guest.load('guest'), today, { memorized: [], ratings: {}, ayahs: [{ surah: 114, from: 1, to: 4 }] }, newSessionId());
+    // 2. The guest creates an account; the local progress is imported create-only.
+    A = await client('ayahA', email, password, true);
+    B = await client('ayahB', email, password);
+    await setDoc(doc(A.db, 'users', A.uid), { displayName: 'QA e2e ayah (synthetic)', createdAt: serverTimestamp() });
+    const r = await A.repo.importLocal(A.uid, await guest.load('guest'), today);
+    results.ayahImport = r;
+  });
+  afterAll(async () => { try { if (A?.auth.currentUser) await deleteUser(A.auth.currentUser); } catch { /* */ } });
+
+  it('guest progress is imported into the new account and visible on another device', async () => {
+    const s = await B.repo.load(B.uid);
+    expect(s.plan?.unit).toBe('ayah');
+    expect(s.surahs[114]?.done).toBe(4);
+    ok('guest → account import: plan (ayah mode) + An-Nas 1–4 created in the cloud and read on device B');
+  });
+  it('a second import never overwrites the cloud', async () => {
+    const r = await A.repo.importLocal(A.uid, { plan: defaultPlan(today), progress: {}, surahs: { 114: { surah: 114, done: 1, startedOn: today, updatedOn: today, todayStart: 0, completedOn: null } } }, today);
+    expect(r).toEqual({ plan: false, pages: 0, surahs: 0 });
+    expect((await B.repo.load(B.uid)).surahs[114].done).toBe(4);
+    ok('re-import is a no-op: cloud plan and surah progress unchanged');
+  });
+  it('ayah session on B continues the surah; A sees it; daily target holds', async () => {
+    const s = await B.repo.load(B.uid);
+    const t = buildDailyTasks(s.plan!, s.progress, today, s.surahs);
+    expect(t.newAyahs).toEqual([]); // imported work counts toward today? no: import keeps todayStart, so 4/4 done today
+    const plan5 = { ...s.plan!, newAyahsPerDay: 8 };
+    await B.repo.savePlan(B.uid, plan5);
+    const s2 = await B.repo.load(B.uid);
+    const t2 = buildDailyTasks(s2.plan!, s2.progress, today, s2.surahs);
+    expect(t2.newAyahs[0]).toEqual({ surah: 114, from: 5, to: 6 });
+    const w = await B.repo.commitSession(B.uid, s2, today, { memorized: [], ratings: {}, ayahs: t2.newAyahs }, newSessionId());
+    expect(w.duplicate).toBe(false);
+    const sa = await A.repo.load(A.uid);
+    expect(sa.surahs[114]).toMatchObject({ done: 6, completedOn: today });
+    expect(sa.surahs[113]?.done).toBe(2);
+    expect(buildDailyTasks(sa.plan!, sa.progress, today, sa.surahs).newAyahs).toEqual([]);
+    ok('ayah session on B (An-Nas 5–6 + Al-Falaq 1–2) seen on A; An-Nas completed; no extra ayahs today');
   });
 });
 

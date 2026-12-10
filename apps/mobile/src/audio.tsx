@@ -86,7 +86,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     toggle: () => dispatch(state.status === 'playing' || state.status === 'loading' ? { type: 'pause' } : { type: 'play' }),
     stop: () => dispatch({ type: 'stop' }),
     retry: () => dispatch({ type: 'retry' }),
-    errorText: state.status === 'error' ? (/timeout|network|connect|host|unable/i.test(state.error ?? '') ? AUDIO_ERROR_AR.offline : AUDIO_ERROR_AR.generic) : null,
+    errorText: state.status === 'error' ? AUDIO_ERROR_AR.offline : null,
   };
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

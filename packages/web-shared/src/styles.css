@@ -1,5 +1,8 @@
 /* Rafiq shared web styles. Colors/spacing come from @rafiq/design-tokens CSS variables. */
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap');
+/* UI font: IBM Plex Sans Arabic (SIL OFL 1.1), bundled — no third-party font requests. */
+@font-face { font-family: 'IBM Plex Sans Arabic'; font-weight: 400; src: url('../../design-tokens/brand/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans Arabic'; font-weight: 600; src: url('../../design-tokens/brand/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans Arabic'; font-weight: 700; src: url('../../design-tokens/brand/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2') format('woff2'); font-display: swap; }
 /* Quran text: bundled Amiri Quran (SIL OFL 1.1, see packages/quran-text/fonts). */
 @font-face { font-family: 'Rafiq Quran'; src: url('../../quran-text/fonts/AmiriQuran-Regular.ttf') format('truetype'); font-display: swap; }
 
@@ -28,7 +31,7 @@ button, input, select, textarea { font: inherit; }
 .rq-top { background: var(--rafiq-green); color: var(--rafiq-onGreen); }
 .rq-top__inner { width: min(1120px, 100%); margin: 0 auto; padding: 14px var(--rafiq-space-xl); display: flex; align-items: center; gap: var(--rafiq-space-xl); flex-wrap: wrap; }
 .rq-brand { display: flex; align-items: center; gap: 12px; }
-.rq-brand__mark { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--rafiq-gold); color: var(--rafiq-green); font-family: var(--rafiq-font-quran); font-size: 28px; line-height: 1; }
+.rq-brand__mark { width: 44px; height: 44px; border-radius: 12px; box-shadow: 0 0 0 1px rgba(233,213,167,.35); }
 .rq-brand__name { font-size: 22px; font-weight: 700; color: #fff; }
 .rq-brand__sub { font-size: 13px; opacity: .8; }
 .rq-nav { display: flex; gap: 4px; margin-inline-start: auto; flex-wrap: wrap; }
@@ -138,3 +141,33 @@ textarea { min-height: 90px; resize: vertical; }
 .rq-error { background: var(--rafiq-dangerSoft); color: var(--rafiq-danger); padding: 10px 12px; border-radius: 8px; font-size: 14px; }
 
 .rq-pagegrid span.inv { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.55) 0 4px, transparent 4px 8px); }
+
+/* ───────── Phase 5: learner experience ───────── */
+.rq-steps { display: flex; gap: 6px; }
+.rq-steps > div { flex: 1; display: grid; gap: 4px; text-align: center; font-size: 12px; color: var(--rafiq-muted); }
+.rq-steps > div::before { content: ''; height: 5px; border-radius: 99px; background: var(--rafiq-line); }
+.rq-steps > div.on { color: var(--rafiq-green); font-weight: 700; }
+.rq-steps > div.done::before, .rq-steps > div.on::before { background: var(--rafiq-green); }
+.rq-passage { background: #fffdf6; border: 1px solid #e8dcb5; border-radius: 16px; padding: 16px 18px; font-family: var(--rafiq-font-quran); font-size: 28px; line-height: 2.1; text-align: center; color: #1e2a24; }
+.rq-passage__basmala { color: var(--rafiq-green); font-size: 24px; }
+.rq-passage .ayah { cursor: pointer; border-radius: 6px; }
+.rq-passage .ayah.on { background: #f6ebcf; color: var(--rafiq-green); }
+.rq-passage .no { font-family: var(--rafiq-font); font-size: 15px; color: var(--rafiq-goldDeep); margin: 0 4px; }
+.rq-passage--hidden { font-family: var(--rafiq-font); font-size: 16px; color: var(--rafiq-muted); }
+.rq-journey { background: linear-gradient(180deg, #1d5a48, #123b2f); color: var(--rafiq-onGreen); border-radius: 22px; padding: 22px 24px; display: grid; gap: 10px; }
+.rq-journey h1 { color: var(--rafiq-gold); font-size: 30px; }
+.rq-journey .flow { display: flex; flex-wrap: wrap; gap: 6px 10px; font-weight: 700; }
+.rq-journey .flow span + span::before { content: '←'; color: var(--rafiq-gold); margin-left: 10px; }
+.rq-journey .rq-btn { justify-self: start; background: var(--rafiq-paper); color: var(--rafiq-green); border-color: var(--rafiq-paper); }
+.rq-pill { display: inline-block; border-radius: 99px; padding: 1px 10px; font-size: 12px; font-weight: 700; background: #eef0ee; color: var(--rafiq-muted); }
+.rq-pill--green { background: var(--rafiq-greenSoft); color: var(--rafiq-green); }
+.rq-pill--gold { background: #f6ebcf; color: var(--rafiq-goldDeep); }
+.rq-bar { height: 8px; border-radius: 99px; background: var(--rafiq-greenSoft); overflow: hidden; }
+.rq-bar > i { display: block; height: 100%; background: var(--rafiq-green); border-radius: 99px; }
+.rq-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.rq-tabs button { background: transparent; border: 0; color: var(--rafiq-onGreen); padding: 8px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; }
+.rq-tabs button[aria-current='page'] { background: rgba(255,255,255,.14); color: var(--rafiq-gold); }
+.rq-choice { display: grid; gap: 8px; }
+.rq-choice button { text-align: right; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--rafiq-line); background: var(--rafiq-paper); cursor: pointer; }
+.rq-choice button[aria-pressed='true'] { border-color: var(--rafiq-green); background: var(--rafiq-greenSoft); font-weight: 700; }
+.rq-local { font-size: 12px; color: var(--rafiq-muted); }
