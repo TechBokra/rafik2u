@@ -7,7 +7,8 @@
 import { describe, expect, it } from 'vitest';
 import { audioReleaseProblems, isLearnerVisible, TAJWEED_LESSONS } from '../src';
 
-const release = process.env.RAFIQ_RELEASE === 'production' ? 'production' : 'internal';
+const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+const release = env.RAFIQ_RELEASE === 'production' ? 'production' : 'internal';
 describe(`release gate (${release})`, () => {
   it('no unapproved audio source in a production release', () => {
     const problems = audioReleaseProblems(release);
