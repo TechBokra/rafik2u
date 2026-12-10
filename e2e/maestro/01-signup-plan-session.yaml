@@ -1,4 +1,4 @@
-# v0.3 flow 1 — guest journey with real audio + microphone, then account creation with guest → cloud import.
+# v0.3 flow 1 — guest journey with real audio + microphone, then account creation and an explicitly confirmed guest → cloud import.
 appId: com.techbokra.rafiq.dev
 ---
 - launchApp:
@@ -90,7 +90,7 @@ appId: com.techbokra.rafiq.dev
 - takeScreenshot: v3-13-mushaf-listening
 - tapOn: { id: "nav-progress" }
 - takeScreenshot: v3-14-progress
-# ── Create an account: local progress is imported (create-only) ──
+# ── Create an account: the app OFFERS to move the device progress (0.3.1: never automatic), we confirm ──
 - tapOn: { id: "nav-more" }
 - tapOn: { id: "more-account" }
 - tapOn: { id: "name" }
@@ -107,6 +107,12 @@ appId: com.techbokra.rafiq.dev
 - scrollUntilVisible: { element: { id: "auth-submit" } }
 - tapOn: { id: "auth-submit" }
 - extendedWaitUntil:
-    visible: ".*نُقل تقدّمك.*"
+    visible: { id: "import-confirm" }
+    timeout: 60000
+- takeScreenshot: v3-15a-import-offer
+- tapOn: { id: "import-confirm" }
+- scrollUntilVisible:
+    element: ".*نُقل تقدّمك.*"
+    direction: DOWN
     timeout: 60000
 - takeScreenshot: v3-15-account-imported

@@ -46,7 +46,7 @@ export function firestoreRepo(db: Firestore, client: 'web' = 'web'): CloudRepo {
     async commitSession(uid, snap, today, input, sessionId): Promise<CommitResult> {
       if (!snap.plan) throw new Error('No plan');
       const plan = snap.plan;
-      const touchedSurahs = [...new Set((input.ayahs ?? []).map(x => x.surah))];
+      const touchedSurahs = [...new Set([...(input.ayahs ?? []).map(x => x.surah), ...Object.keys(input.surahRatings ?? {}).map(Number)])];
       return runTransaction(db, async tx => {
         // 1. Idempotency: a retried submission finds its own session and stops.
         if ((await tx.get(doc(db, paths.sessions(uid), sessionId))).exists()) return { writes: null, duplicate: true };

@@ -12,11 +12,11 @@ import { surahName } from '../quran';
 import { arNum, Back, Body, Btn, Card, Field, Muted, Notice, Pill, Row, Title, Toggle } from '../ui';
 import { GoalEditor, InventoryScreen, ReciterList } from './goal';
 
-type Sub = null | 'reciter' | 'goal' | 'inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
+export type Sub = null | 'reciter' | 'goal' | 'inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
 
-export function MoreScreen() {
+/** The open sub-screen is kept by the Shell, so a reload (e.g. after signing in) returns to the same place. */
+export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   const st = useStore();
-  const [sub, setSub] = useState<Sub>(null);
   const back = () => setSub(null);
   if (sub === 'goal') return <GoalEditor back={back} />;
   if (sub === 'inventory') return <InventoryScreen back={back} />;
@@ -157,4 +157,27 @@ function TesterTools({ back }: { back: () => void }) {
       <Btn small disabled={busy} title="تزوير تقدّم سورة" onPress={() => void expectDenied('تزوير السورة', () => setDoc(doc(clients().db, `users/${uid}/surahs/2`), { surah: 2, done: 286, startedOn: '2026-01-01', updatedOn: '2026-01-01', todayStart: 0, completedOn: '2026-01-01', lastSessionId: 'sxxxxxxxxxxxxxxxxxxxx', updatedAt: new Date() }))} />
       {check && <Notice tone={check.startsWith('✓') ? 'ok' : 'error'}>{check}</Notice>}
     </Card></>;
+}
+
+
+/** Asked once per sign-in when this device holds guest progress that the account does not have yet. Nothing moves without “نقل”. */
+export function ImportOfferCard() {
+  const st = useStore();
+  const [err, setErr] = useState<string | null>(null);
+  const o = st.importOffer;
+  if (!o) return null;
+  const parts = [o.surahsToAdd ? `${arNum(o.surahsToAdd)} سورة` : '', o.pagesToAdd ? `${arNum(o.pagesToAdd)} صفحة` : '', o.planWillBeAdded ? 'هدف الحفظ' : ''].filter(Boolean);
+  const kept = o.surahsAlreadyInAccount + o.pagesAlreadyInAccount;
+  return <Card title="تقدّم محفوظ على هذا الجهاز">
+    <Body>على هذا الجهاز تقدّم سُجّل قبل الدخول: {parts.join(' و')}. هل تريد نقله إلى هذا الحساب ({st.account.kind === 'account' ? st.account.email ?? '' : ''})؟</Body>
+    {kept > 0 && <Muted>{arNum(kept)} عنصرًا موجودة في حسابك من قبل وستبقى كما هي دون استبدال.</Muted>}
+    {o.accountHasPlan && <Muted>هدف الحفظ الموجود في حسابك يبقى كما هو.</Muted>}
+    <Muted>بعد النقل يُحفظ هذا التقدّم في الحساب ويُفرَّغ وضع الضيف على الجهاز، فلا يُعرض لحساب آخر.</Muted>
+    {err && <Notice tone="error">{err}</Notice>}
+    <Row>
+      <Btn testID="import-confirm" kind="primary" title={st.importing ? 'جارٍ النقل…' : 'نقل إلى حسابي'} disabled={st.importing}
+        onPress={async () => { setErr(null); try { await st.confirmImport(); } catch { setErr('لم يكتمل النقل. لم يتغيّر شيء في حسابك، ويمكنك المحاولة مجددًا.'); } }} />
+      <Btn testID="import-decline" kind="ghost" title="احتفظ به على الجهاز فقط" disabled={st.importing} onPress={st.declineImport} />
+    </Row>
+  </Card>;
 }

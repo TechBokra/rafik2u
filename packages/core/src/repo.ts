@@ -48,6 +48,8 @@ export function parseGuest(raw: string | null): Stored {
 
 export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key = GUEST_KEY): StudentRepo & {
   hasData(): Promise<boolean>; markImported(uid: string): Promise<void>; importedTo(): Promise<string | null>; clear(): Promise<void>;
+  /** Move the guest data to a local archive key (kept on the device, never offered again) and reset the guest space. */
+  archiveAndReset(tag: string): Promise<string>;
 } {
   const read = async () => parseGuest(await kv.get(key));
   const write = (s: Stored) => kv.set(key, JSON.stringify(s));
@@ -87,6 +89,13 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
     async markImported(uid) { const s = await read(); await write({ ...s, importedTo: uid }); },
     async importedTo() { return (await read()).importedTo ?? null; },
     async clear() { await kv.remove(key); },
+    async archiveAndReset(tag) {
+      const raw = await kv.get(key);
+      const archiveKey = `${key}.archive.${tag.replace(/[^a-zA-Z0-9_-]/g, '_')}.${Date.now()}`;
+      if (raw) await kv.set(archiveKey, raw);
+      await kv.remove(key);
+      return archiveKey;
+    },
   };
 }
 

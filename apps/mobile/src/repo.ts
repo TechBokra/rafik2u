@@ -49,7 +49,7 @@ export function firestoreRepo(): CloudRepo {
       const { db } = clients();
       const touchedPages = new Set([...input.memorized, ...Object.keys(input.ratings).map(Number)]);
       for (const x of input.ayahs ?? []) for (let a = x.from; a <= x.to; a++) touchedPages.add(pageOfId(ayahIdOf(x.surah, a)));
-      const touchedSurahs = [...new Set((input.ayahs ?? []).map(x => x.surah))];
+      const touchedSurahs = [...new Set([...(input.ayahs ?? []).map(x => x.surah), ...Object.keys(input.surahRatings ?? {}).map(Number)])];
       return runTransaction(db, async tx => {
         if ((await tx.get(doc(db, paths.sessions(uid), sessionId))).exists()) return { writes: null, duplicate: true };
         const daySnap = await tx.get(doc(db, paths.day(uid, today)));

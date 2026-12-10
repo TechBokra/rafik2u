@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { initializeApp, deleteApp, type FirebaseApp } from 'firebase/app';
 import { createUserWithEmailAndPassword, deleteUser, getAuth, signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc, getFirestore, serverTimestamp, setDoc, terminate, updateDoc } from 'firebase/firestore';
-import { defaultPlan, localToday, newSessionId, buildDailyTasks, localRepo, memoryKV } from '@rafiq/core';
+import { addDaysToIsoDate, createLearnerSession, defaultPlan, localToday, newSessionId, buildDailyTasks, localRepo, memoryKV } from '@rafiq/core';
 import { firestoreRepo } from '@rafiq/web-repo';
 
 const cfg = JSON.parse(readFileSync(new URL('../config/firebase-dev.json', import.meta.url), 'utf8'));
@@ -158,6 +158,61 @@ describe.runIf(PHASE === 'web')('live: ayah-based targets and guest → account 
     expect(sa.surahs[113]?.done).toBe(2);
     expect(buildDailyTasks(sa.plan!, sa.progress, today, sa.surahs).newAyahs).toEqual([]);
     ok('ayah session on B (An-Nas 5–6 + Al-Falaq 1–2) seen on A; An-Nas completed; no extra ayahs today');
+  });
+});
+
+describe.runIf(PHASE === 'web')('live 0.3.1: shared device — explicit import, account isolation, ayah-level revision', () => {
+  const mk = () => ({ email: `rafiq.e2e.iso.${Date.now()}.${rand()}@example.com`, password: `E2e-${rand()}${rand()}` });
+  const X = mk(), Y = mk();
+  let cx: Awaited<ReturnType<typeof client>>, cy: Awaited<ReturnType<typeof client>>;
+  const yesterday = addDaysToIsoDate(today, -1);
+  const guest = localRepo(memoryKV(), 'web');
+  beforeAll(async () => {
+    // One shared device: yesterday a guest memorized all of An-Nas (6 ayahs; page 604 not complete) without an account.
+    await guest.savePlan('guest', defaultPlan(yesterday, { unit: 'ayah', newAyahsPerDay: 6, studyDays: [0, 1, 2, 3, 4, 5, 6] }));
+    await guest.commitSession('guest', await guest.load('guest'), yesterday, { memorized: [], ratings: {}, ayahs: [{ surah: 114, from: 1, to: 6 }] }, newSessionId());
+    cx = await client('isoX', X.email, X.password, true);
+    cy = await client('isoY', Y.email, Y.password, true);
+  });
+  afterAll(async () => { for (const c of [cx, cy]) { try { if (c?.auth.currentUser) await deleteUser(c.auth.currentUser); } catch { /* */ } } });
+
+  it('signing in offers the guest progress but writes nothing until confirmed', async () => {
+    const s = createLearnerSession({ guest, cloud: cx.repo, today: () => today });
+    await s.init();
+    await s.setOwner({ kind: 'account', uid: cx.uid });
+    expect(s.state.importOffer).toMatchObject({ uid: cx.uid, surahsToAdd: 1, planWillBeAdded: true });
+    const before = await cx.repo.load(cx.uid);
+    expect(before.plan).toBeNull();
+    expect(before.surahs).toEqual({});
+    await s.confirmImport();
+    const after = await cx.repo.load(cx.uid);
+    expect(after.surahs[114]?.done).toBe(6);
+    expect(await guest.hasData()).toBe(false);
+    results.isolationImport = s.state.lastImport;
+    ok('0.3.1 import: offered on sign-in, nothing written before confirmation, created on confirm, guest space archived');
+  });
+  it('a second account on the same device is offered nothing and sees none of the first account', async () => {
+    const s = createLearnerSession({ guest, cloud: cy.repo, today: () => today });
+    await s.init();
+    await s.setOwner({ kind: 'account', uid: cy.uid });
+    expect(s.state.importOffer).toBeNull();
+    expect(s.snap?.plan).toBeNull();
+    expect(s.snap?.surahs).toEqual({});
+    await expect(getDoc(doc(cy.db, `users/${cx.uid}/surahs/114`))).rejects.toMatchObject({ code: 'permission-denied' });
+    ok('0.3.1 shared device: account Y gets no offer, no data from X; cross-account read denied by live rules');
+  });
+  it('ayah-level revision: the completed short surah is due and its review is accepted by the live rules', async () => {
+    const s = await cx.repo.load(cx.uid);
+    const t = buildDailyTasks(s.plan!, s.progress, today, s.surahs);
+    expect(t.surahReview).toEqual([{ surah: 114, from: 1, to: 6, near: true }]);
+    const w = await cx.repo.commitSession(cx.uid, s, today, { memorized: [], ratings: {}, surahRatings: { 114: 'good' } }, newSessionId());
+    expect(w.duplicate).toBe(false);
+    const s2 = await cx.repo.load(cx.uid);
+    expect(s2.surahs[114]).toMatchObject({ done: 6, review: { rCount: 1, rLast: today } });
+    expect(buildDailyTasks(s2.plan!, s2.progress, today, s2.surahs).surahReview).toEqual([]);
+    // A forged schedule (skipping ahead) is refused.
+    await expect(updateDoc(doc(cx.db, `users/${cx.uid}/surahs/114`), { review: { rStage: 6, rNext: '2099-01-01', rLast: today, rCount: 9, rLapses: 0 } })).rejects.toMatchObject({ code: 'permission-denied' });
+    ok('0.3.1 ayah revision live: An-Nas (page 604 incomplete) reviewed by surah; schedule saved; forged schedule denied');
   });
 });
 

@@ -1,3 +1,4 @@
+import { useStore } from './store';
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react';
 import { AUDIO_ERROR_AR, currentItem, initialQueue, queueReducer, type PlayItem, type QueueState } from '@rafiq/core';
 
@@ -58,7 +59,10 @@ export function usePlayer() { const c = useContext(Ctx); if (!c) throw new Error
  * reloading the page discards it. Each passage keeps at most one take; re-recording replaces it.
  */
 const takes = new Map<string, string>(); // tag → object URL (memory)
-export function WebRecorder({ tag, beforeRecord }: { tag: string; beforeRecord?: () => void }) {
+export function WebRecorder({ tag: unitTag, beforeRecord }: { tag: string; beforeRecord?: () => void }) {
+  // Takes are kept in this tab's memory per data owner, so after switching accounts on a shared
+  // computer one person's recording is never offered to the next.
+  const tag = `${useStore().ownerKey}|${unitTag}`;
   const [url, setUrl] = useState<string | null>(() => takes.get(tag) ?? null);
   const [rec, setRec] = useState<MediaRecorder | null>(null);
   const [secs, setSecs] = useState(0);

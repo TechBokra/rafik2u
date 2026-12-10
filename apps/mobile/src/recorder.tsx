@@ -23,7 +23,24 @@ import { arNum, Btn, Muted, Notice, Row } from './ui';
 export const MAX_RECORDING_MS = 3 * 60 * 1000;
 const MIN_RECORDING_MS = 800;
 
-function recDir() { const d = new Directory(Paths.document, 'rafiq-recordings'); if (!d.exists) d.create({ intermediates: true }); return d; }
+// Recordings are kept per data owner (device guest or one account), so on a shared device one person's
+// recordings are never listed or played under another account. Folder: rafiq-recordings/<owner>/.
+let owner = 'guest';
+const ownerDir = (o: string) => new Directory(Paths.document, 'rafiq-recordings', o.replace(/[^a-zA-Z0-9_-]/g, '_'));
+export function setRecordingOwner(o: string) {
+  owner = o;
+  // 0.3.0 kept recordings directly in rafiq-recordings/: they were made before any account separation, so they
+  // belong to the device guest. Move them once into the guest folder.
+  try {
+    const root = new Directory(Paths.document, 'rafiq-recordings');
+    if (!root.exists) return;
+    const legacy = root.list().filter((x): x is File => x instanceof File);
+    if (!legacy.length) return;
+    const g = ownerDir('guest'); if (!g.exists) g.create({ intermediates: true });
+    for (const f of legacy) f.move(g);
+  } catch { /* leave them; they stay unlisted rather than shown to the wrong owner */ }
+}
+function recDir() { const d = ownerDir(owner); if (!d.exists) d.create({ intermediates: true }); return d; }
 const safe = (tag: string) => tag.replace(/[^0-9a-z-]/gi, '_');
 
 export interface RecordingInfo { uri: string; tag: string; at: number; size: number }

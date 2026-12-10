@@ -64,7 +64,7 @@ export function Home({ start }: { start: () => void }) {
   const t = useMemo(() => buildDailyTasks(plan, snap.progress, today, snap.surahs), [plan, snap, today]);
   const sum = summarize(plan, snap.progress, snap.days.filter(d => d.completed).map(d => d.date), today, snap.surahs);
   const ayahMode = plan.unit === 'ayah';
-  const reviewCount = t.recentReview.length + t.farReview.length;
+  const reviewCount = t.recentReview.length + t.farReview.length + t.surahReview.length;
   const newCount = ayahMode ? t.newAyahs.reduce((n, x) => n + x.to - x.from + 1, 0) : t.newPages.length;
   const cur = t.currentSurah; const curDone = cur ? effectiveSurahDone(cur, snap.surahs, snap.progress) : 0;
   const name = st.account.kind === 'account' ? st.account.displayName : null;
@@ -76,7 +76,7 @@ export function Home({ start }: { start: () => void }) {
       <div className="flow"><span>١. استمع</span><span>٢. احفظ</span><span>٣. سمّع لنفسك</span><span>٤. راجع</span></div>
       <p>{!t.started ? `تبدأ رحلتك يوم ${plan.startDate}.` : !t.isStudyDay ? 'اليوم يوم راحة في جدولك. يمكنك الاستماع والقراءة متى شئت.'
         : newCount === 0 && reviewCount === 0 && doneSome ? 'أتممت ورد اليوم. بارك الله فيك ✓'
-        : `جديد: ${ayahMode ? `${arNum(newCount)} آيات` : `${arNum(newCount)} صفحة`} · مراجعة: ${arNum(reviewCount)} صفحة`}</p>
+        : `جديد: ${ayahMode ? `${arNum(newCount)} آيات` : `${arNum(newCount)} صفحة`} · مراجعة: ${arNum(reviewCount)}`}</p>
       {t.isStudyDay && (newCount > 0 || reviewCount > 0) && <button className="rq-btn" onClick={start}>{doneSome ? 'أكمل ورد اليوم' : 'ابدأ ورد اليوم'}</button>}
     </section>
     {t.surahsCompletedToday.length > 0 && <p className="rq-success">ما شاء الله! أتممت اليوم: {t.surahsCompletedToday.map(n => `سورة ${surahName(n)}`).join('، ')}.{cur ? ` السورة التالية: ${surahName(cur)}.` : ''}</p>}
@@ -106,6 +106,9 @@ export function Session({ close }: { close: () => void }) {
   const reviews = [...t.recentReview.map(p => ({ p, near: true })), ...t.farReview.map(p => ({ p, near: false }))];
   const [step, setStep] = useState(0); const [upTo, setUpTo] = useState<number | null>(null);
   const [ratings, setRatings] = useState<Record<number, Rating>>({});
+  const [surahRatings, setSurahRatings] = useState<Record<number, Rating>>({});
+  const reviewTotal = reviews.length + t.surahReview.length;
+  const ratedCount = Object.keys(ratings).length + Object.keys(surahRatings).length;
   const [pendingId, setPendingId] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const unit = units[0];
@@ -153,17 +156,22 @@ export function Session({ close }: { close: () => void }) {
           <button className="rq-btn rq-btn--ghost" onClick={() => setStep(0)}>ليس بعد — أعد الاستماع</button>
         </div></>}
     </Card> : (t.newAyahTarget + t.newTarget > 0 && <p className="rq-success">أتممت الحفظ الجديد لهذا اليوم ✓</p>)}
-    {reviews.length > 0 && <Card title="المراجعة" aside={<Pill>تقييم ذاتي</Pill>}>
-      <p className="rq-small">استمع أو تلُ كل صفحة من حفظك، ثم قيّم نفسك بصدق: هذا يحدد موعد مراجعتها القادم.</p>
+    {reviewTotal > 0 && <Card title="المراجعة" aside={<Pill>تقييم ذاتي</Pill>}>
+      <p className="rq-small">استمع أو تلُ كل صفحة أو مقطع من حفظك، ثم قيّم نفسك بصدق: هذا يحدد موعد مراجعتها القادم.</p>
       {reviews.map(({ p, near }) => <div key={p} className="rq-task">
         <div className="rq-row"><strong>صفحة {arNum(p)}</strong><Pill tone={near ? 'gold' : undefined}>{near ? 'ربط قريب' : 'مراجعة'}</Pill><span className="rq-small">{pageLabel(p)}</span></div>
         {pageSegments(p).map(x => <Listen key={x.surah} {...x} compact />)}
         <div className="rq-seg">{(['good', 'hard', 'forgot'] as Rating[]).map(r => <button key={r} aria-pressed={ratings[p] === r} onClick={() => setRatings(x => ({ ...x, [p]: r }))}>{RATING_LABELS_AR[r]}</button>)}</div>
       </div>)}
-      <button className="rq-btn rq-btn--primary" disabled={busy || !Object.keys(ratings).length} onClick={async () => { if (await commit({ memorized: [], ratings })) setRatings({}); }}>
-        {busy ? 'جارٍ الحفظ…' : `حفظ المراجعة (${arNum(Object.keys(ratings).length)}/${arNum(reviews.length)})`}</button>
+      {t.surahReview.map(x => <div key={`s${x.surah}`} className="rq-task" data-testid={`surah-review-${x.surah}`}>
+        <div className="rq-row"><strong>{segLabel(x)}</strong><Pill tone={x.near ? 'gold' : undefined}>{x.near ? 'ربط قريب' : 'مراجعة'}</Pill></div>
+        <Listen surah={x.surah} from={x.from} to={x.to} compact />
+        <div className="rq-seg">{(['good', 'hard', 'forgot'] as Rating[]).map(r => <button key={r} aria-pressed={surahRatings[x.surah] === r} onClick={() => setSurahRatings(v => ({ ...v, [x.surah]: r }))}>{RATING_LABELS_AR[r]}</button>)}</div>
+      </div>)}
+      <button className="rq-btn rq-btn--primary" disabled={busy || !ratedCount} onClick={async () => { if (await commit({ memorized: [], ratings, surahRatings })) { setRatings({}); setSurahRatings({}); } }}>
+        {busy ? 'جارٍ الحفظ…' : `حفظ المراجعة (${arNum(ratedCount)}/${arNum(reviewTotal)})`}</button>
     </Card>}
-    {!unit && !reviews.length && <Card title="انتهى ورد اليوم"><p>بارك الله فيك. استمع إلى ما حفظته متى شئت من «المصحف».</p><button className="rq-btn rq-btn--primary" onClick={close}>العودة للرئيسية</button></Card>}
+    {!unit && !reviewTotal && <Card title="انتهى ورد اليوم"><p>بارك الله فيك. استمع إلى ما حفظته متى شئت من «المصحف».</p><button className="rq-btn rq-btn--primary" onClick={close}>العودة للرئيسية</button></Card>}
   </>;
 }
 
@@ -214,7 +222,8 @@ export function Progress({ openPage }: { openPage: (p: number) => void }) {
     <Card title="آخر الأيام">{snap.sessions.length === 0 ? <p className="rq-muted">لم تسجّل شيئًا بعد.</p> : <ul className="rq-list">{snap.sessions.slice(0, 10).map(x => <li key={x.id}><div>
       <div className="rq-list__t">{x.date} · {x.client === 'android' ? 'أندرويد' : 'ويب'}</div>
       <div className="rq-list__s">{[...(x.newAyahs ?? []).map(a => `حفظ ${segLabel(a)}`), ...(x.newPages.length && !(x.newAyahs ?? []).length ? [`حفظ صفحة ${x.newPages.map(arNum).join('، ')}`] : []),
-        ...(Object.keys(x.ratings).length ? [`مراجعة: ${Object.entries(x.ratings).map(([p, r]) => `${arNum(p)} (${RATING_LABELS_AR[r as Rating] ?? r})`).join('، ')}`] : [])].join(' · ') || '—'}</div>
+        ...(Object.keys(x.ratings).length ? [`مراجعة: ${Object.entries(x.ratings).map(([p, r]) => `${arNum(p)} (${RATING_LABELS_AR[r as Rating] ?? r})`).join('، ')}`] : []),
+        ...(Object.keys(x.surahRatings ?? {}).length ? [`مراجعة سور: ${Object.entries(x.surahRatings ?? {}).map(([n, r]) => `${surahName(Number(n))} (${RATING_LABELS_AR[r as Rating] ?? r})`).join('، ')}`] : [])].join(' · ') || '—'}</div>
     </div></li>)}</ul>}</Card>
   </>;
 }
@@ -266,9 +275,9 @@ function Reciters() {
 }
 
 // ─────────────── More ───────────────
-type Sub = null | 'account' | 'reciter' | 'goal' | 'inventory' | 'tajweed' | 'about';
-export function More() {
-  const st = useStore(); const [sub, setSub] = useState<Sub>(null);
+export type Sub = null | 'account' | 'reciter' | 'goal' | 'inventory' | 'tajweed' | 'about';
+export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
+  const st = useStore();
   const back = <button className="rq-btn rq-btn--ghost" style={{ justifySelf: 'start' }} onClick={() => setSub(null)}>→ رجوع</button>;
   if (sub === 'account') return <>{back}<Account /></>;
   if (sub === 'reciter') return <>{back}<Card title="القارئ"><Reciters /></Card></>;
@@ -355,4 +364,28 @@ function About() {
     <p className="rq-small"><strong>الخطوط:</strong> Amiri Quran و IBM Plex Sans Arabic (SIL Open Font License 1.1). الشعار تصميم أصلي لرفيق.</p>
     <p className="rq-small"><strong>الخصوصية:</strong> بدون حساب يبقى كل شيء في متصفحك. مع حساب يُحفظ تقدّمك فقط. التسجيلات الصوتية لا تُحفظ على الويب ولا تُرفع. لا يوجد تقييم آلي للتلاوة أو التجويد.</p>
   </div></Card>;
+}
+
+
+/** Shown after sign-in when this browser holds guest progress the account lacks. Nothing moves without explicit confirmation. */
+export function ImportOffer() {
+  const st = useStore();
+  const [err, setErr] = useState<string | null>(null);
+  const o = st.importOffer;
+  if (!o) return null;
+  const parts = [o.surahsToAdd ? `${arNum(o.surahsToAdd)} سورة` : '', o.pagesToAdd ? `${arNum(o.pagesToAdd)} صفحة` : '', o.planWillBeAdded ? 'هدف الحفظ' : ''].filter(Boolean);
+  const kept = o.surahsAlreadyInAccount + o.pagesAlreadyInAccount;
+  return <section className="rq-card" data-testid="import-offer" aria-live="polite">
+    <div className="rq-card__head"><h2>تقدّم محفوظ في هذا المتصفح</h2></div>
+    <p>في هذا المتصفح تقدّم سُجّل قبل الدخول: {parts.join(' و')}. هل تريد نقله إلى هذا الحساب{st.account.kind === 'account' && st.account.email ? ` (${st.account.email})` : ''}؟</p>
+    {kept > 0 && <p className="rq-muted">{arNum(kept)} عنصرًا موجودة في حسابك من قبل وستبقى كما هي دون استبدال.</p>}
+    {o.accountHasPlan && <p className="rq-muted">هدف الحفظ الموجود في حسابك يبقى كما هو.</p>}
+    <p className="rq-muted">بعد النقل يُحفظ التقدّم في الحساب ويُفرَّغ وضع الضيف في هذا المتصفح، فلا يُعرض لحساب آخر.</p>
+    {err && <p className="rq-error">{err}</p>}
+    <div className="rq-row">
+      <button className="rq-btn rq-btn--primary" data-testid="import-confirm" disabled={st.importing}
+        onClick={async () => { setErr(null); try { await st.confirmImport(); } catch { setErr('لم يكتمل النقل. لم يتغيّر شيء في حسابك، ويمكنك المحاولة مجددًا.'); } }}>{st.importing ? 'جارٍ النقل…' : 'نقل إلى حسابي'}</button>
+      <button className="rq-btn rq-btn--ghost" data-testid="import-decline" disabled={st.importing} onClick={st.declineImport}>احتفظ به في هذا المتصفح فقط</button>
+    </div>
+  </section>;
 }
