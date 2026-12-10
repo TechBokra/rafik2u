@@ -10,7 +10,7 @@
 |---|---|---|
 | Updated roadmap (individual learner) | ✅ | `docs/ROADMAP.md` |
 | Mobile UX + visual identity | ✅ | §1; `packages/design-tokens/brand/`; UX preview artifact |
-| Functional Android APK v0.3.0 | ✅ built and on App Distribution (no testers): 0.3.0 (114), release `1pe6vhl2rbfb0`, plus later rebuilds with higher version codes from CI-only changes | `docs/APK-DOWNLOAD-ar.md` |
+| Functional Android APK v0.3.0 | ✅ built and on App Distribution (no testers): 0.3.0 (114), release `1pe6vhl2rbfb0`; latest 0.3.0 (115) from run 48553887810 (CI-only changes, emulator e2e passed again) | `docs/APK-DOWNLOAD-ar.md` |
 | Updated student web portal | ✅ live | https://rafiq-dev-techbokra.web.app |
 | Updated admin portal | ✅ live | https://rafiq-dev-techbokra-admin.web.app |
 | Audio and microphone functional test results | ✅ emulator / CI (physical device pending) | §3, §4, §7 |
