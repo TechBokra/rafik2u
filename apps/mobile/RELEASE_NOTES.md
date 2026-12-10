@@ -3,6 +3,14 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.3.1 — تثبيت النسخة التجريبية الأولى (development)
+- Review of ayahs and short surahs: ayahs memorized in ayah mode are now reviewed even when their page is not complete (e.g. An-Nas, or the first ayahs of a long surah), on their own spaced schedule, sharing the daily review limit, never twice (pages already tracked are reviewed as pages). Existing history is kept.
+- Moving progress into an account is now always your choice: after signing in, Rafiq shows what it would add and asks «نقل إلى حسابي» or «احتفظ به على الجهاز فقط». Nothing in the account is ever overwritten. After moving, the device's guest progress is archived so it cannot be offered to another account.
+- Safer shared devices: switching accounts or signing out never shows or saves another account's data; saving waits until the right account has loaded; recordings are kept separately for each account and for the guest.
+- After signing in, the app returns to the screen you were on.
+- Audio sources: each now has its own rights record; internal testing only until permissions are approved.
+- Not in this build (planned): background/lock-screen listening, offline downloads, offline saving with an account, reminders.
+
 ## 0.3.0 — رفيقك الشخصي في الحفظ والمراجعة (development)
 - New look: original Rafiq logo, app icon and splash screen; simpler navigation (اليوم · المصحف · تقدّمي · المزيد) and plain-language wording.
 - Start without an account: reading, listening, memorizing and recording all work on the device. Create an account later to sync with the web; your local progress is moved into the account without overwriting anything.
