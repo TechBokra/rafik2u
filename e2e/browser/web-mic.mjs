@@ -76,8 +76,15 @@ async function guestToRecorder(page, checkRestricted = false) {
 
 // 4. Permission denied
 {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-fake-device-for-media-stream', '--deny-permission-prompts'] });
+  // Deterministic denial: headless Chromium in CI does not reliably honour --deny-permission-prompts, so the page's
+  // getUserMedia rejects exactly as a browser denial does (DOMException NotAllowedError). This tests the app's
+  // handling and guidance; the real browser prompt is covered by the physical/desktop checklist.
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-fake-device-for-media-stream'] });
   const ctx = await browser.newContext({ locale: 'ar-EG' });
+  await ctx.addInitScript(() => {
+    const deny = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
+    if (navigator.mediaDevices) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: deny, configurable: true });
+  });
   const page = await ctx.newPage();
   await guestToRecorder(page);
   await page.getByTestId('rec-start').click();
