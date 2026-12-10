@@ -10,13 +10,18 @@
  *    and what already exists (create-only: existing account progress is never overwritten).
  *  - After a successful import the guest data is archived on the device and the guest space reset,
  *    so the same guest progress can never be offered to (or imported into) another account.
- *  - Guest data already imported by 0.3.0's automatic import is archived at start-up for the same reason.
+ *  - 0.3.2: the import is journaled with the guest data (started → committed → finalized). A confirmed
+ *    import always goes to the account that confirmed it, even if the learner switches accounts meanwhile;
+ *    claimed data is never offered to another account; a failed import resumes for the same account; the
+ *    guest space is reset only if it still holds exactly what was imported (compare-and-swap), so guest
+ *    work done in the meantime is never lost; failed archive/reset steps are retried at start-up.
  */
 import type { SessionInput } from './studentData';
 import { buildImport } from './studentData';
 import type { MemorizationPlan } from './memorization';
 import type { CommitResult, StudentRepo, StudentSnapshot } from './repo';
 import type { localRepo } from './repo';
+import { guestDataHash } from './repo';
 
 export type GuestRepo = ReturnType<typeof localRepo>;
 export interface CloudRepo extends StudentRepo {
@@ -26,6 +31,8 @@ export interface CloudRepo extends StudentRepo {
 export interface ImportPreview {
   /** Account the preview was computed for (a preview is never applied to another account). */
   uid: string;
+  /** A previous confirmed import into this account did not finish; confirming resumes it. */
+  resume: boolean;
   pagesToAdd: number;
   pagesAlreadyInAccount: number;
   surahsToAdd: number;
@@ -63,6 +70,7 @@ export interface LearnerSessionDeps {
 export function createLearnerSession(deps: LearnerSessionDeps) {
   let state: LearnerState = { owner: { kind: 'guest' }, epoch: 0, snap: null, loadError: null, importOffer: null, importing: false, lastImport: null, guestArchived: false };
   let snapOwner: string | null = null;
+  let inFlight = false;
   const set = (p: Partial<LearnerState>) => { state = { ...state, ...p }; deps.onChange?.(state); };
   const repoFor = (o: Owner): StudentRepo => (o.kind === 'account' && deps.cloud ? deps.cloud : deps.guest);
   const uidFor = (o: Owner) => (o.kind === 'account' ? o.uid : 'guest');
@@ -83,15 +91,18 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
   async function computeOffer(): Promise<void> {
     const { owner, epoch } = state;
     if (owner.kind !== 'account' || !deps.cloud) return;
-    if (!(await deps.guest.hasData()) || (await deps.guest.importedTo())) return;
+    if (!(await deps.guest.hasData())) return;
+    const journal = await deps.guest.importState();
+    if (journal && journal.to !== owner.uid) return;            // claimed by another account: never offered here
     const [local, cloud] = await Promise.all([deps.guest.load('guest'), deps.cloud.load(owner.uid)]);
     if (!same(epoch)) return;
     const im = buildImport(local, cloud, deps.today());
     const localPages = Object.keys(local.progress).length, localSurahs = Object.keys(local.surahs).length;
-    if (!im.pages.length && !im.surahs.length && !im.plan) return; // nothing new to add
+    const resume = journal?.phase === 'started';
+    if (!resume && !im.pages.length && !im.surahs.length && !im.plan) return; // nothing new to add
     set({
       importOffer: {
-        uid: owner.uid,
+        uid: owner.uid, resume,
         pagesToAdd: im.pages.length, pagesAlreadyInAccount: localPages - im.pages.length,
         surahsToAdd: im.surahs.length, surahsAlreadyInAccount: localSurahs - im.surahs.length,
         planWillBeAdded: !!im.plan, accountHasPlan: !!cloud.plan,
@@ -99,15 +110,29 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
     });
   }
 
+  /** Finish a committed import: reset the guest space only if it is unchanged since the import. Retried safely. */
+  async function finalize(): Promise<'reset' | 'changed' | 'none' | 'failed'> {
+    const j = await deps.guest.importState().catch(() => null);
+    if (!j || j.phase !== 'committed' || !j.hash) return 'none';
+    try {
+      const r = await deps.guest.archiveAndResetIf(j.hash, j.to);
+      if (r === 'changed') {
+        // Guest work happened after the import. Keep it visible; it stays claimed by the same account and is
+        // offered to it as a new (create-only) import. Re-base the journal so a later import can finalize.
+        await deps.guest.setImportState({ ...j, hash: '' });
+      }
+      return r === 'empty' ? 'none' : r;
+    } catch { return 'failed'; }
+  }
+
   const api = {
     get state() { return state; },
     /** Data for the screen, or null if it does not belong to the current owner. */
     get snap(): StudentSnapshot | null { return snapOwner === ownerKey(state.owner) ? state.snap : null; },
 
-    /** Start-up: archive guest data already imported by 0.3.0 (never offer it to another account), then load. */
+    /** Start-up: finish any interrupted import (archive/reset retry), then load. */
     async init(): Promise<void> {
-      const importedTo = await deps.guest.importedTo();
-      if (importedTo) { await deps.guest.archiveAndReset(`legacy-${importedTo}`); }
+      await finalize();
       await load();
     },
 
@@ -144,23 +169,43 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
       return n;
     },
 
-    /** Explicit confirmation of the offered import (create-only), for the account the offer was made for. */
+    /**
+     * Explicit confirmation of the offered import (create-only), for the account the offer was made for.
+     * Once the journal is written the import is bound to that account; switching accounts afterwards does
+     * not redirect it. Failures leave the journal 'started' so the same account can resume.
+     */
     async confirmImport(): Promise<{ pages: number; surahs: number; plan: boolean }> {
       const offer = state.importOffer; const { owner, epoch } = state;
       if (!offer || owner.kind !== 'account' || owner.uid !== offer.uid || !deps.cloud) throw new OwnerChangedError();
-      if (state.importing) throw new Error('Import already running');
+      if (inFlight) throw new Error('Import already running');
+      inFlight = true;
       set({ importing: true });
       try {
+        const existing = await deps.guest.importState();
+        if (existing && existing.to !== offer.uid) throw new OwnerChangedError();
         const local = await deps.guest.load('guest');
-        if (!same(epoch)) throw new OwnerChangedError();
+        if (!same(epoch)) throw new OwnerChangedError();       // nothing written yet: safe to abort
+        await deps.guest.setImportState({ to: offer.uid, phase: 'started', hash: guestDataHash(local), at: deps.today() });
         const r = await deps.cloud.importLocal(offer.uid, local, deps.today());
-        // The guest progress now lives in this account: archive it so no other account is ever offered it.
-        await deps.guest.archiveAndReset(offer.uid);
-        if (same(epoch)) { set({ importOffer: null, lastImport: r, guestArchived: true }); await load(); }
+        await deps.guest.setImportState({ to: offer.uid, phase: 'committed', hash: guestDataHash(local), at: deps.today() });
+        const fin = await finalize();
+        if (same(epoch)) { set({ importOffer: null, lastImport: r, guestArchived: fin === 'reset' }); await load(); }
         return r;
       } finally {
+        inFlight = false;
         if (same(epoch)) set({ importing: false });
       }
+    },
+    /** Retry finishing an interrupted import (e.g. after a storage error). */
+    finalizeImport: finalize,
+    /**
+     * Release a claim from an import that never completed ('started'), by the learner's explicit choice.
+     * Items already created in that account stay there (create-only); the guest keeps all its data.
+     */
+    async releaseUnfinishedImport(): Promise<void> {
+      const j = await deps.guest.importState();
+      if (j?.phase === 'started') await deps.guest.setImportState(null);
+      await computeOffer().catch(() => undefined);
     },
     /** Keep the guest progress on this device only (asked again next time an account signs in). */
     declineImport(): void { set({ importOffer: null }); },

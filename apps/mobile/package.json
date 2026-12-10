@@ -1,7 +1,7 @@
 {
   "name": "@rafiq/mobile",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.3.2",
   "main": "index.ts",
   "scripts": {
     "start": "expo start --dev-client",

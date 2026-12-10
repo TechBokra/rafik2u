@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 /**
- * Grant or revoke the teacher/admin custom claim. This is the ONLY supported way to
+ * Grant or revoke the admin or tester custom claim (teacher is archived and grants no access).
+ * tester (0.3.2): allows Quran audio playback on the public dev web portal while audio rights are unapproved.
+ * This is the ONLY supported way to
  * give elevated roles; the apps and Firestore rules never let users assign them.
  *
  *   Emulator:  npm run grant-role -- --emulator --uid <UID> --role teacher
  *   Dev:       npm run grant-role -- --project rafiq-dev-<id> --uid <UID> --role admin --confirm
+ *   Tester:    npm run grant-role -- --project rafiq-dev-<id> --uid <UID> --role tester --confirm
  *   Revoke:    add --revoke
  *
  * Dev usage relies on Application Default Credentials of an approved operator
@@ -25,7 +28,7 @@ const project = emulator ? 'demo-rafiq' : opt('project');
 
 function fail(msg) { console.error(`grant-role: ${msg}`); process.exit(2); }
 if (!uid) fail('--uid is required');
-if (!['teacher', 'admin'].includes(role)) fail('--role must be teacher or admin');
+if (!['teacher', 'admin', 'tester'].includes(role)) fail('--role must be admin or tester (teacher is archived)');
 if (!project) fail('pass --emulator or --project rafiq-dev-<id>');
 if (emulator) {
   process.env.FIREBASE_AUTH_EMULATOR_HOST ||= '127.0.0.1:9099';

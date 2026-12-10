@@ -33,3 +33,19 @@ test('grants and revokes teacher claim on the Auth emulator', async () => {
   execFileSync(process.execPath, [script, '--emulator', '--uid', localId, '--role', 'teacher', '--revoke']);
   assert.deepEqual((await auth.getUser(localId)).customClaims ?? {}, {});
 });
+
+test('grants and revokes the tester claim (dev-portal audio allowlist) and rejects unknown roles', async () => {
+  const res = await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: `tester${Date.now()}@example.invalid`, password: 'demo-password-1', returnSecureToken: true }),
+  });
+  const { localId } = await res.json();
+  execFileSync(process.execPath, [script, '--emulator', '--uid', localId, '--role', 'tester']);
+  const { getApps, initializeApp: init } = await import('firebase-admin/app');
+  const app = getApps().find(a => a.name === 'verify-tester') ?? init({ projectId: 'demo-rafiq' }, 'verify-tester');
+  const auth = getAuth(app);
+  assert.deepEqual((await auth.getUser(localId)).customClaims, { tester: true });
+  execFileSync(process.execPath, [script, '--emulator', '--uid', localId, '--role', 'tester', '--revoke']);
+  assert.deepEqual((await auth.getUser(localId)).customClaims ?? {}, {});
+  assert.throws(() => execFileSync(process.execPath, [script, '--emulator', '--uid', localId, '--role', 'superuser'], { stdio: 'pipe' }));
+});

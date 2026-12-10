@@ -15,18 +15,18 @@ describe('ayah-level revision (0.3.1)', () => {
   it('a completed short surah on an incomplete page is reviewed (An-Nas on page 604)', () => {
     const surahs = { 114: S(114, 6, '2026-12-08', { completedOn: '2026-12-08' }) };
     const t = buildDailyTasks(plan(), {}, D, surahs);
-    expect(t.surahReview).toEqual([{ surah: 114, from: 1, to: 6, near: true }]); // within recentDays (5)
+    expect(t.surahReview).toMatchObject([{ surah: 114, from: 1, to: 6, near: true }]); // within recentDays (5)
     expect(t.recentReview).toEqual([]); expect(t.farReview).toEqual([]);        // page 604 not tracked yet
   });
   it('a partially memorized page is reviewed through its surah unit', () => {
     const t = buildDailyTasks(plan({ direction: 'forward', scope: { fromPage: 582, toPage: 583 } }), {}, D, { 78: S(78, 12, '2026-12-09') });
-    expect(t.surahReview).toEqual([{ surah: 78, from: 1, to: 12, near: true }]);
+    expect(t.surahReview).toMatchObject([{ surah: 78, from: 1, to: 12, near: true }]);
   });
   it('after the recent window it becomes spaced review on its own schedule', () => {
     const p = plan();
     const x = S(114, 6, '2026-11-20', { completedOn: '2026-11-20' });
     expect(surahReviewOf(p, x).rNext).toBe('2026-11-21'); // default: one interval after memorizing
-    expect(buildDailyTasks(p, {}, D, { 114: x }).surahReview).toEqual([{ surah: 114, from: 1, to: 6, near: false }]);
+    expect(buildDailyTasks(p, {}, D, { 114: x }).surahReview).toMatchObject([{ surah: 114, from: 1, to: 6, near: false }]);
     const reviewed = reviewSurah(p, x, 'good', D);
     expect(reviewed.review).toMatchObject({ rStage: 1, rLast: D, rCount: 1, rLapses: 0, rNext: '2026-12-13' });
     expect(buildDailyTasks(p, {}, D, { 114: reviewed }).surahReview).toEqual([]);            // reviewed today
@@ -50,7 +50,7 @@ describe('ayah-level revision (0.3.1)', () => {
   it('ayahs memorized today are not reviewed today; older ones of the same surah are', () => {
     const s = S(78, 10, D, { startedOn: '2026-12-08', todayStart: 6 });
     const t = buildDailyTasks(plan({ direction: 'forward', scope: { fromPage: 582, toPage: 583 } }), {}, D, { 78: s });
-    expect(t.surahReview).toEqual([{ surah: 78, from: 1, to: 6, near: true }]);
+    expect(t.surahReview).toMatchObject([{ surah: 78, from: 1, to: 6, near: true }]);
     expect(buildDailyTasks(plan(), {}, D, { 114: S(114, 3, D) }).surahReview).toEqual([]);
   });
   it('far surah reviews share the daily review cap with pages', () => {

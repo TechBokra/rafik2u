@@ -73,16 +73,16 @@ describe('learner session: guest progress and account isolation', () => {
     expect(await guest.hasData()).toBe(true);
   });
 
-  it('guest data auto-imported by 0.3.0 is archived at start-up and never offered again', async () => {
+  it('guest data auto-imported by 0.3.0 stays visible to the guest and is never offered to another account', async () => {
     const guest = await guestWithProgress(); await guest.markImported('A');
     const { cloud } = fakeCloud();
     const s = createLearnerSession({ guest, cloud, today: () => D });
     await s.init();
-    expect(await guest.hasData()).toBe(false);
+    expect(await guest.hasData()).toBe(true);                 // 0.3.2: not hidden in an archive
+    expect(s.snap?.surahs[114]?.done).toBe(5);
     await s.setOwner({ kind: 'account', uid: 'B' });
     expect(s.state.importOffer).toBeNull();
   });
-
   it('a preview made for one account cannot be applied to another', async () => {
     const guest = await guestWithProgress(); const { cloud, imported } = fakeCloud();
     const s = createLearnerSession({ guest, cloud, today: () => D });

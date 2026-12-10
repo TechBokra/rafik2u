@@ -184,8 +184,8 @@ export function SessionScreen({ close }: { close: () => void }) {
       </View>)}
       {/* 0.3.1: ayahs memorized in ayah mode (short surahs, partial pages) are reviewed by surah until their page is complete. */}
       {surahReviews.map(x => <View key={`s${x.surah}`} style={{ gap: 8, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.line }}>
-        <Row><Body bold>{segLabel(x)}</Body><Pill tone={x.near ? 'gold' : 'muted'} label={x.near ? 'ربط قريب' : 'مراجعة'} /></Row>
-        <ListenControls surah={x.surah} from={x.from} to={x.to} compact />
+        <Row><Body bold>{x.segments.map(segLabel).join('، ')}</Body><Pill tone={x.near ? 'gold' : 'muted'} label={x.near ? 'ربط قريب' : 'مراجعة'} /></Row>
+        {x.segments.map(g => <ListenControls key={`${g.from}`} surah={g.surah} from={g.from} to={g.to} compact />)}
         <Row>{(['good', 'hard', 'forgot'] as Rating[]).map(r => <Toggle key={r} testID={`rate-s${x.surah}-${r}`} tone={r} title={RATING_LABELS_AR[r]} selected={surahRatings[x.surah] === r} onPress={() => setSurahRatings(v => ({ ...v, [x.surah]: r }))} />)}</Row>
       </View>)}
       <Btn testID="save-review" kind="primary" disabled={busy || ratedCount === 0} title={busy ? 'جارٍ الحفظ…' : `حفظ المراجعة (${arNum(ratedCount)}/${arNum(reviewTotal)})`}

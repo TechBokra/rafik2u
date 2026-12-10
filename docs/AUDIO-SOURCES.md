@@ -90,7 +90,14 @@ The registration steps are in `docs/QURAN-FOUNDATION-REGISTRATION.md`.
 3. `npm run release-gate` (in `packages/core`) with `RAFIQ_RELEASE=production` fails while any catalogue source is unapproved. The dev-preview CI shows the gate's state on every run; it is expected to block today.
 4. Dev builds (`internal`) keep the full verified catalogue for testing.
 
-**Public dev portal.** `rafiq-dev-techbokra.web.app` is reachable by anyone with the link. It has `X-Robots-Tag: noindex, nofollow` and, since 0.3.1, a `robots.txt` that disallows crawling. It is not linked from anywhere. Because it streams unapproved sources, see the recommendation in RAFIQ-09 §3.
+**Public dev portal (0.3.2: actual access control, not just noindex).** The student web portal is reachable by anyone with the link, so its build runs in `allowlist` audio mode (`configureAudioAccess`).
+- **Who may listen:** only accounts that carry the server-granted `tester` (or `admin`) custom claim. The owner grants it with `firebase/scripts/grant-role.mjs --role tester --confirm`, using approved operator credentials. Users cannot assign it to themselves, and no new Firestore write path was added.
+- **Everyone else:** guests and other accounts see a notice instead of the listen buttons, and the app never forms an audio URL for them. `ayahUrl` throws, which is unit-tested. The browser e2e checks that a guest session makes no request to any Quran audio host.
+- **Still open to everyone:** reading, memorizing and recording.
+- **Limits:**
+  - This is a portal-level control. The audio files themselves stay public on their hosts, which Rafiq does not control.
+  - A newly granted claim takes effect after the tester signs in again, or within about an hour when the ID token refreshes.
+- **Android:** internal APKs are distributed privately to named testers, so they keep `open` access.
 
 ## 4. Runtime behaviour
 

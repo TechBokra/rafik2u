@@ -99,12 +99,18 @@ export function WebRecorder({ tag: unitTag, beforeRecord }: { tag: string; befor
   const remove = () => { play.current?.pause(); const u = takes.get(tag); if (u) URL.revokeObjectURL(u); takes.delete(tag); setUrl(null); setMsg({ tone: 'ok', t: 'حُذف التسجيل.' }); };
   return <div className="rq-stack">
     <div className="rq-row">
-      {!rec ? <button className="rq-btn rq-btn--primary" onClick={() => void start()}>{url ? '● أعد التسجيل' : '● سجّل تلاوتي'}</button>
-        : <button className="rq-btn" onClick={stop}>■ إيقاف ({secs} ث)</button>}
-      {url && !rec && <button className="rq-btn" onClick={() => { if (!play.current) play.current = new Audio(); play.current.src = url; void play.current.play(); }}>▶ استمع لتسجيلي</button>}
-      {url && !rec && <button className="rq-btn rq-btn--ghost" onClick={remove}>حذف</button>}
+      {!rec ? <button className="rq-btn rq-btn--primary" data-testid="rec-start" onClick={() => void start()}>{url ? '● أعد التسجيل' : '● سجّل تلاوتي'}</button>
+        : <button className="rq-btn" data-testid="rec-stop" onClick={stop}>■ إيقاف ({secs} ث)</button>}
+      {url && !rec && <button className="rq-btn" data-testid="rec-play" onClick={() => {
+        if (!play.current) play.current = new Audio();
+        const a = play.current; a.src = url;
+        a.onplaying = () => setMsg({ tone: 'ok', t: 'يُشغَّل تسجيلك…' });
+        a.onerror = () => setMsg({ tone: 'err', t: 'تعذّر تشغيل التسجيل.' });
+        void a.play().catch(() => setMsg({ tone: 'err', t: 'تعذّر تشغيل التسجيل.' }));
+      }}>▶ استمع لتسجيلي</button>}
+      {url && !rec && <button className="rq-btn rq-btn--ghost" data-testid="rec-delete" onClick={remove}>حذف</button>}
     </div>
-    {msg && <p className={msg.tone === 'err' ? 'rq-error' : msg.tone === 'ok' ? 'rq-success' : 'rq-note'}>{msg.t}</p>}
+    {msg && <p data-testid="rec-status" className={msg.tone === 'err' ? 'rq-error' : msg.tone === 'ok' ? 'rq-success' : 'rq-note'}>{msg.t}</p>}
     <p className="rq-local">التسجيل خاص بك: يبقى في هذه الصفحة فقط ولا يُرفع. لا يوجد تقييم آلي للتلاوة.</p>
   </div>;
 }

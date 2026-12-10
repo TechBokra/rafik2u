@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  attributionAr, AUDIO_HOST_CREDIT, buildDailyTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
+  attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
   learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
   validatePlan, WEEKDAYS_AR, type AyahSegment, type MemorizationPlan, type Rating, type SessionInput,
 } from '@rafiq/core';
@@ -39,6 +39,7 @@ export function Listen({ surah, from, to, compact }: { surah: number; from: numb
   const label = segLabel({ surah, from, to });
   const mine = p.label === label && p.state.items.length > 0;
   const status = mine ? p.state.status : 'idle';
+  if (!st.canListen) return <p className="rq-note" data-testid="audio-restricted">{AUDIO_RESTRICTED_AR}</p>;
   return <div className="rq-stack">
     <div className="rq-row">
       {status === 'idle' || status === 'ended'
@@ -164,8 +165,8 @@ export function Session({ close }: { close: () => void }) {
         <div className="rq-seg">{(['good', 'hard', 'forgot'] as Rating[]).map(r => <button key={r} aria-pressed={ratings[p] === r} onClick={() => setRatings(x => ({ ...x, [p]: r }))}>{RATING_LABELS_AR[r]}</button>)}</div>
       </div>)}
       {t.surahReview.map(x => <div key={`s${x.surah}`} className="rq-task" data-testid={`surah-review-${x.surah}`}>
-        <div className="rq-row"><strong>{segLabel(x)}</strong><Pill tone={x.near ? 'gold' : undefined}>{x.near ? 'ربط قريب' : 'مراجعة'}</Pill></div>
-        <Listen surah={x.surah} from={x.from} to={x.to} compact />
+        <div className="rq-row"><strong>{x.segments.map(segLabel).join('، ')}</strong><Pill tone={x.near ? 'gold' : undefined}>{x.near ? 'ربط قريب' : 'مراجعة'}</Pill></div>
+        {x.segments.map(g => <Listen key={g.from} surah={g.surah} from={g.from} to={g.to} compact />)}
         <div className="rq-seg">{(['good', 'hard', 'forgot'] as Rating[]).map(r => <button key={r} aria-pressed={surahRatings[x.surah] === r} onClick={() => setSurahRatings(v => ({ ...v, [x.surah]: r }))}>{RATING_LABELS_AR[r]}</button>)}</div>
       </div>)}
       <button className="rq-btn rq-btn--primary" disabled={busy || !ratedCount} onClick={async () => { if (await commit({ memorized: [], ratings, surahRatings })) { setRatings({}); setSurahRatings({}); } }}>
@@ -181,6 +182,7 @@ export function Mushaf() {
   const page = st.prefs.lastPage; const setPage = (n: number) => st.setPrefs({ lastPage: Math.min(TOTAL_PAGES, Math.max(1, n)) });
   const ayahs = getPage(page); const segs = pageSegments(page);
   const playFrom = (s: number, a: number, wholeSurah = false) => {
+    if (!st.canListen) return;
     const to = wholeSurah ? SURAH_AYAH_COUNTS[s - 1] : segs.find(x => x.surah === s)!.to;
     p.play(buildPlaylist(r, { surah: s, from: a, to, repeatEach: 1 }), `${surahName(s)} ${a}-${to}`);
   };
@@ -189,14 +191,14 @@ export function Mushaf() {
       <button className="rq-btn" disabled={page <= 1} onClick={() => setPage(page - 1)}>→ السابقة</button>
       <select aria-label="السورة" value="" onChange={e => setPage(firstPageOfSurah(Number(e.target.value)))}><option value="">انتقل إلى سورة…</option>{surahs().map(x => <option key={x.n} value={x.n}>{arNum(x.n)}. {x.name}</option>)}</select>
       <button className="rq-btn" disabled={page >= TOTAL_PAGES} onClick={() => setPage(page + 1)}>التالية ←</button>
-      <button className="rq-btn rq-btn--primary" onClick={() => playFrom(segs[0].surah, segs[0].from)}>▶ استمع للصفحة</button>
-      <button className="rq-btn" onClick={() => playFrom(segs[0].surah, 1, true)}>▶ السورة كاملة</button>
+      {st.canListen && <><button className="rq-btn rq-btn--primary" onClick={() => playFrom(segs[0].surah, segs[0].from)}>▶ استمع للصفحة</button>
+      <button className="rq-btn" onClick={() => playFrom(segs[0].surah, 1, true)}>▶ السورة كاملة</button></>}
       {p.state.status !== 'idle' && <button className="rq-btn" onClick={p.toggle}>{p.state.status === 'playing' ? '❚❚' : '▶'}</button>}
       {p.state.status !== 'idle' && <button className="rq-btn rq-btn--ghost" onClick={p.stop}>■</button>}
     </div>
     {p.errorText && <div className="rq-row"><p className="rq-error">{p.errorText}</p><button className="rq-btn" onClick={p.retry}>إعادة المحاولة</button></div>}
     {segs.map(x => <div key={x.surah}>{x.from === 1 && <h3 style={{ textAlign: 'center', color: 'var(--rafiq-green)' }}>سورة {surahName(x.surah)}</h3>}<Passage {...x} onAyah={a => playFrom(x.surah, a)} /></div>)}
-    <p className="rq-small">اضغط على أي آية للاستماع منها. {attributionAr(r)}</p>
+    {st.canListen ? <p className="rq-small">اضغط على أي آية للاستماع منها. {attributionAr(r)}</p> : <p className="rq-note" data-testid="audio-restricted">{AUDIO_RESTRICTED_AR}</p>}
   </Card>;
 }
 
@@ -271,7 +273,7 @@ function Reciters() {
   if (!availableReciters().length) return <p className="rq-muted">التلاوات غير متاحة في هذا الإصدار بعد.</p>;
   return <div className="rq-choice">{availableReciters().map(r => <div key={r.id} className="rq-row">
     <button style={{ flex: 1 }} aria-pressed={st.prefs.reciterId === r.id} onClick={() => st.setPrefs({ reciterId: r.id })}><strong>{r.nameAr}</strong> — {r.styleAr} {r.country === 'EG' && <Pill tone="gold">مصر</Pill>}{r.noteAr && <div className="rq-small">{r.noteAr}</div>}</button>
-    <button className="rq-btn rq-btn--ghost" onClick={() => { st.setPrefs({ reciterId: r.id }); p.play(buildPlaylist(r, { surah: 1, from: 1, to: 2 }), `sample-${r.id}`); }}>▶ عيّنة</button>
+    {st.canListen && <button className="rq-btn rq-btn--ghost" onClick={() => { st.setPrefs({ reciterId: r.id }); p.play(buildPlaylist(r, { surah: 1, from: 1, to: 2 }), `sample-${r.id}`); }}>▶ عيّنة</button>}
   </div>)}</div>;
 }
 
@@ -378,6 +380,7 @@ export function ImportOffer() {
   const kept = o.surahsAlreadyInAccount + o.pagesAlreadyInAccount;
   return <section className="rq-card" data-testid="import-offer" aria-live="polite">
     <div className="rq-card__head"><h2>تقدّم محفوظ في هذا المتصفح</h2></div>
+    {o.resume && <p className="rq-muted">لم يكتمل نقلٌ سابق إلى هذا الحساب (ربما انقطع الاتصال). لم يُفقد شيء، ويمكنك إكماله الآن.</p>}
     <p>في هذا المتصفح تقدّم سُجّل قبل الدخول: {parts.join(' و')}. هل تريد نقله إلى هذا الحساب{st.account.kind === 'account' && st.account.email ? <> (<bdi>{st.account.email}</bdi>)</> : ''}؟</p>
     {kept > 0 && <p className="rq-muted">{arNum(kept)} عنصرًا موجودة في حسابك من قبل وستبقى كما هي دون استبدال.</p>}
     {o.accountHasPlan && <p className="rq-muted">هدف الحفظ الموجود في حسابك يبقى كما هو.</p>}
@@ -385,7 +388,7 @@ export function ImportOffer() {
     {err && <p className="rq-error">{err}</p>}
     <div className="rq-row">
       <button className="rq-btn rq-btn--primary" data-testid="import-confirm" disabled={st.importing}
-        onClick={async () => { setErr(null); try { await st.confirmImport(); } catch { setErr('لم يكتمل النقل. لم يتغيّر شيء في حسابك، ويمكنك المحاولة مجددًا.'); } }}>{st.importing ? 'جارٍ النقل…' : 'نقل إلى حسابي'}</button>
+        onClick={async () => { setErr(null); try { await st.confirmImport(); } catch { setErr('لم يكتمل النقل. لم يتغيّر شيء في حسابك، ويمكنك المحاولة مجددًا.'); } }}>{st.importing ? 'جارٍ النقل…' : o.resume ? 'إكمال النقل' : 'نقل إلى حسابي'}</button>
       <button className="rq-btn rq-btn--ghost" data-testid="import-decline" disabled={st.importing} onClick={st.declineImport}>احتفظ به في هذا المتصفح فقط</button>
     </div>
   </section>;

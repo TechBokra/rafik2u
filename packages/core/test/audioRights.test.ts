@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   AudioSourceNotApprovedError, audioReleaseProblems, availableReciters, buildPlaylist, configureAudioRelease,
   isProductionApproved, recitersForRelease, reciterById, RECITERS, type Reciter,
+  AudioAccessRestrictedError, canPlayAudio, configureAudioAccess, setAudioListenerAllowed,
 } from '../src';
 
 afterEach(() => configureAudioRelease('internal'));
@@ -42,5 +43,20 @@ describe('audio rights gating (0.3.1)', () => {
     const r: Reciter = { ...RECITERS[0], includesBasmala: true };
     expect(buildPlaylist(r, { surah: 112, from: 1, to: 1 }).map(x => x.kind)).toEqual(['ayah']);
     expect(buildPlaylist(RECITERS[0], { surah: 112, from: 1, to: 1 }).map(x => x.kind)).toEqual(['basmala', 'ayah']);
+  });
+});
+
+describe('audio access on the public dev portal (0.3.2)', () => {
+  afterEach(() => { configureAudioAccess('open'); setAudioListenerAllowed(false); });
+  it('allowlist mode: guests and accounts without the tester claim cannot build any audio URL', () => {
+    configureAudioAccess('allowlist');
+    expect(canPlayAudio()).toBe(false);
+    expect(() => buildPlaylist(RECITERS[0], { surah: 112, from: 1, to: 1 })).toThrow(AudioAccessRestrictedError);
+    setAudioListenerAllowed(true);                                   // tester/admin claim
+    expect(buildPlaylist(RECITERS[0], { surah: 112, from: 1, to: 1 })).toHaveLength(2);
+  });
+  it('open mode (private internal APK) plays for everyone', () => {
+    configureAudioAccess('open');
+    expect(canPlayAudio()).toBe(true);
   });
 });

@@ -61,7 +61,11 @@ export interface SurahProgress {
 export interface SurahReview { rStage: number; rNext: string; rLast: string | null; rCount: number; rLapses: number }
 export interface AyahSegment { surah: number; from: number; to: number }
 /** A surah review unit: memorized ayahs of a surah that are NOT on a page already in page review. */
-export interface SurahReviewTask extends AyahSegment { near: boolean }
+/**
+ * One surah review unit. `segments` are the exact ayah ranges to review (disjoint when tracked pages sit
+ * between them — those ayahs are reviewed as pages). `from`/`to` are the first and last ayah, for labels only.
+ */
+export interface SurahReviewTask extends AyahSegment { near: boolean; segments: AyahSegment[] }
 
 export interface PageProgress {
   page: number;
@@ -202,14 +206,20 @@ export function surahReviewOf(plan: MemorizationPlan, s: SurahProgress): SurahRe
 }
 
 /** Memorized ayahs of a surah that are not on a tracked page (contiguous within 1..done), or null. */
-export function uncoveredRange(s: SurahProgress, progress: Record<number, PageProgress>): AyahSegment | null {
-  let from = 0, to = 0;
-  for (let a = 1; a <= s.done; a++) {
+/** Ayahs 1..upTo of a surah that are NOT on a tracked page, as maximal disjoint ranges (0.3.2). */
+export function uncoveredRanges(s: SurahProgress, progress: Record<number, PageProgress>, upTo = s.done): AyahSegment[] {
+  const out: AyahSegment[] = [];
+  for (let a = 1; a <= Math.min(upTo, s.done); a++) {
     if (progress[pageOfId(ayahIdOf(s.surah, a))]) continue;
-    if (!from) from = a;
-    to = a;
+    const last = out[out.length - 1];
+    if (last && last.to === a - 1) last.to = a; else out.push({ surah: s.surah, from: a, to: a });
   }
-  return from ? { surah: s.surah, from, to } : null;
+  return out;
+}
+/** @deprecated since 0.3.2 — spans tracked pages between ranges. Kept for callers that only need the bounds. */
+export function uncoveredRange(s: SurahProgress, progress: Record<number, PageProgress>): AyahSegment | null {
+  const r = uncoveredRanges(s, progress);
+  return r.length ? { surah: s.surah, from: r[0].from, to: r[r.length - 1].to } : null;
 }
 
 export function reviewSurah(plan: MemorizationPlan, s: SurahProgress, rating: Rating, today: string): SurahProgress {
@@ -286,15 +296,14 @@ export function buildDailyTasks(plan: MemorizationPlan, progress: Record<number,
   const nearS: SurahReviewTask[] = [], farS: { t: SurahReviewTask; due: string }[] = [];
   for (const x of sRecs) {
     if (x.review?.rLast === today) continue;
-    const r = uncoveredRange(x, progress);
-    if (!r) continue;
     // Ayahs memorized today are not reviewed today; older ones of the same surah are.
-    const to = x.updatedOn === today ? Math.min(r.to, x.todayStart) : r.to;
-    if (to < r.from) continue;
+    const segments = uncoveredRanges(x, progress, x.updatedOn === today ? x.todayStart : x.done);
+    if (!segments.length) continue;
+    const from = segments[0].from, to = segments[segments.length - 1].to;
     const near = daysBetween(x.updatedOn, today) <= plan.review.recentDays;
     const rev = surahReviewOf(plan, x);
-    if (near) nearS.push({ surah: x.surah, from: r.from, to, near: true });
-    else if (rev.rNext <= today) farS.push({ t: { surah: x.surah, from: r.from, to, near: false }, due: rev.rNext });
+    if (near) nearS.push({ surah: x.surah, from, to, near: true, segments });
+    else if (rev.rNext <= today) farS.push({ t: { surah: x.surah, from, to, near: false, segments }, due: rev.rNext });
   }
   farS.sort((a, b) => a.due.localeCompare(b.due) || a.t.surah - b.t.surah);
   const surahReview = [...nearS.sort((a, b) => a.surah - b.surah), ...farS.slice(0, capAfterPages).map(x => x.t)];
