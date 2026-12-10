@@ -9,6 +9,8 @@ const shared = {
   '@rafiq/core': path.join(root, 'packages/core/src/index.ts'),
   '@rafiq/shared-types': path.join(root, 'packages/shared-types/src/index.ts'),
   '@rafiq/design-tokens': path.join(root, 'packages/design-tokens/src/index.ts'),
+  '@rafiq/quran-text': path.join(root, 'packages/quran-text/src/index.ts'),
+  '@rafiq/quran-text/data': path.join(root, 'packages/quran-text/data/quran-hafs.json'),
 };
 config.watchFolders = [path.join(root, 'packages')];
 const upstream = config.resolver.resolveRequest;
