@@ -54,12 +54,25 @@
   - keep the client secret **off devices and out of the repository**. A Client Credentials token would have to be obtained server-side. Rafiq has no server (Spark plan), so this needs a design decision before production (see §5).
 - **Termination:** if access is revoked, Rafiq must stop using QF content and delete cached copies.
 
-## 5. Open technical question for Tech Bokra
+## 5. Direct CDN streaming — settled
 
-QF's licence is tied to credentials, but Rafiq currently fetches **public CDN URLs directly** from the device, without an API token.
+**Resolved (Phase 7).** QF's official FAQ confirms that direct CDN streaming is covered by the Developer Terms, whether or not the API is used.
+- Rafiq keeps streaming directly from the device. **No backend, Cloud Functions or Blaze plan is needed** for audio.
+- What remains before public release:
+  1. the owner registers Tech Bokra and accepts the terms;
+  2. the public privacy policy and terms are published (drafts: `site/`);
+  3. **recording-level rights are confirmed for each recitation.** QF does not clear reciters' rights; see `docs/AUDIO-RIGHTS-REGISTER.md` and letter L4 in `docs/drafts/rights-letters.md`.
 
-Before production, ask QF which of these they expect:
-- **(a)** Direct CDN streaming is acceptable for a registered app, with the app ID declared in the listing. This adds no backend and no cost.
-- **(b)** Audio URLs must come from the Audio API with a token. That needs a small server-side token exchange. On Firebase this means Cloud Functions, which require the Blaze (paid) plan, so it needs owner approval under the no-paid-services rule.
+## 6. What the owner fills in on registration (prepared)
 
-Suggested message to QF: *"Rafiq is a free, non-commercial Quran memorization app (Android + web). It streams ayah-by-ayah audio from verses.quran.foundation, credits Quran.Foundation and the reciter, never rehosts files, and keeps no server copies. Is direct CDN streaming acceptable for a registered Integrated App, or must audio URLs be obtained through the Audio API?"*
+| Field | Prepared value |
+|---|---|
+| App name | رفيق — Rafiq |
+| Homepage | https://rafiq.tech-bokra.com (proposed; site in `site/`, not yet published) |
+| Privacy policy | https://rafiq.tech-bokra.com/privacy.html |
+| Terms of use | https://rafiq.tech-bokra.com/terms.html |
+| Support | https://rafiq.tech-bokra.com/support.html, plus the approved support email |
+| Description (≤160) | Free, non-commercial Quran memorization companion: daily plan, ayah-by-ayah memorization, spaced revision and private self-recitation. By Tech Bokra. |
+| Commercial model | Free; no ads, no payments, no data sales |
+| Integration | Content (audio CDN) only; no QF user sign-in; no AI |
+| Contacts | technical and incident contacts — **owner to name** |
