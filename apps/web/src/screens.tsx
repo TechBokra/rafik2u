@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   attributionAr, AUDIO_HOST_CREDIT, buildDailyTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
-  learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, reciterById, RECITERS, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
+  learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
   validatePlan, WEEKDAYS_AR, type AyahSegment, type MemorizationPlan, type Rating, type SessionInput,
 } from '@rafiq/core';
 import { firstPageOfSurah, getAyah, getPage, juzOfAyahId, pageLabel, pagesCoveredBySurahs, surahs, toDisplayText, TOTAL_PAGES } from '@rafiq/quran-text';
@@ -268,7 +268,8 @@ export function Onboarding({ haveAccount }: { haveAccount?: () => void }) {
 }
 function Reciters() {
   const st = useStore(); const p = usePlayer();
-  return <div className="rq-choice">{RECITERS.map(r => <div key={r.id} className="rq-row">
+  if (!availableReciters().length) return <p className="rq-muted">التلاوات غير متاحة في هذا الإصدار بعد.</p>;
+  return <div className="rq-choice">{availableReciters().map(r => <div key={r.id} className="rq-row">
     <button style={{ flex: 1 }} aria-pressed={st.prefs.reciterId === r.id} onClick={() => st.setPrefs({ reciterId: r.id })}><strong>{r.nameAr}</strong> — {r.styleAr} {r.country === 'EG' && <Pill tone="gold">مصر</Pill>}{r.noteAr && <div className="rq-small">{r.noteAr}</div>}</button>
     <button className="rq-btn rq-btn--ghost" onClick={() => { st.setPrefs({ reciterId: r.id }); p.play(buildPlaylist(r, { surah: 1, from: 1, to: 2 }), `sample-${r.id}`); }}>▶ عيّنة</button>
   </div>)}</div>;

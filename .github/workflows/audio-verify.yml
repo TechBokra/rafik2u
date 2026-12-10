@@ -1,10 +1,12 @@
 name: Rafiq audio sources verification
 # Checks the recitation sources the app streams from: reachability, MIME type, per-surah ayah alignment
-# and duration sanity. No credentials. Read-only HEAD/probe requests.
+# and duration sanity (availability), then the CONTENT of a representative sample per reciter: decode,
+# non-silence, distinct files, duration vs ayah text, teaching-edition ratio and basmala fingerprinting.
+# No credentials. Samples are analysed on the runner and deleted; nothing is uploaded or re-hosted.
 on:
   push:
     branches: [feature/phase5-learner, feature/phase6-stabilization, feature/foundation-completion]
-    paths: ['e2e/scripts/audio-verify.mjs', 'packages/core/src/audio.ts', '.github/workflows/audio-verify.yml']
+    paths: ['e2e/scripts/audio-verify.mjs', 'e2e/scripts/audio-content.mjs', 'packages/core/src/audio.ts', '.github/workflows/audio-verify.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,16 +21,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libchromaprint-tools >/dev/null
       - name: Verify sources
         run: node e2e/scripts/audio-verify.mjs
+      - name: Verify audio content (sample)
+        if: always()
+        env:
+          AUDIO_ENFORCE: ${{ vars.AUDIO_CONTENT_ENFORCE || '0' }}
+        run: node e2e/scripts/audio-content.mjs
       - name: Summary
         if: always()
         run: |
           { echo '## Audio sources'; echo '```json'; jq '[.reciters[] | {id, verified, tried: [.tried[] | {base, status: .probe.status, type: .probe.type, alignmentFailureCount, durations, durationSanity}]}]' e2e/audio-verify.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           jq -c '.reciters[] | {id, verified: .verified.base}' e2e/audio-verify.json
+          if [ -f e2e/audio-content.json ]; then
+            { echo '## Audio content (sample)'; echo '```json'; jq '{reciters: [.reciters[] | {id, ok, secPerLetterMedian, basmala, problems}], teachingRatios}' e2e/audio-content.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            jq -c '.reciters[] | {id, ok, basmala: .basmala.detectedIncludesBasmala, sim: .basmala.firstAyahs, ctrl: .basmala.negativeControl, problems}' e2e/audio-content.json
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: rafiq-audio-verify
-          path: e2e/audio-verify.json
+          path: |
+            e2e/audio-verify.json
+            e2e/audio-content.json

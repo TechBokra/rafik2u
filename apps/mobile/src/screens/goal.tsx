@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
-  buildPlaylist, defaultPlan, localToday, reciterById, RECITERS, validatePlan, WEEKDAYS_AR,
+  availableReciters, buildPlaylist, defaultPlan, localToday, reciterById, validatePlan, WEEKDAYS_AR,
   type MemorizationPlan,
 } from '@rafiq/core';
 import { pagesCoveredBySurahs, surahs } from '@rafiq/quran-text';
@@ -76,7 +76,9 @@ export function Onboarding({ haveAccount }: { haveAccount?: () => void }) {
 export function ReciterList() {
   const st = useStore();
   const p = usePlayer();
-  return <View style={{ gap: 8 }}>{RECITERS.map(r => {
+  const list = availableReciters();
+  if (!list.length) return <Muted>التلاوات غير متاحة في هذا الإصدار بعد.</Muted>;
+  return <View style={{ gap: 8 }}>{list.map(r => {
     const sel = st.prefs.reciterId === r.id;
     return <View key={r.id} style={{ gap: 4 }}>
       <Row>

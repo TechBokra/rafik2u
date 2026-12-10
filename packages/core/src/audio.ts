@@ -6,11 +6,36 @@
  * construction. Every base below is verified in CI by .github/workflows/audio-verify.yml:
  * for each of the 114 surahs the last ayah exists and ayah count + 1 does not, MIME types are audio,
  * and durations are sane (2:282 ≫ 108:1). Audio is streamed, never re-hosted or uploaded.
- * Rights: see docs/AUDIO-SOURCES.md (attribution required; personal, non-commercial educational use).
+ * Content (decode, non-silence, text-length fit, basmala) is verified separately by e2e/scripts/audio-content.mjs.
+ *
+ * Rights (0.3.1): every source carries its own rights record (docs/AUDIO-SOURCES.md). Attribution or
+ * "non-commercial use" alone is NOT treated as permission. A source may be used in a PRODUCTION release
+ * only when its rights record is 'approved' with who approved it, when, and the evidence. Until then the
+ * catalogue is limited to internal testing: configureAudioRelease('production') makes ayahUrl refuse
+ * unapproved sources, and scripts/check-release.mjs fails a production build that would include them.
  */
 import { SURAH_AYAH_COUNTS } from './quranIndex';
 
 export type AudioHost = 'quran-foundation' | 'everyayah';
+
+/**
+ * unverified          — no licence or permission on record; internal testing only.
+ * host-terms-pending  — the host publishes developer terms that could cover use, but Tech Bokra has not
+ *                       registered/accepted them yet, and reciter/recording rights are not cleared.
+ * approved            — written permission/licence on file for this exact source; production allowed.
+ */
+export type RightsStatus = 'unverified' | 'host-terms-pending' | 'approved';
+export interface AudioRights {
+  status: RightsStatus;
+  /** Who holds or grants the rights, as far as known. */
+  holder: string;
+  termsUrl?: string;
+  /** Required when approved. */
+  approvedBy?: string;
+  approvedOn?: string;
+  evidence?: string;
+}
+export type AudioRelease = 'internal' | 'production';
 export interface Reciter {
   id: string;
   nameAr: string;
@@ -23,7 +48,14 @@ export interface Reciter {
   forMemorization: boolean;
   /** Teaching editions repeat or pause for the learner; shown with a short note. */
   noteAr?: string;
+  /** The ayah-1 files of surahs 2–114 (except 9) already begin with the basmala, so it is not prepended. Measured by audio-content.mjs. */
+  includesBasmala?: boolean;
+  rights: AudioRights;
 }
+
+const QF_TERMS = 'https://api-docs.quran.foundation/legal/developer-terms/';
+const QF: AudioRights = { status: 'host-terms-pending', holder: 'Quran Foundation (host); recitation rights: reciter/estate/original publisher — not cleared by QF', termsUrl: QF_TERMS };
+const EA: AudioRights = { status: 'unverified', holder: 'EveryAyah.com (host, no published licence); recitation rights: reciter/estate/original publisher — unknown' };
 
 export const AUDIO_HOST_CREDIT: Record<AudioHost, string> = {
   'quran-foundation': 'Quran.Foundation (Quran.com)',
@@ -32,23 +64,45 @@ export const AUDIO_HOST_CREDIT: Record<AudioHost, string> = {
 
 /** Egyptian reciters first. Order = display order. */
 export const RECITERS: readonly Reciter[] = [
-  { id: 'husary-muallim', nameAr: 'محمود خليل الحصري', styleAr: 'المصحف المعلّم', country: 'EG', base: 'https://everyayah.com/data/Husary_Muallim_128kbps/', host: 'everyayah', forMemorization: true, noteAr: 'تلاوة تعليمية بطيئة مع فواصل للترديد.' },
-  { id: 'husary', nameAr: 'محمود خليل الحصري', styleAr: 'مرتّل', country: 'EG', base: 'https://everyayah.com/data/Husary_128kbps/', host: 'everyayah', forMemorization: true },
-  { id: 'minshawi-murattal', nameAr: 'محمد صدّيق المنشاوي', styleAr: 'مرتّل', country: 'EG', base: 'https://verses.quran.foundation/Minshawi/Murattal/mp3/', host: 'quran-foundation', forMemorization: true },
-  { id: 'minshawi-teacher', nameAr: 'محمد صدّيق المنشاوي', styleAr: 'المصحف المعلّم (مع الأطفال)', country: 'EG', base: 'https://everyayah.com/data/Minshawy_Teacher_128kbps/', host: 'everyayah', forMemorization: true, noteAr: 'يقرأ الشيخ ثم يردد الأطفال.' },
-  { id: 'abdulbasit-murattal', nameAr: 'عبد الباسط عبد الصمد', styleAr: 'مرتّل', country: 'EG', base: 'https://verses.quran.foundation/AbdulBaset/Murattal/mp3/', host: 'quran-foundation', forMemorization: true },
-  { id: 'abdulbasit-mujawwad', nameAr: 'عبد الباسط عبد الصمد', styleAr: 'مجوّد', country: 'EG', base: 'https://verses.quran.foundation/AbdulBaset/Mujawwad/mp3/', host: 'quran-foundation', forMemorization: false },
-  { id: 'minshawi-mujawwad', nameAr: 'محمد صدّيق المنشاوي', styleAr: 'مجوّد', country: 'EG', base: 'https://verses.quran.foundation/Minshawi/Mujawwad/mp3/', host: 'quran-foundation', forMemorization: false },
-  { id: 'tablawi', nameAr: 'محمد محمود الطبلاوي', styleAr: 'مرتّل', country: 'EG', base: 'https://everyayah.com/data/Mohammad_al_Tablaway_128kbps/', host: 'everyayah', forMemorization: true },
-  { id: 'alafasy', nameAr: 'مشاري راشد العفاسي', styleAr: 'مرتّل', country: 'KW', base: 'https://verses.quran.foundation/Alafasy/mp3/', host: 'quran-foundation', forMemorization: true },
+  { id: 'husary-muallim', nameAr: 'محمود خليل الحصري', styleAr: 'المصحف المعلّم', country: 'EG', base: 'https://everyayah.com/data/Husary_Muallim_128kbps/', host: 'everyayah', forMemorization: true, noteAr: 'تلاوة تعليمية بطيئة مع فواصل للترديد.', rights: EA },
+  { id: 'husary', nameAr: 'محمود خليل الحصري', styleAr: 'مرتّل', country: 'EG', base: 'https://everyayah.com/data/Husary_128kbps/', host: 'everyayah', forMemorization: true, rights: EA },
+  { id: 'minshawi-murattal', nameAr: 'محمد صدّيق المنشاوي', styleAr: 'مرتّل', country: 'EG', base: 'https://verses.quran.foundation/Minshawi/Murattal/mp3/', host: 'quran-foundation', forMemorization: true, rights: QF },
+  { id: 'minshawi-teacher', nameAr: 'محمد صدّيق المنشاوي', styleAr: 'المصحف المعلّم (مع الأطفال)', country: 'EG', base: 'https://everyayah.com/data/Minshawy_Teacher_128kbps/', host: 'everyayah', forMemorization: true, noteAr: 'يقرأ الشيخ ثم يردد الأطفال.', rights: EA },
+  { id: 'abdulbasit-murattal', nameAr: 'عبد الباسط عبد الصمد', styleAr: 'مرتّل', country: 'EG', base: 'https://verses.quran.foundation/AbdulBaset/Murattal/mp3/', host: 'quran-foundation', forMemorization: true, rights: QF },
+  { id: 'abdulbasit-mujawwad', nameAr: 'عبد الباسط عبد الصمد', styleAr: 'مجوّد', country: 'EG', base: 'https://verses.quran.foundation/AbdulBaset/Mujawwad/mp3/', host: 'quran-foundation', forMemorization: false, rights: QF },
+  { id: 'minshawi-mujawwad', nameAr: 'محمد صدّيق المنشاوي', styleAr: 'مجوّد', country: 'EG', base: 'https://verses.quran.foundation/Minshawi/Mujawwad/mp3/', host: 'quran-foundation', forMemorization: false, rights: QF },
+  { id: 'tablawi', nameAr: 'محمد محمود الطبلاوي', styleAr: 'مرتّل', country: 'EG', base: 'https://everyayah.com/data/Mohammad_al_Tablaway_128kbps/', host: 'everyayah', forMemorization: true, rights: EA },
+  { id: 'alafasy', nameAr: 'مشاري راشد العفاسي', styleAr: 'مرتّل', country: 'KW', base: 'https://verses.quran.foundation/Alafasy/mp3/', host: 'quran-foundation', forMemorization: true, rights: QF },
 ];
 export const DEFAULT_RECITER_ID = 'husary-muallim';
-export const reciterById = (id: string | null | undefined): Reciter => RECITERS.find(r => r.id === id) ?? RECITERS[0];
+
+export const isProductionApproved = (r: Reciter) =>
+  r.rights.status === 'approved' && !!r.rights.approvedBy && !!r.rights.approvedOn && !!r.rights.evidence;
+/** Sources allowed in a release. Internal (dev/testing) builds keep the full verified catalogue. */
+export const recitersForRelease = (release: AudioRelease): readonly Reciter[] =>
+  release === 'production' ? RECITERS.filter(isProductionApproved) : RECITERS;
+/** Problems that must block a production release (used by scripts/check-release.mjs and tests). */
+export const audioReleaseProblems = (release: AudioRelease): string[] =>
+  release !== 'production' ? [] : RECITERS.filter(r => !isProductionApproved(r)).map(r => `${r.id}: rights ${r.rights.status} (${r.base})`);
+
+let audioRelease: AudioRelease = 'internal';
+/** Set once at app start from the build's release channel. Production refuses unapproved sources at URL level. */
+export function configureAudioRelease(release: AudioRelease) { audioRelease = release; }
+export const currentAudioRelease = () => audioRelease;
+export class AudioSourceNotApprovedError extends Error { constructor(id: string) { super(`audio source not approved for production: ${id}`); } }
+
+/** Reciters the learner can pick in this build. */
+export const availableReciters = () => recitersForRelease(audioRelease);
+export const reciterById = (id: string | null | undefined): Reciter => {
+  const list = availableReciters();
+  return list.find(r => r.id === id) ?? list[0] ?? RECITERS.find(r => r.id === id) ?? RECITERS[0];
+};
 
 const pad3 = (n: number) => String(n).padStart(3, '0');
 export function ayahUrl(r: Reciter, surah: number, ayah: number): string {
   if (!Number.isInteger(surah) || surah < 1 || surah > 114) throw new Error('surah out of range');
   if (!Number.isInteger(ayah) || ayah < 1 || ayah > SURAH_AYAH_COUNTS[surah - 1]) throw new Error('ayah out of range');
+  if (audioRelease === 'production' && !isProductionApproved(r)) throw new AudioSourceNotApprovedError(r.id);
   return `${r.base}${pad3(surah)}${pad3(ayah)}.mp3`;
 }
 
@@ -81,7 +135,8 @@ export function buildPlaylist(r: Reciter, o: PlaylistOptions): PlayItem[] {
   if (!n) throw new Error('surah out of range');
   const from = Math.max(1, Math.min(n, o.from)), to = Math.max(from, Math.min(n, o.to));
   const each = clampRep(o.repeatEach), rounds = clampRep(o.repeatRange);
-  const withBasmala = (o.basmala ?? true) && from === 1 && o.surah !== 1 && o.surah !== 9;
+  // Not for Al-Fatiha (the basmala is ayah 1), At-Tawbah (none), or sources whose ayah-1 files already contain it.
+  const withBasmala = (o.basmala ?? true) && from === 1 && o.surah !== 1 && o.surah !== 9 && !r.includesBasmala;
   const out: PlayItem[] = [];
   for (let round = 1; round <= rounds; round++) {
     if (withBasmala) out.push({ surah: 1, ayah: 1, url: ayahUrl(r, 1, 1), kind: 'basmala', rep: 1, round });
