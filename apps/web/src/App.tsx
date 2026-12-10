@@ -1,26 +1,32 @@
 import React, { useMemo, useState } from 'react';
 import {
-  canUseTeacherPortal, compareAyahWithCharacterDiff, DEMO_ASSIGNMENTS, DEMO_CIRCLES,
-  DEMO_STUDENTS, DEMO_SURAH_NAMES, FOUNDATION_FEATURES, getJuzNumberForSurahAyah,
-  isDue, nextReviewDate, REVIEW_INTERVAL_DAYS,
+  canUseTeacherPortal, compareAyahWithCharacterDiff, DEMO_CIRCLES, DEMO_STUDENTS, FOUNDATION_FEATURES,
 } from '@rafiq/core';
 import {
-  AuthPanel, Brand, Card, DemoBadge, EnvBanner, ProfileEditor, StatusPill, UserChip, useSession,
+  AuthPanel, Brand, Card, DemoBadge, EnvBanner, ProfileEditor, ProgressView, StatusPill, UserChip, useSession,
 } from '@rafiq/web-shared';
+import { useStudent } from './useStudent';
+import { Today } from './pages/Today';
+import { Reader } from './pages/Reader';
+import { PlanEditor } from './pages/PlanEditor';
 
-type Page = 'today' | 'practice' | 'teacher' | 'about';
-const TODAY = new Date().toISOString().slice(0, 10);
+type Page = 'today' | 'mushaf' | 'progress' | 'plan' | 'practice' | 'teacher' | 'about';
 
 export function App() {
   const s = useSession();
   const [page, setPage] = useState<Page>('today');
+  const [mushafPage, setMushafPage] = useState(582);
   const teacher = s.user ? canUseTeacherPortal(s.user.roles) : false;
   const pages: { id: Page; label: string; show: boolean }[] = [
     { id: 'today', label: 'وِرد اليوم', show: true },
-    { id: 'practice', label: 'تدريب الحفظ', show: true },
+    { id: 'mushaf', label: 'المصحف', show: true },
+    { id: 'progress', label: 'تقدّمي', show: true },
+    { id: 'plan', label: 'خطتي', show: true },
+    { id: 'practice', label: 'تدريب كتابي', show: true },
     { id: 'teacher', label: 'مساحة المعلم', show: teacher },
     { id: 'about', label: 'حالة المنصة', show: true },
   ];
+  const openPage = (p: number) => { setMushafPage(p); setPage('mushaf'); };
   return <div className="rq-app">
     <EnvBanner app="بوابة الطالب والمعلم" />
     <header className="rq-top"><div className="rq-top__inner">
@@ -33,50 +39,30 @@ export function App() {
     <main className="rq-main">
       {!s.ready ? <p className="rq-muted">جارٍ التحميل…</p>
         : !s.user ? <AuthPanel heading="الدخول إلى رفيق" personas={['student', 'teacher']} />
-        : page === 'today' ? <Today />
-        : page === 'practice' ? <Practice />
-        : page === 'teacher' && teacher ? <TeacherSpace />
-        : <About />}
+        : <StudentArea page={page} setPage={setPage} mushafPage={mushafPage} setMushafPage={setMushafPage} openPage={openPage} teacher={teacher} />}
     </main>
-    <footer className="rq-footer">Tech Bokra · RAFIQ foundation preview · ليست نسخة إنتاج</footer>
+    <footer className="rq-footer">Tech Bokra · RAFIQ development preview · ليست نسخة إنتاج</footer>
   </div>;
 }
 
-function Today() {
+function StudentArea({ page, setPage, mushafPage, setMushafPage, openPage, teacher }: {
+  page: Page; setPage: (p: Page) => void; mushafPage: number; setMushafPage: (p: number) => void; openPage: (p: number) => void; teacher: boolean;
+}) {
   const s = useSession();
-  const reviews = useMemo(() => DEMO_ASSIGNMENTS.map((a, i) => {
-    const { date } = nextReviewDate('2026-12-05', i);
-    return { ...a, nextReview: date, due: isDue(date, TODAY) };
-  }), []);
-  return <>
-    <section className="rq-hero">
-      <span>السلام عليكم{s.user?.displayName ? `، ${s.user.displayName}` : ''}</span>
-      <h1>وِرد اليوم</h1>
-      <p>خطة الحفظ والمراجعة أدناه بيانات تجريبية لعرض الواجهة. ستُربط بحلقتك بعد تنفيذ وحدة الحلقات.</p>
-    </section>
-    <div className="rq-stats">
-      <Stat v="22" l="صفحة محفوظة" demo /><Stat v="3" l="مراجعات مستحقة" demo /><Stat v="6" l="أيام متتالية" demo />
-    </div>
-    <div className="rq-grid">
-      <Card title="تكليفات الحلقة" aside={<DemoBadge />}>
-        <ul className="rq-list">{DEMO_ASSIGNMENTS.map(a => <li key={a.id}>
-          <div><div className="rq-list__t">{a.kind === 'hifz' ? 'حفظ' : 'مراجعة'}: سورة {DEMO_SURAH_NAMES[a.surahNumber]} ({a.fromAyah}–{a.toAyah})</div>
-            <div className="rq-list__s">الجزء {getJuzNumberForSurahAyah(a.surahNumber, a.fromAyah)} · الموعد {a.dueDate}</div></div>
-        </li>)}</ul>
-      </Card>
-      <Card title="جدول المراجعة المتباعدة" aside={<DemoBadge />}>
-        <p className="rq-small rq-muted">الفواصل ({REVIEW_INTERVAL_DAYS.join('، ')} يومًا) تُحسب بالمنطق المشترك نفسه في الجوال والويب.</p>
-        <ul className="rq-list">{reviews.map(r => <li key={r.id}>
-          <span>سورة {DEMO_SURAH_NAMES[r.surahNumber]}</span>
-          <span className="rq-list__s">{r.nextReview} {r.due ? '· مستحقة' : ''}</span>
-        </li>)}</ul>
-      </Card>
-    </div>
-    <Card title="ملفي الشخصي">
-      <ProfileEditor />
-      <p className="rq-small rq-muted">يُحفظ الاسم فقط. لا يمكن تعديل الصلاحيات من هنا.</p>
-    </Card>
+  const { snap, error, reload, uid } = useStudent();
+  if (error) return <Card title="تعذّر تحميل بياناتك"><p className="rq-error">{error}</p><button className="rq-btn" onClick={() => void reload()}>إعادة المحاولة</button></Card>;
+  if (!snap || !uid) return <p className="rq-muted">جارٍ تحميل خطتك…</p>;
+  const savePlan = async (p: Parameters<typeof s.repo.savePlan>[1]) => { await s.repo.savePlan(uid, p); await reload(); setPage('today'); };
+  if (page === 'mushaf') return <Reader page={mushafPage} setPage={setMushafPage} progress={snap.progress} />;
+  if (page === 'practice') return <Practice />;
+  if (page === 'teacher' && teacher) return <TeacherSpace />;
+  if (page === 'about') return <About />;
+  if (!snap.plan || page === 'plan') return <>
+    <PlanEditor initial={snap.plan} onSave={savePlan} onboarding={!snap.plan} />
+    {page === 'plan' && <Card title="ملفي الشخصي"><ProfileEditor /><p className="rq-small rq-muted">يُحفظ الاسم فقط. لا يمكن تعديل الصلاحيات من هنا.</p></Card>}
   </>;
+  if (page === 'progress') return <ProgressView snap={snap} onOpenPage={openPage} />;
+  return <Today snap={snap} reload={reload} openPage={openPage} />;
 }
 
 const SAMPLE_AYAH = 'تَبَٰرَكَ ٱلَّذِى بِيَدِهِ ٱلْمُلْكُ وَهُوَ عَلَىٰ كُلِّ شَىْءٍ قَدِيرٌ';

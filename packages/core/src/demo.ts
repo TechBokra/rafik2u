@@ -26,12 +26,14 @@ export const DEMO_SURAH_NAMES: Record<number, string> = { 18: 'الكهف', 67: 
 
 /** Single source of truth for what is real vs placeholder in the foundation previews. */
 export const FOUNDATION_FEATURES: FeatureEntry[] = [
-  { id: 'auth', title: 'تسجيل الدخول بالبريد', status: 'available', note: 'في المحاكي أو مشروع التطوير فقط' },
-  { id: 'profile', title: 'الملف الشخصي (الاسم)', status: 'available', note: 'محمي بقواعد Firestore' },
+  { id: 'auth', title: 'تسجيل الدخول والملف الشخصي', status: 'available', note: 'مشروع التطوير فقط — حسابات اختبار' },
   { id: 'roles', title: 'صلاحيات المعلم والمشرف', status: 'available', note: 'عبر custom claims فقط، لا يمكن للمستخدم منحها لنفسه' },
-  { id: 'circles', title: 'الحلقات والعضويات', status: 'placeholder', note: 'بيانات تجريبية للعرض' },
-  { id: 'assignments', title: 'تكليفات الحفظ والمراجعة', status: 'placeholder', note: 'بيانات تجريبية للعرض' },
-  { id: 'review', title: 'جدول المراجعة المتباعدة', status: 'placeholder', note: 'المنطق مشترك ومختبر؛ الواجهة تجريبية' },
-  { id: 'recitation', title: 'تقييم التسميع الصوتي', status: 'planned', note: 'لم يتم التحقق من الدقة — لا ادعاءات' },
-  { id: 'reports', title: 'تقارير المعلم والمشرف', status: 'planned' },
+  { id: 'mushaf', title: 'المصحف والتنقل بالصفحات والسور', status: 'available', note: 'رواية حفص، ٦٠٤ صفحات، نص مُتحقق منه آليًا — يحتاج مراجعة معلم مؤهل' },
+  { id: 'plan', title: 'خطة الحفظ والمراجعة القابلة للتعديل', status: 'available', note: 'القيم الافتراضية مؤقتة حتى جلسة الاكتشاف مع عمر' },
+  { id: 'daily', title: 'ورد اليوم: حفظ جديد ومراجعة قريبة وبعيدة', status: 'available', note: 'التقييم ذاتي من الطالب' },
+  { id: 'progress', title: 'تسجيل الجلسات والتقدم والمزامنة بين الويب والجوال', status: 'available' },
+  { id: 'admin', title: 'رؤية المشرف لبيانات الطلاب (قراءة فقط)', status: 'available', note: 'لدعم الاختبار' },
+  { id: 'circles', title: 'الحلقات والمعلمون والتكليفات', status: 'planned', note: 'التصميم قيد المراجعة (RAFIQ-06)' },
+  { id: 'practice', title: 'تدريب كتابي بمقارنة النص', status: 'placeholder', note: 'مقارنة نصية فقط — تحتاج مراجعة معلم' },
+  { id: 'recitation', title: 'تقييم التسميع الصوتي', status: 'planned', note: 'لا تقييم آلي للتلاوة في هذه المرحلة' },
 ];

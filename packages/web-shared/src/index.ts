@@ -4,6 +4,8 @@ import './styles.css';
 export * from './firebase';
 export * from './session';
 export * from './ui';
+export * from './studentRepo';
+export * from './quran';
 
 /** Injects the shared design tokens as CSS variables once, and sets document RTL. */
 export function installRafiqTheme(title: string) {
@@ -18,3 +20,4 @@ export function installRafiqTheme(title: string) {
     document.head.prepend(el);
   }
 }
+export * from './progressView';
