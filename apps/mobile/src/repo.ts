@@ -1,9 +1,9 @@
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, writeBatch,
+  collection, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, writeBatch,
 } from '@react-native-firebase/firestore';
 import {
   ayahIdOf, buildImport, buildSessionWrites, chunk, inventoryPages, pageOfId, paths, planFromDoc, progressFromDocs, surahsFromDocs, SERVER,
-  type DayDoc, type PageProgress, type ProgressState, type SessionDoc, type StudentRepo, type SurahProgress,
+  type DayDoc, type PageProgress, type ProgressState, type SessionDoc, type StudentRepo, type StudentSnapshot, type SurahProgress,
 } from '@rafiq/core';
 import { clients } from './firebase';
 
@@ -18,19 +18,19 @@ const data = (d: { data(): unknown }) => d.data() as Record<string, unknown>;
 
 export interface CloudRepo extends StudentRepo {
   importLocal(uid: string, local: ProgressState, today: string): Promise<{ plan: boolean; pages: number; surahs: number }>;
+  loadServer(uid: string): Promise<StudentSnapshot>;
 }
 
 /** Same contract as the web repo (packages/web-shared/src/studentRepo.ts) so data syncs 1:1. */
 export function firestoreRepo(): CloudRepo {
-  return {
-    async load(uid) {
+  async function loadFrom(uid: string, server: boolean): Promise<StudentSnapshot> {
       const { db } = clients();
       const [planSnap, pagesSnap, surahSnap, daysSnap, sessSnap] = await Promise.all([
-        getDoc(doc(db, paths.plan(uid))),
-        getDocs(collection(db, paths.pages(uid))),
-        getDocs(collection(db, paths.surahs(uid))),
-        getDocs(query(collection(db, paths.days(uid)), orderBy('date', 'desc'), limit(90))),
-        getDocs(query(collection(db, paths.sessions(uid)), orderBy('createdAt', 'desc'), limit(20))),
+        (server ? getDocFromServer : getDoc)(doc(db, paths.plan(uid))),
+        (server ? getDocsFromServer : getDocs)(collection(db, paths.pages(uid))),
+        (server ? getDocsFromServer : getDocs)(collection(db, paths.surahs(uid))),
+        (server ? getDocsFromServer : getDocs)(query(collection(db, paths.days(uid)), orderBy('date', 'desc'), limit(90))),
+        (server ? getDocsFromServer : getDocs)(query(collection(db, paths.sessions(uid)), orderBy('createdAt', 'desc'), limit(20))),
       ]);
       return {
         plan: planFromDoc(planSnap.data() as Record<string, unknown> | undefined),
@@ -39,7 +39,11 @@ export function firestoreRepo(): CloudRepo {
         days: daysSnap.docs.map(d => d.data() as DayDoc),
         sessions: sessSnap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<SessionDoc, 'id'>) })),
       };
-    },
+    }
+  return {
+    async load(uid) { return loadFrom(uid, false); },
+    /** Server-only read (fails when offline instead of answering from the local cache) — used by the offline outbox. */
+    async loadServer(uid) { return loadFrom(uid, true); },
     async savePlan(uid, plan) {
       await setDoc(doc(clients().db, paths.plan(uid)), { ...plan, updatedAt: serverTimestamp() });
     },

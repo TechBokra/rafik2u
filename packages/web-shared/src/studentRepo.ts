@@ -1,5 +1,5 @@
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, writeBatch,
+  collection, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, writeBatch,
   type Firestore,
 } from 'firebase/firestore';
 import {
@@ -20,17 +20,17 @@ function materialize<T extends object>(o: T): Record<string, unknown> {
 export interface CloudRepo extends StudentRepo {
   /** Guest → account: create-only merge of local progress. Returns counts of documents created. */
   importLocal(uid: string, local: ProgressState, today: string): Promise<{ plan: boolean; pages: number; surahs: number }>;
+  loadServer(uid: string): Promise<StudentSnapshot>;
 }
 
 export function firestoreRepo(db: Firestore, client: 'web' = 'web'): CloudRepo {
-  return {
-    async load(uid) {
+  async function loadFrom(uid: string, server: boolean): Promise<StudentSnapshot> {
       const [planSnap, pagesSnap, surahSnap, daysSnap, sessSnap] = await Promise.all([
-        getDoc(doc(db, paths.plan(uid))),
-        getDocs(collection(db, paths.pages(uid))),
-        getDocs(collection(db, paths.surahs(uid))),
-        getDocs(query(collection(db, paths.days(uid)), orderBy('date', 'desc'), limit(90))),
-        getDocs(query(collection(db, paths.sessions(uid)), orderBy('createdAt', 'desc'), limit(20))),
+        (server ? getDocFromServer : getDoc)(doc(db, paths.plan(uid))),
+        (server ? getDocsFromServer : getDocs)(collection(db, paths.pages(uid))),
+        (server ? getDocsFromServer : getDocs)(collection(db, paths.surahs(uid))),
+        (server ? getDocsFromServer : getDocs)(query(collection(db, paths.days(uid)), orderBy('date', 'desc'), limit(90))),
+        (server ? getDocsFromServer : getDocs)(query(collection(db, paths.sessions(uid)), orderBy('createdAt', 'desc'), limit(20))),
       ]);
       return {
         plan: planFromDoc(planSnap.data()),
@@ -39,7 +39,11 @@ export function firestoreRepo(db: Firestore, client: 'web' = 'web'): CloudRepo {
         days: daysSnap.docs.map(d => d.data() as DayDoc),
         sessions: sessSnap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<SessionDoc, 'id'>) })),
       };
-    },
+    }
+  return {
+    async load(uid) { return loadFrom(uid, false); },
+    /** Server-only read (fails when offline instead of answering from the local cache) — used by the offline outbox. */
+    async loadServer(uid) { return loadFrom(uid, true); },
     async savePlan(uid, plan) {
       await setDoc(doc(db, paths.plan(uid)), { ...plan, updatedAt: serverTimestamp() });
     },

@@ -68,10 +68,14 @@ export function outboxRepo(cloud: CloudRepo, kv: KeyValue, opts: OutboxOptions =
     return next;
   };
 
-  /** Server state, or the last cached copy when offline. */
+  /**
+   * Server state, or the last cached copy when offline. Uses the repo's server-only read when it has one:
+   * Firestore's normal reads silently answer from the local cache while offline, which must not be mistaken
+   * for a confirmed server state (found by the live test, v0.4.0).
+   */
   async function serverState(uid: string): Promise<{ snap: StudentSnapshot; fresh: boolean }> {
     try {
-      const snap = await withTimeout(cloud.load(uid), timeout);
+      const snap = await withTimeout((cloud.loadServer ?? cloud.load).call(cloud, uid), timeout);
       await kv.set(cacheKey(uid), JSON.stringify(snap)).catch(() => undefined);
       return { snap, fresh: true };
     } catch (e) {

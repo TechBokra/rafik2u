@@ -173,3 +173,27 @@ describe('compatibleInput (explicit resolution)', () => {
     expect(r.dropped).toEqual(['page 600', 'surah review 113']);
   });
 });
+
+describe('cache-answering reads while offline (found by the live test)', () => {
+  it('a load served from the local cache is not taken as server state: the session is queued, not committed', async () => {
+    const srv = server();
+    await srv.acc('A').savePlan('A', plan());
+    const base = srv.repo();
+    let commits = 0;
+    // Like Firestore: load() answers from cache when offline; only loadServer() fails. A commit would still reach the server.
+    const cached = await srv.acc('A').load('A');
+    const repo: CloudRepo = {
+      ...base,
+      async load(uid) { return srv.net.online ? base.load(uid) : cached; },
+      async loadServer(uid) { return base.load(uid); },
+      async commitSession(uid, s, t, i, id) { commits++; return srv.acc(uid).commitSession(uid, s, t, i, id); },
+    };
+    const ob = outboxRepo(repo, memoryKV(), { timeoutMs: 1000 });
+    await ob.load('A');
+    srv.net.online = false;
+    const s = await ob.load('A');
+    const r = await ob.commitSession('A', s, D0, { memorized: [], ratings: {}, ayahs: [today(s, D0).newAyahs[0]] }, newSessionId());
+    expect(r.queued).toBe(true);
+    expect(commits).toBe(0);
+  });
+});

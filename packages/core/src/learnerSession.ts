@@ -26,6 +26,8 @@ import { guestDataHash } from './repo';
 export type GuestRepo = ReturnType<typeof localRepo>;
 export interface CloudRepo extends StudentRepo {
   importLocal(uid: string, local: { plan: MemorizationPlan | null; progress: StudentSnapshot['progress']; surahs: StudentSnapshot['surahs'] }, today: string): Promise<{ plan: boolean; pages: number; surahs: number }>;
+  /** Server-only read that FAILS when offline (Firestore's normal reads answer from the local cache). */
+  loadServer?(uid: string): Promise<StudentSnapshot>;
 }
 
 export interface ImportPreview {
