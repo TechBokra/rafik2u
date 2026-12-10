@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "types": [] },
-  "include": ["src", "test", "../shared-types/src", "../design-tokens/src"]
+  "include": ["src", "test", "../shared-types/src", "../design-tokens/src", "../quran-text/src"]
 }

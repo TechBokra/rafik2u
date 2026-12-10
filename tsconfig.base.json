@@ -3,7 +3,11 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
@@ -12,9 +16,21 @@
     "resolveJsonModule": true,
     "jsx": "react-jsx",
     "paths": {
-      "@rafiq/core": ["./packages/core/src/index.ts"],
-      "@rafiq/shared-types": ["./packages/shared-types/src/index.ts"],
-      "@rafiq/design-tokens": ["./packages/design-tokens/src/index.ts"]
+      "@rafiq/core": [
+        "./packages/core/src/index.ts"
+      ],
+      "@rafiq/shared-types": [
+        "./packages/shared-types/src/index.ts"
+      ],
+      "@rafiq/design-tokens": [
+        "./packages/design-tokens/src/index.ts"
+      ],
+      "@rafiq/quran-text": [
+        "./packages/quran-text/src/index.ts"
+      ],
+      "@rafiq/quran-text/data": [
+        "./packages/quran-text/data/quran-hafs.json"
+      ]
     }
   }
 }
