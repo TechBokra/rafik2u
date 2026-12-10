@@ -11,3 +11,4 @@ export * from './studentData';
 export * from './quranIndex';
 export * from './repo';
 export * from './audio';
+export * from './tajweed';
