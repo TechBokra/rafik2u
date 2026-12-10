@@ -12,7 +12,7 @@ import { surahName } from '../quran';
 import { arNum, Back, Body, Btn, Card, Field, Muted, Notice, Pill, Row, Title, Toggle } from '../ui';
 import { GoalEditor, InventoryScreen, ReciterList } from './goal';
 
-export type Sub = null | 'reciter' | 'goal' | 'inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
+export type Sub = null | 'sync' | 'settings' | 'reciter' | 'goal' | 'inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
 
 /** The open sub-screen is kept by the Shell, so a reload (e.g. after signing in) returns to the same place. */
 export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
@@ -23,6 +23,8 @@ export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void
   if (sub === 'reciter') return <><Back onPress={back} /><Card title="القارئ"><ReciterList /></Card></>;
   if (sub === 'account') return <AccountScreen back={back} />;
   if (sub === 'recordings') return <RecordingsScreen back={back} />;
+  if (sub === 'sync') return <SyncScreen back={back} />;
+  if (sub === 'settings') return <ListeningRemindersScreen back={back} />;
   if (sub === 'tajweed') return <TajweedScreen back={back} />;
   if (sub === 'about') return <AboutScreen back={back} />;
   if (sub === 'testers') return <TesterTools back={back} />;
@@ -36,6 +38,8 @@ export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void
     {item('reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`)}
     {item('goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ')}
     {item('inventory', 'ما أحفظه من قبل', 'أضف سورًا تحفظها لتدخل في المراجعة')}
+    {st.account.kind === 'account' && (st.pendingSync > 0 || st.conflicts.length > 0) && item('sync', 'المزامنة', st.conflicts.length ? `${arNum(st.conflicts.length)} جلسة بانتظار قرارك` : `${arNum(st.pendingSync)} جلسة بانتظار الاتصال`)}
+    {item('settings', 'الاستماع والتذكير', 'الاستماع مع قفل الشاشة، وتذكير يومي اختياري')}
     {item('recordings', 'تسجيلاتي', 'على هذا الجهاز فقط')}
     {item('tajweed', 'التجويد', 'دروس مبسّطة — قريبًا بعد مراجعة المعلمين')}
     {item('about', 'عن رفيق', 'المصادر والحقوق والخصوصية')}
@@ -61,6 +65,7 @@ export function AccountScreen({ back }: { back: () => void }) {
         <Btn small title="حفظ الاسم" disabled={busy || !name.trim()} onPress={() => void run(() => st.saveName(name), 'تم حفظ الاسم.')} />
         {msg && <Notice tone={msg.ok ? 'ok' : 'error'}>{msg.t}</Notice>}
         <Muted>تقدّمك متزامن مع بوابة الويب. التسجيلات الصوتية لا تُرفع أبدًا.</Muted>
+        {st.pendingSync + st.conflicts.length > 0 && <Notice tone="error">لديك {arNum(st.pendingSync + st.conflicts.length)} جلسة محفوظة على هذا الجهاز ولم تُرفع بعد. تبقى محفوظة لهذا الحساب وتُرفع عند دخولك مجددًا، ولن تظهر لأي حساب آخر.</Notice>}
         <Btn kind="ghost" title="تسجيل الخروج" onPress={() => void st.signOut()} />
       </Card></>;
   }
@@ -184,4 +189,65 @@ export function ImportOfferCard() {
       <Btn testID="import-decline" kind="ghost" title="احتفظ به على الجهاز فقط" disabled={st.importing} onPress={st.declineImport} />
     </Row>
   </Card>;
+}
+
+
+const dateAr = (d: string) => d.split('-').reverse().map(x => arNum(Number(x))).join('/');
+/** v0.4.0: sessions saved offline. Pending ones sync by themselves; conflicts wait for the learner's decision. */
+function SyncScreen({ back }: { back: () => void }) {
+  const st = useStore();
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (f: () => Promise<unknown>, done: string) => { setBusy(true); setMsg(null); try { await f(); setMsg(done); } catch { setMsg('تعذّر الاتصال الآن. لم يتغيّر شيء.'); } finally { setBusy(false); } };
+  return <>
+    <Back onPress={back} />
+    <Card title="المزامنة">
+      <Body>{st.pendingSync ? `${arNum(st.pendingSync)} جلسة محفوظة على جهازك وستُرفع تلقائيًا عند الاتصال.` : 'لا توجد جلسات بانتظار الاتصال.'}</Body>
+      {st.pendingSync > 0 && <Btn testID="sync-now" title="حاول الرفع الآن" disabled={busy} onPress={() => void run(st.syncNow, 'تمت المحاولة.')} />}
+    </Card>
+    {st.conflicts.map(x => <Card key={x.sessionId} title={`جلسة ${dateAr(x.date)}`}>
+      <Body>{x.conflict || 'تعذّر حفظ هذه الجلسة كما هي.'}</Body>
+      <Muted>لم يُحذف شيء. اختر ما تريد:</Muted>
+      <Row>
+        <Btn small kind="primary" title="احفظ ما زال ممكنًا" disabled={busy} onPress={() => void run(async () => {
+          const r = await st.applyCompatible(x.sessionId);
+          if (!r.applied) throw new Error('none');
+        }, 'حُفظ ما زال ينطبق من هذه الجلسة.')} />
+        <Btn small title="أعد المحاولة" disabled={busy} onPress={() => void run(() => st.retryConflict(x.sessionId), 'تمت المحاولة.')} />
+        <Btn small kind="ghost" title="تجاهل هذه الجلسة" disabled={busy} onPress={() => void run(() => st.discardConflict(x.sessionId), 'حُذفت الجلسة من جهازك.')} />
+      </Row>
+    </Card>)}
+    {msg && <Notice>{msg}</Notice>}
+  </>;
+}
+
+/** v0.4.0: background listening and optional local reminders. */
+function ListeningRemindersScreen({ back }: { back: () => void }) {
+  const st = useStore();
+  const r = st.prefs.reminder;
+  const [msg, setMsg] = useState<string | null>(null);
+  const setReminder = (p: Partial<typeof r>) => st.setPrefs({ reminder: { ...r, ...p } });
+  return <>
+    <Back onPress={back} />
+    <Card title="الاستماع">
+      <Row><Toggle testID="bg-play" title="متابعة التلاوة مع قفل الشاشة" selected={st.prefs.backgroundPlay} onPress={() => void st.setPrefs({ backgroundPlay: !st.prefs.backgroundPlay })} /></Row>
+      <Muted>عند التشغيل تظهر أزرار التشغيل والإيقاف على شاشة القفل. التسجيل لا يعمل في الخلفية أبدًا.</Muted>
+    </Card>
+    <Card title="تذكير يومي (اختياري)">
+      <Row><Toggle testID="reminder-toggle" title={r.enabled ? 'التذكير مفعّل' : 'التذكير متوقف'} selected={r.enabled} onPress={async () => {
+        setMsg(null);
+        if (r.enabled) { await setReminder({ enabled: false }); return; }
+        const { requestReminderPermission } = await import('../reminders');
+        const p = await requestReminderPermission();
+        if (p === 'granted') await setReminder({ enabled: true });
+        else setMsg('لم يُسمح بالإشعارات. يمكنك السماح بها من إعدادات الهاتف ← التطبيقات ← رفيق ← الإشعارات، ثم المحاولة مجددًا.');
+      }} /></Row>
+      {r.enabled && <Row>
+        <Muted>الوقت:</Muted>
+        {[[6, 0], [12, 0], [17, 0], [20, 0], [21, 30]].map(([h, m]) => <Toggle key={`${h}${m}`} title={`${arNum(h)}:${m ? arNum(m) : '٠٠'}`} selected={r.hour === h && r.minute === m} onPress={() => void setReminder({ hour: h, minute: m })} />)}
+      </Row>}
+      <Muted>يصلك تذكير واحد في أيام الحفظ فقط، ولا يصل إن أتممت ورد اليوم. يعمل من هاتفك دون أي خادم.</Muted>
+      {msg && <Notice tone="error">{msg}</Notice>}
+    </Card>
+  </>;
 }

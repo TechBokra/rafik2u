@@ -3,6 +3,12 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.4.0 — development preview (not for Omar's 0.3.x device test)
+- Listening continues with the screen locked or in another app, with play/pause on the lock screen (setting «متابعة التلاوة مع قفل الشاشة», on by default). Recording never runs in the background.
+- Optional daily reminder at a time you choose, only on study days, and not on a day you already completed. Local to the phone; no server. Off by default.
+- With an account and no connection, sessions are saved on the phone and uploaded automatically later, with their real date. If another device changed your plan meanwhile, the session waits in «المزيد ← المزامنة» until you decide: save what still applies, retry, or discard. Nothing is deleted on its own.
+- Offline audio downloads are not included: no recitation source has verified permission yet.
+
 ## 0.3.2 — تثبيت إضافي (development)
 - Review of ayahs: when a fully reviewed page sits between memorized ayahs of the same surah, the surah review now lists the exact ranges (e.g. «البقرة ١–٥، البقرة ١٧–٢٤») and never repeats the ayahs of that page.
 - Moving device progress into an account is now resumable and safe: if the connection drops, nothing is lost, the progress is never offered to a different account, and the next sign-in to the same account offers «إكمال النقل». If you keep practising without an account while a move is running, that new work is kept.

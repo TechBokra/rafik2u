@@ -119,11 +119,13 @@ export function Session({ close }: { close: () => void }) {
     const sid = pendingId ?? newSessionId(); setPendingId(sid); setBusy(true); setMsg(null);
     try {
       const r = await st.repo.commitSession(st.uid, snap, today, input, sid); setPendingId(null);
-      setMsg({ ok: true, t: r.duplicate ? 'هذا محفوظ مسبقًا ولم يُكرَّر.' : r.writes!.day.completed ? 'أحسنت! أتممت ورد اليوم ✓' : 'أحسنت! حُفظ تقدّمك.' });
+      const queued = (r as { queued?: boolean }).queued;
+      setMsg({ ok: true, t: r.duplicate ? 'هذا محفوظ مسبقًا ولم يُكرَّر.' : queued ? 'حُفظت الجلسة في هذا المتصفح ✓ وستُرفع إلى حسابك تلقائيًا عند عودة الاتصال.' : r.writes!.day.completed ? 'أحسنت! أتممت ورد اليوم ✓' : 'أحسنت! حُفظ تقدّمك.' });
       await st.reload(); return true;
     } catch (e) {
       const m = (e as Error)?.message ?? '';
-      if (/not due|not a new page|not today|Nothing to save/.test(m)) { setPendingId(null); setMsg({ ok: false, t: 'تغيّر ورد اليوم (ربما من جهاز آخر). حدّثناه لك.' }); await st.reload(); }
+      if ((e as { code?: string })?.code === 'outbox-conflict') { setPendingId(null); setMsg({ ok: false, t: 'لم تُرفع هذه الجلسة لأن وردك تغيّر من جهاز آخر. حُفظت في هذا المتصفح، وتجدها في «المزيد ← المزامنة».' }); await st.reload(); }
+      else if (/not due|not a new page|not today|Nothing to save/.test(m)) { setPendingId(null); setMsg({ ok: false, t: 'تغيّر ورد اليوم (ربما من جهاز آخر). حدّثناه لك.' }); await st.reload(); }
       else setMsg({ ok: false, t: `${errorAr(e)} يمكنك إعادة المحاولة بأمان دون تكرار.` });
       return false;
     } finally { setBusy(false); }
@@ -278,11 +280,12 @@ function Reciters() {
 }
 
 // ─────────────── More ───────────────
-export type Sub = null | 'account' | 'reciter' | 'goal' | 'inventory' | 'tajweed' | 'about';
+export type Sub = null | 'sync' | 'account' | 'reciter' | 'goal' | 'inventory' | 'tajweed' | 'about';
 export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   const st = useStore();
   const back = <button className="rq-btn rq-btn--ghost" style={{ justifySelf: 'start' }} onClick={() => setSub(null)}>→ رجوع</button>;
   if (sub === 'account') return <>{back}<Account /></>;
+  if (sub === 'sync') return <>{back}<SyncPanel /></>;
   if (sub === 'reciter') return <>{back}<Card title="القارئ"><Reciters /></Card></>;
   if (sub === 'goal') return <>{back}<GoalEditor /></>;
   if (sub === 'inventory') return <>{back}<Inventory /></>;
@@ -294,6 +297,8 @@ export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
     ['reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`], ['goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ'],
     ['inventory', 'ما أحفظه من قبل', 'أضف سورًا تحفظها لتدخل في المراجعة'], ['tajweed', 'التجويد', 'قريبًا بعد مراجعة المعلمين'], ['about', 'عن رفيق', 'المصادر والحقوق والخصوصية'],
   ];
+  if (st.account.kind === 'account' && (st.pendingSync > 0 || st.conflicts.length > 0))
+    items.unshift(['sync', 'المزامنة', st.conflicts.length ? `${arNum(st.conflicts.length)} جلسة بانتظار قرارك` : `${arNum(st.pendingSync)} جلسة بانتظار الاتصال`]);
   return <Card><ul className="rq-list">{items.map(([id, t, s]) => <li key={String(id)} onClick={() => setSub(id)} style={{ cursor: 'pointer' }}><div><div className="rq-list__t">{t}</div><div className="rq-list__s">{s}</div></div><span>←</span></li>)}</ul></Card>;
 }
 export function Account() {
@@ -392,4 +397,24 @@ export function ImportOffer() {
       <button className="rq-btn rq-btn--ghost" data-testid="import-decline" disabled={st.importing} onClick={st.declineImport}>احتفظ به في هذا المتصفح فقط</button>
     </div>
   </section>;
+}
+
+
+/** v0.4.0: sessions saved offline in this browser; conflicts wait for the learner's decision. */
+function SyncPanel() {
+  const st = useStore();
+  const [msg, setMsg] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const run = async (f: () => Promise<unknown>, done: string) => { setBusy(true); setMsg(null); try { await f(); setMsg(done); } catch { setMsg('تعذّر الاتصال الآن. لم يتغيّر شيء.'); } finally { setBusy(false); } };
+  return <div className="rq-stack" data-testid="sync-panel">
+    <Card title="المزامنة"><p>{st.pendingSync ? `${arNum(st.pendingSync)} جلسة محفوظة في هذا المتصفح وستُرفع تلقائيًا عند الاتصال.` : 'لا توجد جلسات بانتظار الاتصال.'}</p>
+      {st.pendingSync > 0 && <button className="rq-btn" disabled={busy} onClick={() => void run(st.syncNow, 'تمت المحاولة.')}>حاول الرفع الآن</button>}</Card>
+    {st.conflicts.map(x => <Card key={x.sessionId} title={`جلسة ${x.date}`}>
+      <p>{x.conflict || 'تعذّر حفظ هذه الجلسة كما هي.'}</p><p className="rq-muted">لم يُحذف شيء. اختر ما تريد:</p>
+      <div className="rq-row">
+        <button className="rq-btn rq-btn--primary" disabled={busy} onClick={() => void run(async () => { const r = await st.applyCompatible(x.sessionId); if (!r.applied) throw new Error('none'); }, 'حُفظ ما زال ينطبق من هذه الجلسة.')}>احفظ ما زال ممكنًا</button>
+        <button className="rq-btn" disabled={busy} onClick={() => void run(() => st.retryConflict(x.sessionId), 'تمت المحاولة.')}>أعد المحاولة</button>
+        <button className="rq-btn rq-btn--ghost" disabled={busy} onClick={() => void run(() => st.discardConflict(x.sessionId), 'حُذفت الجلسة من هذا المتصفح.')}>تجاهل هذه الجلسة</button>
+      </div></Card>)}
+    {msg && <p className="rq-note">{msg}</p>}
+  </div>;
 }

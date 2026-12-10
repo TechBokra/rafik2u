@@ -38,7 +38,9 @@ module.exports = () => {
     ios: { bundleIdentifier: pkg },
     plugins: [
       'expo-dev-client',
-      ['expo-audio', { microphonePermission: 'يستخدم رفيق الميكروفون لتسجيل تلاوتك عند ضغطك زر التسجيل فقط. التسجيلات تبقى على جهازك ولا تُرفع.', enableBackgroundRecording: false, enableBackgroundPlayback: false }],
+      ['expo-audio', { microphonePermission: 'يستخدم رفيق الميكروفون لتسجيل تلاوتك عند ضغطك زر التسجيل فقط. التسجيلات تبقى على جهازك ولا تُرفع.', enableBackgroundRecording: false, enableBackgroundPlayback: true }],
+      // v0.4.0 local reminders only (no push / FCM).
+      ['expo-notifications', { color: '#164638' }],
       ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 220, backgroundColor: '#164638', resizeMode: 'contain' }],
       ['expo-localization', { supportedLocales: { android: ['ar'], ios: ['ar'] } }],
       // Amiri Quran (SIL OFL 1.1) embedded natively; family name on Android = file name.

@@ -1,26 +1,37 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
+import NetInfo from '@react-native-community/netinfo';
 import {
   createUserWithEmailAndPassword, onIdTokenChanged, sendPasswordResetEmail,
   signInWithEmailAndPassword, signOut as fbSignOut,
 } from '@react-native-firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from '@react-native-firebase/firestore';
 import {
-  createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday,
-  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
+  createLearnerSession, DEFAULT_REMINDER, DEFAULT_RECITER_ID, type ReminderPrefs, guardedRepo, localRepo, localToday,
+  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot, outboxRepo, type OutboxItem, SNAPCACHE_PREFIX,
 } from '@rafiq/core';
+import { syncReminders } from './reminders';
 import { clients, firebaseEnabled } from './firebase';
 import { fileKV } from './kv';
 import { firestoreRepo } from './repo';
 import { setRecordingOwner } from './recorder';
 
-export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean }
-const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, continuous: false };
+export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean; backgroundPlay: boolean; reminder: ReminderPrefs }
+const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, continuous: false, backgroundPlay: true, reminder: DEFAULT_REMINDER };
 const PREFS_KEY = 'rafiq.prefs.v1';
 
 export type Account = { kind: 'guest' } | { kind: 'account'; uid: string; email: string | null; displayName: string | null };
 export interface ImportResult { pages: number; surahs: number; plan: boolean }
 
 interface Store {
+  /** v0.4.0 offline: sessions saved on this device and waiting to reach the account. */
+  pendingSync: number;
+  /** Sessions the account's current state no longer accepts; kept until the learner decides. */
+  conflicts: OutboxItem[];
+  syncNow(): Promise<void>;
+  retryConflict(id: string): Promise<void>;
+  applyCompatible(id: string): Promise<{ applied: boolean; dropped: string[] }>;
+  discardConflict(id: string): Promise<void>;
   ready: boolean;
   account: Account;
   /** Cloud sync is only possible in Firebase-connected builds. */
@@ -54,7 +65,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [account, setAccount] = useState<Account>({ kind: 'guest' });
   const [authReady, setAuthReady] = useState(!firebaseEnabled);
   const [prefs, setPrefsState] = useState<Prefs | null>(null);
-  const cloud = useMemo(() => (firebaseEnabled ? firestoreRepo() : null), []);
+  const [outbox, setOutbox] = useState<{ uid: string; items: OutboxItem[] }>({ uid: '', items: [] });
+  // v0.4.0: the account repo is wrapped by the durable per-account outbox (offline sessions are never lost).
+  const cloud = useMemo(() => (firebaseEnabled
+    ? outboxRepo(firestoreRepo(), fileKV, { client: 'android', onChange: (uid, items) => setOutbox({ uid, items }) })
+    : null), []);
   // One controller owns which data is shown and where saves go (see packages/core/src/learnerSession.ts).
   const [ls, setLs] = useState<LearnerState | null>(null);
   const session = useMemo(() => createLearnerSession({ guest: guestRepo, cloud, today: localToday, onChange: setLs }), [cloud]);
@@ -98,7 +113,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  // Sync pending sessions when the account is active, the connection returns, or the app comes back.
+  const activeUid = ls?.owner.kind === 'account' ? ls.owner.uid : null;
+  const syncNow = useCallback(async () => {
+    if (!cloud || !activeUid) return;
+    const r = await cloud.flush(activeUid).catch(() => null);
+    setOutbox({ uid: activeUid, items: await cloud.items(activeUid) });
+    if (r && (r.committed.length || r.conflicts.length)) await session.reload();
+  }, [cloud, activeUid, session]);
+  useEffect(() => {
+    if (!activeUid) return;
+    void syncNow();
+    const net = NetInfo.addEventListener(st => { if (st.isConnected) void syncNow(); });
+    const app = AppState.addEventListener('change', st => { if (st === 'active') void syncNow(); });
+    return () => { net(); app.remove(); };
+  }, [activeUid, syncNow]);
+  const mine = outbox.uid === activeUid ? outbox.items : [];
+
+  // Local reminders follow the current owner's plan and today's state (off unless the learner enabled them).
+  useEffect(() => {
+    if (!prefs) return;
+    void syncReminders(snap, prefs.reminder ?? DEFAULT_REMINDER, localToday());
+  }, [snap, prefs?.reminder?.enabled, prefs?.reminder?.hour, prefs?.reminder?.minute]);
+
   const value: Store = {
+    pendingSync: mine.filter(x => x.status === 'pending').length,
+    conflicts: mine.filter(x => x.status === 'conflict'),
+    syncNow,
+    async retryConflict(id) { if (cloud && activeUid) { await cloud.retry(activeUid, id); await syncNow(); } },
+    async applyCompatible(id) { if (!cloud || !activeUid) return { applied: false, dropped: [] }; const r = await cloud.applyCompatible(activeUid, id); await syncNow(); return { applied: r.applied, dropped: r.dropped }; },
+    async discardConflict(id) { if (cloud && activeUid) { await cloud.discard(activeUid, id); await syncNow(); } },
     ready: authReady && prefs !== null && started,
     account, canSync: firebaseEnabled, repo, uid, snap, stale: !snap || ownerUid !== uid, loadError, reload,
     prefs: prefs ?? DEFAULT_PREFS, setPrefs, lastImport: ls?.lastImport ?? null,
@@ -120,7 +164,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else await setDoc(ref, { displayName: name.trim(), createdAt: serverTimestamp() });
       setAccount({ ...account, displayName: name.trim() });
     },
-    async signOut() { if (firebaseEnabled) await fbSignOut(clients().auth); setAccount({ kind: 'guest' }); },
+    async signOut() {
+      // Remove this account's offline copy unless sessions are still waiting to sync (those stay, for this account only).
+      if (cloud && activeUid && !(await cloud.items(activeUid)).length) await fileKV.remove(`${SNAPCACHE_PREFIX}${activeUid}`).catch(() => undefined);
+      if (firebaseEnabled) await fbSignOut(clients().auth); setAccount({ kind: 'guest' });
+    },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

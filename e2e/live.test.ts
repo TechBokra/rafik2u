@@ -12,8 +12,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { initializeApp, deleteApp, type FirebaseApp } from 'firebase/app';
 import { createUserWithEmailAndPassword, deleteUser, getAuth, signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc, getFirestore, serverTimestamp, setDoc, terminate, updateDoc } from 'firebase/firestore';
-import { addDaysToIsoDate, createLearnerSession, defaultPlan, localToday, newSessionId, buildDailyTasks, localRepo, memoryKV } from '@rafiq/core';
+import { disableNetwork, doc, enableNetwork, getDoc, getFirestore, serverTimestamp, setDoc, terminate, updateDoc } from 'firebase/firestore';
+import { memoryKV as kvMem, outboxRepo, addDaysToIsoDate, createLearnerSession, defaultPlan, localToday, newSessionId, buildDailyTasks, localRepo, memoryKV } from '@rafiq/core';
 import { firestoreRepo } from '@rafiq/web-repo';
 
 const cfg = JSON.parse(readFileSync(new URL('../config/firebase-dev.json', import.meta.url), 'utf8'));
@@ -213,6 +213,66 @@ describe.runIf(PHASE === 'web')('live 0.3.1: shared device — explicit import, 
     // A forged schedule (skipping ahead) is refused.
     await expect(updateDoc(doc(cx.db, `users/${cx.uid}/surahs/114`), { review: { rStage: 6, rNext: '2099-01-01', rLast: today, rCount: 9, rLapses: 0 } })).rejects.toMatchObject({ code: 'permission-denied' });
     ok('0.3.1 ayah revision live: An-Nas (page 604 incomplete) reviewed by surah; schedule saved; forged schedule denied');
+  });
+});
+
+describe.runIf(PHASE === 'web' || PHASE === 'outbox')('live v0.4.0: offline sessions with an account (real Firestore, network disabled)', () => {
+  const email = `rafiq.e2e.offline.${Date.now()}.${rand()}@example.com`, password = `E2e-${rand()}${rand()}`;
+  const email2 = `rafiq.e2e.offline2.${Date.now()}.${rand()}@example.com`;
+  let A: Awaited<ReturnType<typeof client>>, C: Awaited<ReturnType<typeof client>>;
+  const deviceKV = kvMem();
+  const yesterday = addDaysToIsoDate(today, -1);
+  beforeAll(async () => {
+    A = await client('offline', email, password, true);
+    await setDoc(doc(A.db, 'users', A.uid), { displayName: 'QA e2e offline (synthetic)', createdAt: serverTimestamp() });
+    await A.repo.savePlan(A.uid, defaultPlan(addDaysToIsoDate(today, -7), { unit: 'ayah', newAyahsPerDay: 3, studyDays: [0, 1, 2, 3, 4, 5, 6] }));
+    C = await client('offline2', email2, password, true);
+    await setDoc(doc(C.db, 'users', C.uid), { displayName: 'QA e2e offline 2 (synthetic)', createdAt: serverTimestamp() });
+    await C.repo.savePlan(C.uid, defaultPlan(addDaysToIsoDate(today, -7), { unit: 'ayah', newAyahsPerDay: 3, studyDays: [0, 1, 2, 3, 4, 5, 6] }));
+  });
+  afterAll(async () => {
+    for (const c of [A, C]) { try { await enableNetwork(c.db); if (c?.auth.currentUser) await deleteUser(c.auth.currentUser); } catch { /* */ } }
+  });
+
+  it('offline across two days: sessions are stored on the device, then replayed with their original dates and accepted by the live rules', async () => {
+    const ob = outboxRepo(A.repo, deviceKV, { timeoutMs: 8000 });
+    await ob.load(A.uid);                                    // online: caches the account state on the device
+    await disableNetwork(A.db);
+    const ids: string[] = [];
+    for (const d of [yesterday, today]) {
+      const snap = await ob.load(A.uid);
+      const seg = buildDailyTasks(snap.plan!, snap.progress, d, snap.surahs).newAyahs[0];
+      const id = newSessionId(); ids.push(id);
+      const r = await ob.commitSession(A.uid, snap, d, { memorized: [], ratings: {}, ayahs: [seg] }, id);
+      expect(r.queued).toBe(true);
+    }
+    expect((await ob.items(A.uid)).map(x => x.status)).toEqual(['pending', 'pending']);
+    expect((await ob.load(A.uid)).surahs[114]?.done).toBe(6);  // progress visible while offline
+    await enableNetwork(A.db);
+    const rep = await ob.flush(A.uid);
+    expect(rep.committed).toEqual(ids);
+    expect(await ob.items(A.uid)).toEqual([]);
+    const fresh = await A.repo.load(A.uid);
+    expect(fresh.sessions.filter(s => ids.includes(s.id)).map(s => s.date).sort()).toEqual([yesterday, today].sort());
+    expect(fresh.surahs[114]).toMatchObject({ done: 6 });
+    results.offlineOutbox = rep;
+    ok('v0.4.0 offline: 2 sessions over 2 days stored durably, replayed in order with original dates, accepted by live rules');
+  });
+  it('a replay conflict is kept on the device, never dropped', async () => {
+    const ob = outboxRepo(C.repo, kvMem(), { timeoutMs: 8000 });
+    const stale = await ob.load(C.uid);
+    const seg = buildDailyTasks(stale.plan!, stale.progress, today, stale.surahs).newAyahs[0];
+    // Another device saves today's ayahs first …
+    await C.repo.commitSession(C.uid, await C.repo.load(C.uid), today, { memorized: [], ratings: {}, ayahs: [seg] }, newSessionId());
+    // … while this device, offline, did the same from its stale view.
+    await disableNetwork(C.db);
+    expect((await ob.commitSession(C.uid, stale, today, { memorized: [], ratings: {}, ayahs: [seg] }, newSessionId())).queued).toBe(true);
+    await enableNetwork(C.db);
+    for (let i = 0; i < 3; i++) await ob.flush(C.uid);
+    const items = await ob.items(C.uid);
+    expect(items).toHaveLength(1);
+    expect(items[0].status).toBe('conflict');
+    ok('v0.4.0 offline: a conflicting replay is kept as a conflict (repeated syncs never drop it)');
   });
 });
 

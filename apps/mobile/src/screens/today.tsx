@@ -108,12 +108,16 @@ export function SessionScreen({ close }: { close: () => void }) {
     try {
       const r = await st.repo.commitSession(st.uid, snap, today, input, sid);
       setPendingId(null);
-      setMsg({ ok: true, t: r.duplicate ? 'هذا محفوظ مسبقًا ولم يُكرَّر.' : r.writes!.day.completed ? 'أحسنت! أتممت ورد اليوم ✓' : 'أحسنت! حُفظ تقدّمك.' });
+      const queued = (r as { queued?: boolean }).queued;
+      setMsg({ ok: true, t: r.duplicate ? 'هذا محفوظ مسبقًا ولم يُكرَّر.'
+        : queued ? 'حُفظت الجلسة على جهازك ✓ وستُرفع إلى حسابك تلقائيًا عند عودة الاتصال.'
+        : r.writes!.day.completed ? 'أحسنت! أتممت ورد اليوم ✓' : 'أحسنت! حُفظ تقدّمك.' });
       await st.reload();
       return true;
     } catch (e) {
       const m = (e as Error)?.message ?? '';
-      if (/not due|not a new page|not today|Nothing to save/.test(m)) { setPendingId(null); setMsg({ ok: false, t: 'تغيّر ورد اليوم (ربما من جهاز آخر). حدّثناه لك.' }); await st.reload(); }
+      if ((e as { code?: string })?.code === 'outbox-conflict') { setPendingId(null); setMsg({ ok: false, t: 'لم تُرفع هذه الجلسة لأن وردك تغيّر من جهاز آخر. حُفظت على جهازك، وتجدها في «المزيد ← المزامنة» لتقرر ماذا تفعل بها.' }); await st.reload(); }
+      else if (/not due|not a new page|not today|Nothing to save/.test(m)) { setPendingId(null); setMsg({ ok: false, t: 'تغيّر ورد اليوم (ربما من جهاز آخر). حدّثناه لك.' }); await st.reload(); }
       else setMsg({ ok: false, t: `${authErrorAr(e)} يمكنك إعادة المحاولة بأمان دون تكرار.` });
       return false;
     } finally { setBusy(false); }

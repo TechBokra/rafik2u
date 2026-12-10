@@ -1,0 +1,33 @@
+name: Rafiq live core tests (no deploy)
+# Runs live tests that need only the already-deployed dev rules and the public web config (synthetic
+# accounts created and deleted per run). Used for development branches that are not deployed, e.g. the
+# v0.4.0 offline outbox. No secrets, no GitHub environment, no WIF.
+on:
+  push:
+    branches: [feature/v0.4]
+    paths: ['packages/core/**', 'e2e/**', '.github/workflows/live-core.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: e2e
+        run: npm ci --no-audit --no-fund
+      - name: Live offline outbox (real Firestore, network disabled in the SDK)
+        working-directory: e2e
+        env:
+          E2E_PHASE: outbox
+        run: npx vitest run --reporter=verbose
+      - name: Summary
+        if: always()
+        working-directory: e2e
+        run: '{ echo "## Live core (outbox)"; echo "\`\`\`json"; cat results.json 2>/dev/null || echo "{}"; echo "\`\`\`"; } >> "$GITHUB_STEP_SUMMARY"'

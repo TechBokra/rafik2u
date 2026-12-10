@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef } from 'react';
 import { AppState } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { useStore } from './store';
+import { surahName } from './quran';
 import {
   AUDIO_ERROR_AR, currentItem, initialQueue, queueReducer,
   type PlayItem, type QueueState,
@@ -26,6 +28,8 @@ interface PlayerApi {
   errorText: string | null;
 }
 const Ctx = createContext<PlayerApi | null>(null);
+const toAr = (n: number) => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+export const lockTitle = (it: PlayItem) => it.kind === 'basmala' ? 'البسملة' : `سورة ${surahName(it.surah)} — آية ${toAr(it.ayah)}`;
 
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const player = useAudioPlayer(null, { updateInterval: 250 });
@@ -36,9 +40,25 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const prevFinished = useRef(false);
   const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // v0.4.0: listening may continue with the screen locked or in another app (preference, on by default).
+  // Recording never runs in the background (the recorder stops and saves when the app leaves the foreground).
+  const background = useStore().prefs.backgroundPlay;
   useEffect(() => {
-    void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: false, interruptionMode: 'doNotMix', allowsRecording: false }).catch(() => undefined);
-  }, []);
+    void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: background, interruptionMode: 'doNotMix', allowsRecording: false }).catch(() => undefined);
+  }, [background]);
+
+  // Lock-screen / notification controls (required on Android for sustained background playback).
+  const it = currentItem(state);
+  const lockKey = state.status === 'playing' || state.status === 'paused' || state.status === 'loading' ? `${it?.surah}:${it?.ayah}` : null;
+  useEffect(() => {
+    try {
+      if (background && lockKey && it) {
+        player.setActiveForLockScreen(true, { title: lockTitle(it), artist: label.current || 'رفيق', albumTitle: 'رفيق' }, { showSeekForward: false, showSeekBackward: false });
+      } else {
+        player.setActiveForLockScreen(false);
+      }
+    } catch { /* not available on this platform/build */ }
+  }, [background, lockKey, player]);
 
   // Load / resume the current item whenever the queue asks for it.
   useEffect(() => {
@@ -76,9 +96,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [state.status, player]);
 
   useEffect(() => {
-    const sub = AppState.addEventListener('change', s => { if (s !== 'active') dispatch({ type: 'interrupted' }); });
+    // Without background listening, leaving the app pauses playback (0.3.x behaviour).
+    const sub = AppState.addEventListener('change', s => { if (s !== 'active' && !background) dispatch({ type: 'interrupted' }); });
     return () => sub.remove();
-  }, []);
+  }, [background]);
 
   const api: PlayerApi = {
     state, item: currentItem(state), label: label.current,

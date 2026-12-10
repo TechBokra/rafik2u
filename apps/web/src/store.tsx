@@ -5,7 +5,7 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import {
   canPlayAudio, createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday, setAudioListenerAllowed,
-  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
+  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot, outboxRepo, type OutboxItem, SNAPCACHE_PREFIX,
 } from '@rafiq/core';
 import { browserKV, firestoreRepo, getFirebaseClients } from '@rafiq/web-shared';
 
@@ -22,6 +22,8 @@ const PREFS_KEY = 'rafiq.prefs.v1';
 export type Account = { kind: 'guest' } | { kind: 'account'; uid: string; email: string | null; displayName: string | null };
 
 interface Store {
+  pendingSync: number; conflicts: OutboxItem[]; syncNow(): Promise<void>;
+  retryConflict(id: string): Promise<void>; applyCompatible(id: string): Promise<{ applied: boolean; dropped: string[] }>; discardConflict(id: string): Promise<void>;
   ready: boolean; account: Account; canSync: boolean; repo: StudentRepo; uid: string;
   snap: StudentSnapshot | null;
   /** True while the shown data still belongs to the previous source (guest ↔ account switch). Saving waits. */
@@ -50,7 +52,9 @@ function readPrefs(): Prefs {
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const clients = useMemo(() => getFirebaseClients(), []);
   const { auth, db } = clients;
-  const cloud = useMemo(() => (db ? firestoreRepo(db) : null), [db]);
+  const [outbox, setOutbox] = useState<{ uid: string; items: OutboxItem[] }>({ uid: '', items: [] });
+  // v0.4.0: durable per-account outbox in this browser (offline sessions are never lost).
+  const cloud = useMemo(() => (db ? outboxRepo(firestoreRepo(db), kv, { client: 'web', onChange: (uid, items) => setOutbox({ uid, items }) }) : null), [db]);
   const [account, setAccount] = useState<Account>({ kind: 'guest' });
   const [authReady, setAuthReady] = useState(!auth);
   const [prefs, setPrefsState] = useState<Prefs>(readPrefs);
@@ -83,8 +87,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [auth, db]);
 
+  const activeUid = ls?.owner.kind === 'account' ? ls.owner.uid : null;
+  const syncNow = useCallback(async () => {
+    if (!cloud || !activeUid) return;
+    const r = await cloud.flush(activeUid).catch(() => null);
+    setOutbox({ uid: activeUid, items: await cloud.items(activeUid) });
+    if (r && (r.committed.length || r.conflicts.length)) await session.reload();
+  }, [cloud, activeUid, session]);
+  useEffect(() => {
+    if (!activeUid) return;
+    void syncNow();
+    const on = () => void syncNow();
+    window.addEventListener('online', on);
+    document.addEventListener('visibilitychange', on);
+    return () => { window.removeEventListener('online', on); document.removeEventListener('visibilitychange', on); };
+  }, [activeUid, syncNow]);
+  const mine = outbox.uid === activeUid ? outbox.items : [];
   const need = () => { if (!auth || !db) throw new Error('unavailable'); return { auth, db }; };
   const value: Store = {
+    pendingSync: mine.filter(x => x.status === 'pending').length, conflicts: mine.filter(x => x.status === 'conflict'), syncNow,
+    async retryConflict(id) { if (cloud && activeUid) { await cloud.retry(activeUid, id); await syncNow(); } },
+    async applyCompatible(id) { if (!cloud || !activeUid) return { applied: false, dropped: [] }; const r = await cloud.applyCompatible(activeUid, id); await syncNow(); return { applied: r.applied, dropped: r.dropped }; },
+    async discardConflict(id) { if (cloud && activeUid) { await cloud.discard(activeUid, id); await syncNow(); } },
     ready: authReady && started, account, canSync: !!auth, repo, uid, snap, stale: !snap || ownerUid !== uid, loadError, reload, prefs,
     lastImport: ls?.lastImport ?? null,
     importOffer: ls?.importOffer && ls.importOffer.uid === uid ? ls.importOffer : null, importing: !!ls?.importing,
@@ -107,7 +131,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else await setDoc(ref, { displayName: name.trim(), createdAt: serverTimestamp() });
       setAccount({ ...account, displayName: name.trim() });
     },
-    async signOut() { if (auth) await fbSignOut(auth); setAccount({ kind: 'guest' }); },
+    async signOut() {
+      // Remove this account's offline copy unless sessions are still waiting to sync (those stay, for this account only).
+      if (cloud && activeUid && !(await cloud.items(activeUid)).length) await kv.remove(`${SNAPCACHE_PREFIX}${activeUid}`).catch(() => undefined);
+      if (auth) await fbSignOut(auth); setAccount({ kind: 'guest' }); },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
