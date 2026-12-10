@@ -60,7 +60,7 @@ test('ayah session: consistent commit (session + day + surah) succeeds; counters
 
 test('ayah session: inconsistent commits are rejected', async () => {
   const f = db(A);
-  await assertFails(commit(f, { dayDoc: { newAyahsDone: 4 } }));                                   // counter mismatch
+  await assertFails(commit(f, { dayDoc: { newDone: 1 } }));                                        // page counter mismatch
   await assertFails(commit(f, { surahs: [] }));                                                     // segment without surah doc
   await assertFails(commit(f, { surahs: [[114, surah(114, { done: 4 })]] }));                       // done ≠ segment end
   await assertFails(commit(f, { s: { newAyahs: [{ surah: 114, from: 2, to: 5 }] } }));              // skipped ayah 1 (todayStart 0)
@@ -86,6 +86,8 @@ test('ayah session: same-day continuation, next-day continuation, completion', a
     surahs: [[114, surah(114, { done: 6, todayStart: 5, updatedOn: D2, completedOn: D2 })], [113, surah(113, { done: 2, startedOn: D2, updatedOn: D2, todayStart: 0 })]],
     s: { newAyahs: [{ surah: 114, from: 6, to: 6 }, { surah: 113, from: 1, to: 2 }] }, dayDoc: { newAyahsDone: 3 },
   }));
+  // A day document cannot be written without its session.
+  await assertFails(setDoc(p(`users/${A}/days/${D2}`), day({ date: D2, newAyahsDone: 1, lastSessionId: S3 })));
   // A completed surah cannot be changed again.
   await assertFails(updateDoc(p(`users/${A}/surahs/114`), { done: 6 }));
 });
