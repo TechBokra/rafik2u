@@ -1,0 +1,18 @@
+# Android flow 2: the web raised the daily target to 2 → the app (already signed in) must now offer page 603.
+appId: com.techbokra.rafiq.dev
+---
+- launchApp:
+    clearState: false
+    stopApp: true
+- extendedWaitUntil:
+    visible: { id: "memorized-603" }
+    timeout: 60000
+- takeScreenshot: android-07-today-after-web-change
+- tapOn: { id: "memorized-603" }
+- scrollUntilVisible:
+    element: { id: "save-session" }
+- tapOn: { id: "save-session" }
+- extendedWaitUntil:
+    visible: "أحسنت.*"
+    timeout: 30000
+- takeScreenshot: android-08-saved-603

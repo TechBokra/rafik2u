@@ -26,7 +26,9 @@ export const radius = { sm: 8, md: 12, lg: 16, xl: 20, pill: 999 } as const;
 export const typography = {
   /** Web: loaded from Google Fonts; mobile falls back to the system Arabic font. */
   family: "'IBM Plex Sans Arabic', 'Noto Naskh Arabic', system-ui, sans-serif",
-  quranFamily: "'Amiri Quran', 'Amiri', 'Noto Naskh Arabic', serif",
+  /** Web: bundled @font-face 'Rafiq Quran'; Android: embedded 'AmiriQuran-Regular'. */
+  quranFamily: "'Rafiq Quran', 'Amiri Quran', serif",
+  quranFamilyAndroid: 'AmiriQuran-Regular',
   size: { caption: 13, body: 15, title: 18, h2: 22, h1: 28, display: 32 },
   weight: { regular: '400', semibold: '600', bold: '700' },
 } as const;

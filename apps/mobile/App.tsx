@@ -1,62 +1,91 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { loadQuran, type QuranData } from '@rafiq/quran-text';
+import quranData from '@rafiq/quran-text/data';
 import { colors } from './src/theme';
-import { AudioSpike } from './src/AudioSpike';
-import { FirebasePanel } from './src/FirebasePanel';
+import { AuthProvider, useAuth } from './src/auth';
+import { firebaseEnabled, mode, MODE_LABEL } from './src/firebase';
+import type { StudentSnapshot } from './src/repo';
+import { AuthScreen, InventoryScreen, MushafScreen, PlanScreen, ProgressScreen, TodayScreen } from './src/screens';
+import { SettingsScreen } from './src/SettingsScreen';
+import { Btn, Card, Loading, Muted, Notice } from './src/ui';
 
-type Page = 'student' | 'teacher' | 'audio' | 'firebase';
-const tabs: { id: Page; label: string }[] = [
-  { id: 'student', label: 'الطالب' }, { id: 'teacher', label: 'المعلم' },
-  { id: 'audio', label: 'الصوت' }, { id: 'firebase', label: 'الاتصال' },
+loadQuran(quranData as unknown as QuranData);
+
+type Tab = 'today' | 'mushaf' | 'progress' | 'plan' | 'inventory' | 'more';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'today', label: 'اليوم' }, { id: 'mushaf', label: 'المصحف' }, { id: 'progress', label: 'تقدّمي' },
+  { id: 'plan', label: 'خطتي' }, { id: 'more', label: 'المزيد' },
 ];
-function Welcome({ teacher }: { teacher: boolean }) {
-  return <>
-    <View style={styles.hero}>
-      <Text style={styles.heroSmall}>{teacher ? 'مساحة المعلم' : 'رحلتك مع القرآن'}</Text>
-      <Text style={styles.heroTitle}>{teacher ? 'حلقاتي' : 'وِرد اليوم'}</Text>
-      <Text style={styles.heroSmall}>{teacher ? 'ستظهر الحلقات والتكليفات بعد تنفيذ الوحدة.' : 'ستظهر خطة الحفظ والمراجعة بعد نقل المحرك التعليمي.'}</Text>
-    </View>
-    {(teacher ? ['الحلقات والعضويات', 'تكليفات الحفظ والمراجعة', 'متابعة الطالب واعتماد المعلم'] : ['حفظ القرآن', 'المراجعة اليومية', 'تكليفات الحلقة']).map(label =>
-      <View key={label} style={styles.card}><Text style={styles.cardTitle}>{label}</Text><Text style={styles.muted}>وظيفة مخططة — ليست متاحة بعد</Text></View>
-    )}
+
+function Main() {
+  const a = useAuth();
+  const [tab, setTab] = useState<Tab>('today');
+  const [page, setPage] = useState(582);
+  const [snap, setSnap] = useState<StudentSnapshot | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const uid = a.user?.uid;
+  const reload = useCallback(async () => {
+    if (!uid) return;
+    try { setErr(null); setSnap(await a.repo.load(uid)); } catch { setErr('تعذّر تحميل بياناتك. تحقق من الاتصال ثم اسحب للتحديث.'); }
+  }, [uid, a.repo]);
+  useEffect(() => { setSnap(null); void reload(); }, [reload]);
+  const openPage = (p: number) => { setPage(p); setTab('mushaf'); };
+
+  let body: React.ReactNode;
+  if (!a.ready) body = <Loading label="جارٍ التحميل…" />;
+  else if (!a.user) body = firebaseEnabled ? <AuthScreen /> : <Card title="وضع العرض">
+    <Muted>هذه النسخة غير متصلة بالخادم. البيانات تبقى على الجهاز مؤقتًا وتُحذف عند الإغلاق.</Muted>
+    <Btn kind="primary" title="ابدأ كطالب تجريبي" onPress={a.startDemo} />
+  </Card>;
+  else if (tab === 'mushaf') body = <MushafScreen page={page} setPage={setPage} />;
+  else if (tab === 'more') body = <SettingsScreen />;
+  else if (err) body = <Notice tone="error">{err}</Notice>;
+  else if (!snap) body = <Loading label="جارٍ تحميل خطتك…" />;
+  else if (tab === 'inventory' && snap.plan) body = <InventoryScreen snap={snap} reload={reload} done={() => setTab('today')} />;
+  else if (!snap.plan || tab === 'plan') body = <>
+    <PlanScreen initial={snap.plan} onSave={async p => { const first = !snap.plan; await a.repo.savePlan(uid!, p); await reload(); setTab(first ? 'inventory' : 'today'); }} />
+    {snap.plan && <Btn title="محفوظاتي السابقة (قبل البدء)" onPress={() => setTab('inventory')} />}
   </>;
+  else if (tab === 'progress') body = <ProgressScreen snap={snap} openPage={openPage} />;
+  else body = <TodayScreen snap={snap} reload={reload} openPage={openPage} />;
+
+  return <SafeAreaView style={st.root} edges={['top', 'left', 'right']}>
+    <StatusBar style="dark" />
+    <View style={st.envBar}><Text style={st.envText}>{MODE_LABEL[mode]} · لا تُدخل بيانات حقيقية</Text></View>
+    <ScrollView contentContainerStyle={st.content} keyboardShouldPersistTaps="handled"
+      refreshControl={a.user ? <RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await reload(); setRefreshing(false); }} /> : undefined}>
+      <View style={st.header}>
+        <Text accessibilityRole="header" style={st.brand}>رفيق</Text>
+        {a.user && <Text style={st.user}>{a.user.displayName ?? a.user.email}{a.user.demo ? ' · تجريبي' : ''}</Text>}
+      </View>
+      {body}
+    </ScrollView>
+    {a.user && <SafeAreaView edges={['bottom']} style={st.tabs}>{TABS.map(t =>
+      <Pressable key={t.id} testID={`nav-${t.id}`} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }} onPress={() => setTab(t.id)} style={[st.tab, tab === t.id && st.sel]}>
+        <Text style={[st.tabText, tab === t.id && st.selText]}>{t.label}</Text>
+      </Pressable>)}</SafeAreaView>}
+  </SafeAreaView>;
 }
+
 export default function App() {
-  const [page, setPage] = useState<Page>('student');
-  return <SafeAreaProvider>
-    <SafeAreaView style={styles.root}>
-      <StatusBar style="dark" />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text accessibilityRole="header" style={styles.brand}>رفيق</Text>
-        <Text style={styles.subtitle}>نسخة تأسيسية تجريبية · لا تستخدم بيانات حقيقية</Text>
-        {page === 'student' && <Welcome teacher={false} />}
-        {page === 'teacher' && <Welcome teacher />}
-        {page === 'audio' && <AudioSpike />}
-        {page === 'firebase' && <FirebasePanel />}
-      </ScrollView>
-      <View style={styles.tabs}>{tabs.map(tab =>
-        <Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{ selected: page === tab.id }} onPress={() => setPage(tab.id)} style={[styles.tab, page === tab.id && styles.selected]}>
-          <Text style={[styles.tabText, page === tab.id && styles.selectedText]}>{tab.label}</Text>
-        </Pressable>)}</View>
-    </SafeAreaView>
-  </SafeAreaProvider>;
+  return <SafeAreaProvider><AuthProvider><Main /></AuthProvider></SafeAreaProvider>;
 }
-const styles = StyleSheet.create({
+
+const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, gap: 14, paddingBottom: 30 },
-  brand: { color: colors.ink, fontSize: 32, fontWeight: '700', textAlign: 'right' },
-  subtitle: { color: colors.muted, fontSize: 14, textAlign: 'right' },
-  hero: { borderRadius: 20, padding: 24, gap: 10, backgroundColor: colors.green },
-  heroTitle: { color: colors.gold, fontSize: 28, fontWeight: 'bold', textAlign: 'right' },
-  heroSmall: { color: '#F1F2E9', fontSize: 16, textAlign: 'right' },
-  card: { padding: 18, borderRadius: 16, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, gap: 8 },
-  cardTitle: { color: colors.ink, fontSize: 18, fontWeight: '600', textAlign: 'right' },
-  muted: { color: colors.muted, fontSize: 14, textAlign: 'right' },
-  tabs: { flexDirection: 'row-reverse', padding: 10, gap: 6, borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
-  tab: { flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
-  selected: { backgroundColor: colors.green },
-  tabText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
-  selectedText: { color: '#FFFFFF' },
+  envBar: { backgroundColor: colors.warnSoft, paddingVertical: 4, paddingHorizontal: 10 },
+  envText: { color: colors.warn, fontSize: 11, textAlign: 'center' },
+  content: { padding: 16, gap: 14, paddingBottom: 30 },
+  header: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' },
+  brand: { color: colors.green, fontSize: 30, fontWeight: '700', textAlign: 'right' },
+  user: { color: colors.muted, fontSize: 13 },
+  tabs: { flexDirection: 'row-reverse', paddingHorizontal: 8, paddingTop: 8, gap: 4, borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
+  tab: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginBottom: 8 },
+  sel: { backgroundColor: colors.green },
+  tabText: { color: colors.ink, fontSize: 13, fontWeight: '700' },
+  selText: { color: '#FFFFFF' },
 });

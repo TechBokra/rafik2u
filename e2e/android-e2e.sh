@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Runs inside the Android emulator job. Synthetic account; credentials generated per run.
+set -euo pipefail
+cd "$(dirname "$0")"
+APK="$1"
+OUT="$PWD/android-artifacts"; mkdir -p "$OUT"
+adb install -r "$APK"
+export PATH="$HOME/.maestro/bin:$PATH"
+maestro test --env E2E_EMAIL="$E2E_EMAIL" --env E2E_PASSWORD="$E2E_PASSWORD" --test-output-dir "$OUT/flow1" maestro/01-signup-plan-session.yaml
+E2E_PHASE=android-check npx vitest run --reporter=verbose && cp results.json "$OUT/results-android-check.json"
+maestro test --env E2E_EMAIL="$E2E_EMAIL" --env E2E_PASSWORD="$E2E_PASSWORD" --test-output-dir "$OUT/flow2" maestro/02-after-web-change.yaml
+E2E_PHASE=android-check-2 npx vitest run --reporter=verbose && cp results.json "$OUT/results-android-check-2.json"
+find "$OUT" -name '*.png' -exec cp {} "$OUT/" \; || true

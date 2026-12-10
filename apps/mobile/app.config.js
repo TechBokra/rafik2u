@@ -24,15 +24,18 @@ module.exports = () => {
   return {
     name: 'رفيق DEV',
     slug: 'rafiq-dev',
-    version: '0.1.0',
+    // versionName from package.json; versionCode is a monotonically increasing CI build number.
+    version: require('./package.json').version,
     orientation: 'portrait',
     userInterfaceStyle: 'light',
-    android: { package: pkg, ...(connected ? { googleServicesFile: googleFile } : {}) },
+    android: { package: pkg, versionCode: Number(process.env.RAFIQ_VERSION_CODE || 1), ...(connected ? { googleServicesFile: googleFile } : {}) },
     ios: { bundleIdentifier: pkg },
     plugins: [
       'expo-dev-client',
       ['expo-audio', { microphonePermission: 'يسمح رفيق بالتسجيل عند طلبك لاختبار التسميع.', enableBackgroundRecording: false, enableBackgroundPlayback: false }],
       ['expo-localization', { supportedLocales: { android: ['ar'], ios: ['ar'] } }],
+      // Amiri Quran (SIL OFL 1.1) embedded natively; family name on Android = file name.
+      ['expo-font', { fonts: ['../../packages/quran-text/fonts/AmiriQuran-Regular.ttf'] }],
       ...(connected ? ['@react-native-firebase/app', '@react-native-firebase/auth', './plugins/withKotlinMetadataCompat'] : [])
     ],
     extra: { supportsRTL: true, forcesRTL: true, rafiqMode: mode }

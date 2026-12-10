@@ -7,6 +7,8 @@ import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firest
 import { rolesFromClaims } from '@rafiq/core';
 import type { AuthIdentity, FirebaseMode, Role } from '@rafiq/shared-types';
 import { getFirebaseClients } from './firebase';
+import { firestoreRepo, memoryRepo, type StudentRepo } from './studentRepo';
+import type { Firestore } from 'firebase/firestore';
 
 export interface Session {
   mode: FirebaseMode;
@@ -23,6 +25,9 @@ export interface Session {
   /** Demo mode only: preview a UI as a fictional persona. Grants nothing on any backend. */
   previewAs(role: Role): void;
   signOut(): Promise<void>;
+  /** Student-journey data access: Firestore in emulator/dev, in-memory in demo mode. */
+  repo: StudentRepo;
+  db?: Firestore;
 }
 
 const Ctx = createContext<Session | null>(null);
@@ -39,6 +44,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthIdentity | null>(null);
   const [ready, setReady] = useState(env.mode === 'demo');
   const [isDemoPersona, setDemoPersona] = useState(false);
+  const repo = useMemo(() => (db ? firestoreRepo(db) : memoryRepo()), [db]);
 
   useEffect(() => {
     if (!auth || !db) return;
@@ -68,6 +74,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     ready,
     user,
     isDemoPersona,
+    repo,
+    db,
     async signIn(email, password) {
       const { auth } = requireBackend();
       await signInWithEmailAndPassword(auth, email.trim(), password);

@@ -12,6 +12,8 @@ export default defineConfig({
       '@rafiq/shared-types': pkg('shared-types/src/index.ts'),
       '@rafiq/design-tokens': pkg('design-tokens/src/index.ts'),
       '@rafiq/web-shared': pkg('web-shared/src/index.ts'),
+      '@rafiq/quran-text/data': pkg('quran-text/data/quran-hafs.json'),
+      '@rafiq/quran-text': pkg('quran-text/src/index.ts'),
     },
     // Shared packages live outside this app; resolve their bare imports from this app's node_modules.
     dedupe: ['react', 'react-dom', 'firebase'],

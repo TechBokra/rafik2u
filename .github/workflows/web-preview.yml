@@ -3,7 +3,7 @@ name: Rafiq web previews (dev only)
 # deploys them to Firebase Hosting on the rafiq-dev* project. Never targets production.
 on:
   push:
-    branches: [feature/foundation-completion]
+    branches: [feature/foundation-completion, feature/student-journey]
     paths: ['apps/web/**', 'apps/admin/**', 'packages/**', 'firebase.json', 'firestore.rules', 'config/firebase-dev.json', '.github/workflows/web-preview.yml']
   workflow_dispatch:
     inputs:
@@ -39,6 +39,11 @@ jobs:
             echo "VITE_RAFIQ_FIREBASE_STORAGE_BUCKET=$(jq -r .web.storageBucket $C)"
             echo "VITE_RAFIQ_FIREBASE_MESSAGING_SENDER_ID=$(jq -r .web.messagingSenderId $C)"
           } >> "$GITHUB_ENV"
+      - name: Verify Quran data against its pinned sources
+        working-directory: packages/quran-text
+        run: npm ci --no-audit --no-fund && npm run verify
+      - name: Shape every ayah with the bundled Quran font (HarfBuzz, 0 missing glyphs)
+        run: python3 -m pip install --quiet uharfbuzz==0.57.0 && python3 packages/quran-text/scripts/shape-check.py
       - name: Shared core tests
         working-directory: packages/core
         run: npm ci --no-audit --no-fund && npm run typecheck && npm test
@@ -112,3 +117,37 @@ jobs:
             echo "- Student/Teacher: https://$WEB_SITE.web.app"
             echo "- Admin: https://$ADMIN_SITE.web.app"
           } >> "$GITHUB_STEP_SUMMARY"
+  # Live verification against the dev project after each deploy. No secrets and no GitHub environment:
+  # it uses only the public web config and creates (then deletes) a random synthetic account.
+  live-e2e:
+    needs: deploy-dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund
+      - name: Live web ↔ web sync, concurrency and rules (synthetic account)
+        working-directory: e2e
+        env:
+          E2E_PHASE: web
+        run: npx vitest run --reporter=verbose
+      - name: Summary
+        if: always()
+        working-directory: e2e
+        run: |
+          { echo '## Live e2e (web)'; echo '```json'; cat results.json 2>/dev/null || echo '{}'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rafiq-live-e2e-web
+          path: e2e/results.json
+          if-no-files-found: ignore
