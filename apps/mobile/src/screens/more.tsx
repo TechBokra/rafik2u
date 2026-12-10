@@ -1,0 +1,160 @@
+import React, { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { doc, getDoc, setDoc } from '@react-native-firebase/firestore';
+import { AUDIO_HOST_CREDIT, learnerVisibleLessons, reciterById, TAJWEED_LESSONS } from '@rafiq/core';
+import { sourcesInfo } from '@rafiq/quran-text';
+import { useAudioPlayer } from 'expo-audio';
+import { colors } from '../theme';
+import { clients, firebaseEnabled, mode } from '../firebase';
+import { authErrorAr, useStore } from '../store';
+import { deleteAllRecordings, deleteRecording, listRecordings, type RecordingInfo } from '../recorder';
+import { surahName } from '../quran';
+import { arNum, Back, Body, Btn, Card, Field, Muted, Notice, Pill, Row, Title, Toggle } from '../ui';
+import { GoalEditor, InventoryScreen, ReciterList } from './goal';
+
+type Sub = null | 'reciter' | 'goal' | 'inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
+
+export function MoreScreen() {
+  const st = useStore();
+  const [sub, setSub] = useState<Sub>(null);
+  const back = () => setSub(null);
+  if (sub === 'goal') return <GoalEditor back={back} />;
+  if (sub === 'inventory') return <InventoryScreen back={back} />;
+  if (sub === 'reciter') return <><Back onPress={back} /><Card title="القارئ"><ReciterList /></Card></>;
+  if (sub === 'account') return <AccountScreen back={back} />;
+  if (sub === 'recordings') return <RecordingsScreen back={back} />;
+  if (sub === 'tajweed') return <TajweedScreen back={back} />;
+  if (sub === 'about') return <AboutScreen back={back} />;
+  if (sub === 'testers') return <TesterTools back={back} />;
+  const r = reciterById(st.prefs.reciterId);
+  const item = (id: Sub, title: string, sub: string) => <Pressable key={String(id)} testID={`more-${id}`} accessibilityRole="button" onPress={() => setSub(id)}
+    style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: colors.line, gap: 2 }}>
+    <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '700', textAlign: 'right' }}>{title}</Text><Muted>{sub}</Muted>
+  </Pressable>;
+  return <Card>
+    {item('account', st.account.kind === 'account' ? 'حسابي والمزامنة' : 'احفظ تقدّمك في حساب', st.account.kind === 'account' ? (st.account.email ?? '') : 'اختياري — للمزامنة مع الويب وعدم فقدان التقدّم')}
+    {item('reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`)}
+    {item('goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ')}
+    {item('inventory', 'ما أحفظه من قبل', 'أضف سورًا تحفظها لتدخل في المراجعة')}
+    {item('recordings', 'تسجيلاتي', 'على هذا الجهاز فقط')}
+    {item('tajweed', 'التجويد', 'دروس مبسّطة — قريبًا بعد مراجعة المعلمين')}
+    {item('about', 'عن رفيق', 'المصادر والحقوق والخصوصية')}
+    {firebaseEnabled && item('testers', 'أدوات المختبرين', 'لفريق الاختبار فقط')}
+  </Card>;
+}
+
+// ─────────────── Account & sync ───────────────
+export function AccountScreen({ back }: { back: () => void }) {
+  const st = useStore();
+  const [modeIn, setModeIn] = useState<'in' | 'up'>('up');
+  const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [name, setName] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null); const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<void>, ok?: string) => { setBusy(true); setMsg(null); try { await fn(); if (ok) setMsg({ ok: true, t: ok }); } catch (e) { setMsg({ ok: false, t: authErrorAr(e) }); } finally { setBusy(false); } };
+  if (!st.canSync) return <><Back onPress={back} /><Notice>هذه النسخة تعمل على الجهاز فقط ولا تدعم المزامنة.</Notice></>;
+  if (st.account.kind === 'account') {
+    const a = st.account;
+    return <><Back onPress={back} />
+      <Card title="حسابي">
+        <Body>{a.email}</Body>
+        {st.lastImport && <Notice tone="ok">نُقل تقدّمك من هذا الجهاز إلى حسابك: {arNum(st.lastImport.surahs)} سورة و{arNum(st.lastImport.pages)} صفحة{st.lastImport.plan ? ' وهدف الحفظ' : ''}. لم يُستبدل شيء كان في حسابك.</Notice>}
+        <Field testID="display-name" label="اسمك" value={name || a.displayName || ''} onChangeText={setName} maxLength={80} />
+        <Btn small title="حفظ الاسم" disabled={busy || !name.trim()} onPress={() => void run(() => st.saveName(name), 'تم حفظ الاسم.')} />
+        {msg && <Notice tone={msg.ok ? 'ok' : 'error'}>{msg.t}</Notice>}
+        <Muted>تقدّمك متزامن مع بوابة الويب. التسجيلات الصوتية لا تُرفع أبدًا.</Muted>
+        <Btn kind="ghost" title="تسجيل الخروج" onPress={() => void st.signOut()} />
+      </Card></>;
+  }
+  return <><Back onPress={back} />
+    <Card title="احفظ تقدّمك في حساب">
+      <Body>عند إنشاء حساب أو الدخول، يُنقل تقدّمك من هذا الجهاز إلى حسابك دون أن يُحذف شيء أو يُستبدل ما في حسابك.</Body>
+      <Row><Toggle testID="tab-signup" title="حساب جديد" selected={modeIn === 'up'} onPress={() => setModeIn('up')} /><Toggle testID="tab-signin" title="لدي حساب" selected={modeIn === 'in'} onPress={() => setModeIn('in')} /></Row>
+      {modeIn === 'up' && <Field testID="name" label="اسمك" value={name} onChangeText={setName} maxLength={80} />}
+      <Field testID="email" label="البريد" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
+      <Field testID="password" label="كلمة المرور" value={pw} onChangeText={setPw} secureTextEntry placeholder="٨ أحرف على الأقل" />
+      <Btn testID="auth-submit" kind="primary" title={modeIn === 'in' ? 'دخول' : 'إنشاء حساب'} disabled={busy || !email || pw.length < (modeIn === 'up' ? 8 : 1)}
+        onPress={() => void run(() => (modeIn === 'in' ? st.signIn(email, pw) : st.signUp(email, pw, name)))} />
+      {modeIn === 'in' && <Btn kind="ghost" title="نسيت كلمة المرور" disabled={busy || !email} onPress={() => void run(() => st.resetPassword(email), 'أُرسل رابط الاستعادة إن كان الحساب موجودًا.')} />}
+      {msg && <Notice tone={msg.ok ? 'ok' : 'error'}>{msg.t}</Notice>}
+      <Muted>هذه نسخة تجريبية: استخدم بيانات اختبار فقط.</Muted>
+    </Card></>;
+}
+
+// ─────────────── Recordings ───────────────
+function RecordingsScreen({ back }: { back: () => void }) {
+  const [items, setItems] = useState<RecordingInfo[]>(() => listRecordings());
+  const player = useAudioPlayer(null);
+  const refresh = () => setItems(listRecordings());
+  return <><Back onPress={back} />
+    <Card title="تسجيلاتي" aside={<Pill label="على هذا الجهاز فقط" />}>
+      <Muted>تسجيلاتك خاصة بك: لا تُرفع إلى أي خادم، وتُحذف عند حذفها هنا أو عند حذف التطبيق.</Muted>
+      {items.length === 0 ? <Body>لا توجد تسجيلات.</Body> : items.map(x => <View key={x.uri} style={{ gap: 6, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.line }}>
+        <Body>{labelOf(x.tag)}</Body>
+        <Muted>{new Date(x.at).toLocaleString('ar-EG')} · {arNum(Math.max(1, Math.round(x.size / 1024)))} ك.ب</Muted>
+        <Row><Btn small title="▶ استمع" onPress={() => { player.replace({ uri: x.uri }); player.play(); }} /><Btn small kind="ghost" title="حذف" onPress={() => { player.pause(); deleteRecording(x.uri); refresh(); }} /></Row>
+      </View>)}
+      {items.length > 0 && <Btn kind="ghost" title="حذف كل التسجيلات" onPress={() => { player.pause(); deleteAllRecordings(); refresh(); }} />}
+    </Card></>;
+}
+function labelOf(tag: string) {
+  const m = tag.match(/^(\d+)-(\d+)-(\d+)$/);
+  if (m) return `سورة ${surahName(Number(m[1]))} — الآيات ${arNum(m[2])}–${arNum(m[3])}`;
+  const p = tag.match(/^p(\d+)$/);
+  return p ? `صفحة ${arNum(p[1])}` : tag;
+}
+
+// ─────────────── Tajweed (locked until reviewed) ───────────────
+function TajweedScreen({ back }: { back: () => void }) {
+  const visible = learnerVisibleLessons();
+  return <><Back onPress={back} />
+    <Card title="التجويد">
+      {visible.length === 0 ? <>
+        <Notice>دروس التجويد قيد المراجعة من معلم مؤهل، وستُتاح هنا بعد اعتمادها. لا نعرض محتوى تعليميًا غير مراجَع.</Notice>
+        {TAJWEED_LESSONS.map(l => <Row key={l.id}><Body>🔒 {l.titleAr}</Body><Pill label="قيد المراجعة" /></Row>)}
+      </> : visible.map(l => <View key={l.id} style={{ gap: 6 }}><Title>{l.titleAr}</Title><Body>{l.introAr}</Body>
+        {l.rules.map(r => <View key={r.id}><Body bold>{r.nameAr}</Body><Body>{r.definitionAr}</Body></View>)}
+        <Muted>راجعه: {l.review.reviewer} ({l.review.qualification}) في {l.review.reviewedOn}</Muted></View>)}
+      <Muted>لا يقيّم رفيق التجويد آليًا.</Muted>
+    </Card></>;
+}
+
+// ─────────────── About / credits ───────────────
+function AboutScreen({ back }: { back: () => void }) {
+  const src = sourcesInfo();
+  return <><Back onPress={back} />
+    <Card title="عن رفيق">
+      <Body>رفيق تطبيق من Tech Bokra لمساعدة المتعلم على حفظ القرآن ومراجعته يوميًا: استمع، احفظ، سمّع لنفسك، راجع.</Body>
+      <Body bold>نص المصحف</Body>
+      <Muted>رواية حفص، مصحف المدينة. {src.text?.origin} — {src.text?.package} ({src.text?.license}). بيانات الصفحات: {src.metadata?.package}. يُعرض النص دون تغيير، مع تحويل عرض موثّق لعلامات التنوين المفتوح فقط.</Muted>
+      <Body bold>التلاوات</Body>
+      <Muted>تُبث التلاوات آية آية من {AUDIO_HOST_CREDIT['quran-foundation']} و{AUDIO_HOST_CREDIT.everyayah}، وحقوقها لأصحابها. تُستخدم للاستماع الشخصي والتعليمي دون مقابل، ويُذكر القارئ والمصدر عند كل تشغيل.</Muted>
+      <Body bold>الخطوط والهوية</Body>
+      <Muted>خط المصحف: Amiri Quran (رخصة SIL Open Font License 1.1). الشعار والهوية تصميم أصلي لرفيق.</Muted>
+      <Body bold>الخصوصية</Body>
+      <Muted>بدون حساب: كل شيء على جهازك. مع حساب: يُحفظ تقدّمك فقط (الهدف والسور والصفحات والأيام). التسجيلات الصوتية لا تغادر جهازك أبدًا. لا يوجد تقييم آلي للتلاوة أو التجويد.</Muted>
+      <Muted>نسخة تجريبية {mode === 'dev' ? '(بيئة الاختبار)' : ''}.</Muted>
+    </Card></>;
+}
+
+// ─────────────── Tester tools (dev builds only) ───────────────
+function TesterTools({ back }: { back: () => void }) {
+  const st = useStore();
+  const [check, setCheck] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function expectDenied(label: string, action: () => Promise<unknown>) {
+    setBusy(true);
+    try { await action(); setCheck(`✗ خطأ أمني: نجحت عملية «${label}» وكان يجب رفضها. أبلغ الفريق.`); }
+    catch (e) { const code = (e as { code?: string })?.code ?? ''; setCheck(code.includes('permission-denied') ? `✓ رُفضت عملية «${label}» كما هو متوقع.` : `تعذّر الاختبار (${code || 'خطأ اتصال'}).`); }
+    finally { setBusy(false); }
+  }
+  if (st.account.kind !== 'account') return <><Back onPress={back} /><Notice>سجّل الدخول بحساب اختبار لتشغيل فحوص الأمان.</Notice></>;
+  const uid = st.account.uid;
+  return <><Back onPress={back} />
+    <Card title="فحوص الأمان (للمختبرين)">
+      <Muted>كل فحص يجب أن يُرفض. أي نتيجة ✗ تعني خللًا يجب الإبلاغ عنه.</Muted>
+      <Btn small disabled={busy} title="منح نفسي صلاحية معلم" onPress={() => void expectDenied('منح صلاحية', () => setDoc(doc(clients().db, 'users', uid), { role: 'teacher' }, { merge: true }))} />
+      <Btn small disabled={busy} title="قراءة بيانات مستخدم آخر" onPress={() => void expectDenied('قراءة مستخدم آخر', () => getDoc(doc(clients().db, 'users', 'some-other-user')))} />
+      <Btn small disabled={busy} title="تزوير تقدّم صفحة" onPress={() => void expectDenied('تزوير التقدم', () => setDoc(doc(clients().db, `users/${uid}/pages/1`), { page: 1, stage: 5, memorizedAt: '2026-01-01', nextReview: '2026-02-01', lastReviewed: '2026-01-01', reviews: 0, lapses: 0, updatedAt: new Date() }))} />
+      <Btn small disabled={busy} title="تزوير تقدّم سورة" onPress={() => void expectDenied('تزوير السورة', () => setDoc(doc(clients().db, `users/${uid}/surahs/2`), { surah: 2, done: 286, startedOn: '2026-01-01', updatedOn: '2026-01-01', todayStart: 0, completedOn: '2026-01-01', lastSessionId: 'sxxxxxxxxxxxxxxxxxxxx', updatedAt: new Date() }))} />
+      {check && <Notice tone={check.startsWith('✓') ? 'ok' : 'error'}>{check}</Notice>}
+    </Card></>;
+}

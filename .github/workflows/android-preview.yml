@@ -1,7 +1,7 @@
 name: Rafiq Android preview APK
 on:
   push:
-    branches: [feature/mobile-firebase-foundation, feature/foundation-completion, feature/student-journey]
+    branches: [feature/mobile-firebase-foundation, feature/foundation-completion, feature/student-journey, feature/phase5-learner]
     paths:
       - 'apps/mobile/**'
       - 'packages/**'

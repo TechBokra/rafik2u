@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { initializeApp, deleteApp, type FirebaseApp } from 'firebase/app';
 import { createUserWithEmailAndPassword, deleteUser, getAuth, signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc, getFirestore, serverTimestamp, setDoc, terminate, updateDoc } from 'firebase/firestore';
-import { defaultPlan, localToday, newSessionId, buildDailyTasks } from '@rafiq/core';
+import { defaultPlan, localToday, newSessionId, buildDailyTasks, localRepo, memoryKV } from '@rafiq/core';
 import { firestoreRepo } from '@rafiq/web-repo';
 
 const cfg = JSON.parse(readFileSync(new URL('../config/firebase-dev.json', import.meta.url), 'utf8'));
@@ -111,29 +111,78 @@ describe.runIf(PHASE === 'web')('live: web ↔ web sync, concurrency and rules',
   });
 });
 
-describe.runIf(PHASE === 'android-check' || PHASE === 'android-check-2')('live: Android ↔ web sync', () => {
+describe.runIf(PHASE === 'web')('live: ayah-based targets and guest → account import', () => {
+  const email = `rafiq.e2e.ayah.${Date.now()}.${rand()}@example.com`;
+  const password = `E2e-${rand()}${rand()}`;
+  let A: Awaited<ReturnType<typeof client>>, B: Awaited<ReturnType<typeof client>>;
+  beforeAll(async () => {
+    // 1. A guest on this device memorizes An-Nas 1–4 (local only, no network).
+    const guest = localRepo(memoryKV());
+    const gplan = defaultPlan(today, { unit: 'ayah', newAyahsPerDay: 4, studyDays: [0, 1, 2, 3, 4, 5, 6] });
+    await guest.savePlan('guest', gplan);
+    await guest.commitSession('guest', await guest.load('guest'), today, { memorized: [], ratings: {}, ayahs: [{ surah: 114, from: 1, to: 4 }] }, newSessionId());
+    // 2. The guest creates an account; the local progress is imported create-only.
+    A = await client('ayahA', email, password, true);
+    B = await client('ayahB', email, password);
+    await setDoc(doc(A.db, 'users', A.uid), { displayName: 'QA e2e ayah (synthetic)', createdAt: serverTimestamp() });
+    const r = await A.repo.importLocal(A.uid, await guest.load('guest'), today);
+    results.ayahImport = r;
+  });
+  afterAll(async () => { try { if (A?.auth.currentUser) await deleteUser(A.auth.currentUser); } catch { /* */ } });
+
+  it('guest progress is imported into the new account and visible on another device', async () => {
+    const s = await B.repo.load(B.uid);
+    expect(s.plan?.unit).toBe('ayah');
+    expect(s.surahs[114]?.done).toBe(4);
+    ok('guest → account import: plan (ayah mode) + An-Nas 1–4 created in the cloud and read on device B');
+  });
+  it('a second import never overwrites the cloud', async () => {
+    const r = await A.repo.importLocal(A.uid, { plan: defaultPlan(today), progress: {}, surahs: { 114: { surah: 114, done: 1, startedOn: today, updatedOn: today, todayStart: 0, completedOn: null } } }, today);
+    expect(r).toEqual({ plan: false, pages: 0, surahs: 0 });
+    expect((await B.repo.load(B.uid)).surahs[114].done).toBe(4);
+    ok('re-import is a no-op: cloud plan and surah progress unchanged');
+  });
+  it('ayah session on B continues the surah; A sees it; daily target holds', async () => {
+    const s = await B.repo.load(B.uid);
+    const t = buildDailyTasks(s.plan!, s.progress, today, s.surahs);
+    expect(t.newAyahs).toEqual([]); // imported work counts toward today? no: import keeps todayStart, so 4/4 done today
+    const plan5 = { ...s.plan!, newAyahsPerDay: 8 };
+    await B.repo.savePlan(B.uid, plan5);
+    const s2 = await B.repo.load(B.uid);
+    const t2 = buildDailyTasks(s2.plan!, s2.progress, today, s2.surahs);
+    expect(t2.newAyahs[0]).toEqual({ surah: 114, from: 5, to: 6 });
+    const w = await B.repo.commitSession(B.uid, s2, today, { memorized: [], ratings: {}, ayahs: t2.newAyahs }, newSessionId());
+    expect(w.duplicate).toBe(false);
+    const sa = await A.repo.load(A.uid);
+    expect(sa.surahs[114]).toMatchObject({ done: 6, completedOn: today });
+    expect(sa.surahs[113]?.done).toBe(2);
+    expect(buildDailyTasks(sa.plan!, sa.progress, today, sa.surahs).newAyahs).toEqual([]);
+    ok('ayah session on B (An-Nas 5–6 + Al-Falaq 1–2) seen on A; An-Nas completed; no extra ayahs today');
+  });
+});
+
+describe.runIf(PHASE === 'android-check' || PHASE === 'android-check-2')('live: Android ↔ web sync (v0.3)', () => {
   const email = process.env.E2E_EMAIL!, password = process.env.E2E_PASSWORD!;
   let W: Awaited<ReturnType<typeof client>>;
   beforeAll(async () => { W = await client('web', email, password); results.account = { email, uid: W.uid }; });
 
-  it.runIf(PHASE === 'android-check')('the session made in the Android app is visible from web; web then changes the plan', async () => {
+  it.runIf(PHASE === 'android-check')('guest progress made in the Android app was imported; web raises the target', async () => {
     const s = await W.repo.load(W.uid);
-    expect(s.plan).not.toBeNull();
-    expect(s.progress[604]?.origin).toBe('new');
-    expect(s.sessions.some(x => x.client === 'android' && x.newPages.includes(604))).toBe(true);
-    ok('Android session (page 604, client=android) read from web');
-    await W.repo.savePlan(W.uid, { ...s.plan!, newPagesPerDay: 2 });
-    ok('web raised the daily target to 2 pages');
+    expect(s.plan?.unit).toBe('ayah');
+    expect(s.surahs[114]?.done).toBe(5);
+    ok('Android guest session (An-Nas 1–5) imported into the new account and read from web');
+    await W.repo.savePlan(W.uid, { ...s.plan!, newAyahsPerDay: 8 });
+    ok('web raised the daily target to 8 ayahs');
   });
 
-  it.runIf(PHASE === 'android-check-2')('the Android app picked up the web change and saved the next page', async () => {
+  it.runIf(PHASE === 'android-check-2')('the Android app continued the surah after the web change', async () => {
     const s = await W.repo.load(W.uid);
-    expect(s.progress[603]?.origin).toBe('new');
-    expect(s.sessions.filter(x => x.client === 'android').length).toBeGreaterThanOrEqual(2);
+    expect(s.surahs[114]).toMatchObject({ done: 6, completedOn: today });
+    expect(s.surahs[113]?.done).toBe(2);
+    expect(s.sessions.filter(x => x.client === 'android').length).toBe(2);
     const day = (await getDoc(doc(W.db, `users/${W.uid}/days/${today}`))).data();
-    expect(day?.newDone).toBe(2);
-    expect(day?.completed).toBe(true);
-    ok('web → Android: after the plan change, Android offered and saved page 603; day newDone=2, completed');
+    expect(day?.newAyahsDone).toBe(3);
+    ok('web → Android: app offered An-Nas 6 then Al-Falaq 1–2; both saved (client=android); An-Nas complete');
     try { await deleteUser(W.auth.currentUser!); results.cleanup = 'auth user deleted'; } catch (e) { results.cleanup = `auth delete failed: ${code(e)}`; }
   });
 });

@@ -1,3 +1,4 @@
+import markUrl from '../../design-tokens/brand/icon-square.svg';
 import React, { useState } from 'react';
 import { MODE_LABELS_AR, ROLE_LABELS_AR } from '@rafiq/core';
 import type { FeatureStatus, Role } from '@rafiq/shared-types';
@@ -24,7 +25,7 @@ export function EnvBanner({ app }: { app: string }) {
 
 export function Brand({ subtitle }: { subtitle: string }) {
   return <div className="rq-brand">
-    <span className="rq-brand__mark" aria-hidden>ر</span>
+    <img className="rq-brand__mark" src={markUrl} alt="" width={40} height={40} />
     <div><div className="rq-brand__name">رفيق</div><div className="rq-brand__sub">{subtitle}</div></div>
   </div>;
 }

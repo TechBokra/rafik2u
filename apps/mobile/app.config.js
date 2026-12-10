@@ -22,17 +22,24 @@ module.exports = () => {
     }
   }
   return {
-    name: 'رفيق DEV',
+    name: 'رفيق',
     slug: 'rafiq-dev',
     // versionName from package.json; versionCode is a monotonically increasing CI build number.
     version: require('./package.json').version,
     orientation: 'portrait',
     userInterfaceStyle: 'light',
-    android: { package: pkg, versionCode: Number(process.env.RAFIQ_VERSION_CODE || 1), ...(connected ? { googleServicesFile: googleFile } : {}) },
+    // Brand assets are rendered from packages/design-tokens/brand (render.py); original artwork.
+    icon: './assets/icon.png',
+    android: {
+      package: pkg, versionCode: Number(process.env.RAFIQ_VERSION_CODE || 1),
+      adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#164638' },
+      ...(connected ? { googleServicesFile: googleFile } : {}),
+    },
     ios: { bundleIdentifier: pkg },
     plugins: [
       'expo-dev-client',
-      ['expo-audio', { microphonePermission: 'يسمح رفيق بالتسجيل عند طلبك لاختبار التسميع.', enableBackgroundRecording: false, enableBackgroundPlayback: false }],
+      ['expo-audio', { microphonePermission: 'يستخدم رفيق الميكروفون لتسجيل تلاوتك عند ضغطك زر التسجيل فقط. التسجيلات تبقى على جهازك ولا تُرفع.', enableBackgroundRecording: false, enableBackgroundPlayback: false }],
+      ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 220, backgroundColor: '#164638', resizeMode: 'contain' }],
       ['expo-localization', { supportedLocales: { android: ['ar'], ios: ['ar'] } }],
       // Amiri Quran (SIL OFL 1.1) embedded natively; family name on Android = file name.
       ['expo-font', { fonts: ['../../packages/quran-text/fonts/AmiriQuran-Regular.ttf'] }],
