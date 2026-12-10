@@ -10,11 +10,20 @@ appId: com.techbokra.rafiq.dev
 - tapOn: { id: "tab-signup" }
 - tapOn: { id: "name" }
 - inputText: "QA Android"
+- hideKeyboard
+- scrollUntilVisible:
+    element: { id: "email" }
 - tapOn: { id: "email" }
 - inputText: ${E2E_EMAIL}
+- hideKeyboard
+- scrollUntilVisible:
+    element: { id: "password" }
 - tapOn: { id: "password" }
 - inputText: ${E2E_PASSWORD}
 - hideKeyboard
+- scrollUntilVisible:
+    element: { id: "auth-submit" }
+- takeScreenshot: android-00b-signup-filled
 - tapOn: { id: "auth-submit" }
 - extendedWaitUntil:
     visible: { id: "preset-0" }
