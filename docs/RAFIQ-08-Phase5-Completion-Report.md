@@ -133,6 +133,7 @@ Run and screenshots: §7.
   - **Guest → account.** Sign-up showed «نُقل تقدّمك…». The web check read An-Nas 1–5 in the new account.
   - **Web → Android.** Web raised the target to 8. The relaunched app offered An-Nas 6, then Al-Falaq 1–2. Both were saved (`client: android`). The web check found An-Nas completed, Al-Falaq at 2, and `newAyahsDone = 3`. The synthetic account was deleted.
 - **Bugs this test found and fixed before release:** the account screen was unmounted after sign-up (PR #8), and an empty account briefly showed onboarding before the import (PR #9).
+- **Screenshots** from the emulator run (APK 0.3.0, 17 steps): `docs/screenshots/phase5/android/` and the contact sheets `android-sheet-1.png` (onboarding → recording) and `android-sheet-2.png` (saved → account import). Runs 48552601783 and 48553887804 repeated the full flow with screenshot export; both passed.
 - **Emulator caveat:** the emulator's microphone and speaker are virtual. This proves the recording and playback logic, permissions and file handling, but not real audio quality or device routing. That's in Omar's checklist.
 
 ## 7.2 Security note fixed during this phase
