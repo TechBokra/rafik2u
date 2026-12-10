@@ -5,6 +5,7 @@ export * from './firebase';
 export * from './session';
 export * from './ui';
 export * from './studentRepo';
+export * from './accountDeletion';
 export * from './quran';
 
 /** Injects the shared design tokens as CSS variables once, and sets document RTL. */
