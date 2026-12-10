@@ -92,7 +92,9 @@ jobs:
           echo "found ${#shots[@]} screenshots: ${shots[0]:-none}"
           mkdir -p e2e/android-artifacts && for f in "${shots[@]}"; do cp -f "$f" e2e/android-artifacts/ 2>/dev/null || true; done
           for f in "${shots[@]}"; do
-            convert "$f" -resize 360x -quality 70 /tmp/s.jpg 2>/dev/null || continue
+            if command -v magick >/dev/null; then magick "$f" -resize 360x -quality 70 /tmp/s.jpg
+            elif command -v convert >/dev/null; then convert "$f" -resize 360x -quality 70 /tmp/s.jpg
+            else cp "$f" /tmp/s.jpg; fi
             echo "=====SHOT $(basename "$f" .png)====="; base64 -w0 /tmp/s.jpg; echo; echo "=====END====="
           done
       - uses: actions/upload-artifact@v4
