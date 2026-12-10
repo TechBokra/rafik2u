@@ -38,7 +38,7 @@ gcloud iam workload-identity-pools describe "$POOL" --location=global >/dev/null
 
 # Only tokens from this exact repository (by numeric ID), its firebase-dev environment,
 # and the two approved branches are accepted.
-COND="assertion.repository_id=='$REPO_ID' && assertion.repository_owner_id=='$OWNER_ID' && assertion.repository=='$REPO' && assertion.environment=='$ENVIRONMENT' && (assertion.ref=='refs/heads/feature/foundation-completion' || assertion.ref=='refs/heads/main')"
+COND="assertion.repository_id=='$REPO_ID' && assertion.repository_owner_id=='$OWNER_ID' && assertion.repository=='$REPO' && assertion.environment=='$ENVIRONMENT' && (assertion.ref=='refs/heads/feature/foundation-completion' || assertion.ref=='refs/heads/feature/student-journey' || assertion.ref=='refs/heads/main')"
 if gcloud iam workload-identity-pools providers describe "$PROVIDER" --location=global --workload-identity-pool="$POOL" >/dev/null 2>&1; then
   gcloud iam workload-identity-pools providers update-oidc "$PROVIDER" --location=global --workload-identity-pool="$POOL" \
     --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.repository_id=assertion.repository_id,attribute.environment=assertion.environment,attribute.ref=assertion.ref" \
