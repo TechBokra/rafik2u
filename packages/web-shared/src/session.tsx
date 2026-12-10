@@ -7,7 +7,7 @@ import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firest
 import { rolesFromClaims } from '@rafiq/core';
 import type { AuthIdentity, FirebaseMode, Role } from '@rafiq/shared-types';
 import { getFirebaseClients } from './firebase';
-import { firestoreRepo, memoryRepo, type StudentRepo } from './studentRepo';
+import { browserKV, firestoreRepo, localRepo, type StudentRepo } from './studentRepo';
 import type { Firestore } from 'firebase/firestore';
 
 export interface Session {
@@ -44,7 +44,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthIdentity | null>(null);
   const [ready, setReady] = useState(env.mode === 'demo');
   const [isDemoPersona, setDemoPersona] = useState(false);
-  const repo = useMemo(() => (db ? firestoreRepo(db) : memoryRepo()), [db]);
+  const repo = useMemo(() => (db ? firestoreRepo(db) : localRepo(browserKV())), [db]);
 
   useEffect(() => {
     if (!auth || !db) return;

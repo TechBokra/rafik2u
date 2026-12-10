@@ -110,71 +110,76 @@ service cloud.firestore {
       // ── Immutable session log (self-assessment only; teacher assessment is a separate collection) ──
       match /sessions/{sessionId} {
         function pageOk(l, i) { return l.size() <= i || (l[i] is int && l[i] >= 1 && l[i] <= 604 && getAfter(pagePath(l[i])).data.lastSessionId == sessionId); }
-        function segOk(l, i) {
-          return l.size() <= i || (l[i] is map && l[i].keys().hasOnly(['surah', 'from', 'to']) && l[i].keys().hasAll(['surah', 'from', 'to'])
-            && intIn(l[i].surah, 1, 114) && intIn(l[i].from, 1, 286) && intIn(l[i].to, l[i].from, l[i].from + 19)
-            && getAfter(surahPath(l[i].surah)).data.lastSessionId == sessionId && getAfter(surahPath(l[i].surah)).data.done == l[i].to);
+        function segShape(x) {
+          return x is map && x.keys().hasOnly(['surah', 'from', 'to']) && x.keys().hasAll(['surah', 'from', 'to'])
+            && intIn(x.surah, 1, 114) && intIn(x.from, 1, 286) && intIn(x.to, x.from, x.from + 19);
         }
+        function segDocOk(x) { let sd = getAfter(surahPath(x.surah)).data; return sd.lastSessionId == sessionId && sd.done == x.to; }
+        function segOk(l, i) { return l.size() <= i || (segShape(l[i]) && segDocOk(l[i])); }
         function segSize(l, i) { return l.size() > i ? l[i].to - l[i].from + 1 : 0; }
-        function ayahs() { return 'newAyahs' in d() ? d().newAyahs : []; }
-        function ayahTotal() { return segSize(ayahs(), 0) + segSize(ayahs(), 1) + segSize(ayahs(), 2); }
-        function prevDay() { return exists(dayPath(d().date)) ? get(dayPath(d().date)).data : {'newDone': 0, 'reviewDone': 0}; }
-        function prevAyahs() { return prevDay().get('newAyahsDone', 0); }
+        function prevDayData(date) { return exists(dayPath(date)) ? get(dayPath(date)).data : {'newDone': 0, 'reviewDone': 0}; }
+        function countersOk(s, ayahs, after, prev) {
+          return after.lastSessionId == sessionId
+            && after.newDone == prev.newDone + s.newPages.size()
+            && after.reviewDone == prev.reviewDone + s.ratings.size()
+            && after.get('newAyahsDone', 0) == prev.get('newAyahsDone', 0) + segSize(ayahs, 0) + segSize(ayahs, 1) + segSize(ayahs, 2);
+        }
+        function sessionOk(s, ayahs) {
+          return s.keys().hasOnly(['date', 'kind', 'newPages', 'newAyahs', 'ratings', 'client', 'assessment', 'createdAt'])
+            && s.keys().hasAll(['date', 'kind', 'newPages', 'ratings', 'client', 'assessment', 'createdAt'])
+            && isDate(s.date) && s.kind == 'daily' && s.assessment == 'self'
+            && s.newPages is list && s.newPages.size() <= 5 && s.newPages.toSet().size() == s.newPages.size()
+            && ayahs is list && ayahs.size() <= 3
+            && segSize(ayahs, 0) + segSize(ayahs, 1) + segSize(ayahs, 2) <= 20
+            && s.ratings is map && s.ratings.size() <= 70 && s.ratings.values().hasOnly(['good', 'hard', 'forgot'])
+            && (s.newPages.size() + s.ratings.size() + ayahs.size()) > 0
+            && s.client in ['web', 'android', 'ios'] && s.createdAt == request.time
+            && pageOk(s.newPages, 0) && pageOk(s.newPages, 1) && pageOk(s.newPages, 2) && pageOk(s.newPages, 3) && pageOk(s.newPages, 4)
+            && segOk(ayahs, 0) && segOk(ayahs, 1) && segOk(ayahs, 2)
+            // The day summary must be updated in the same commit with matching counters.
+            && countersOk(s, ayahs, getAfter(dayPath(s.date)).data, prevDayData(s.date));
+        }
         allow get, list: if owner(uid) || isAdmin();
-        allow create: if owner(uid) && isSessionId(sessionId)
-          && d().keys().hasOnly(['date', 'kind', 'newPages', 'newAyahs', 'ratings', 'client', 'assessment', 'createdAt'])
-          && d().keys().hasAll(['date', 'kind', 'newPages', 'ratings', 'client', 'assessment', 'createdAt'])
-          && isDate(d().date) && d().kind == 'daily' && d().assessment == 'self'
-          && d().newPages is list && d().newPages.size() <= 5 && d().newPages.toSet().size() == d().newPages.size()
-          && pageOk(d().newPages, 0) && pageOk(d().newPages, 1) && pageOk(d().newPages, 2) && pageOk(d().newPages, 3) && pageOk(d().newPages, 4)
-          && ayahs() is list && ayahs().size() <= 3
-          && segOk(ayahs(), 0) && segOk(ayahs(), 1) && segOk(ayahs(), 2) && ayahTotal() <= 20
-          && d().ratings is map && d().ratings.size() <= 70 && d().ratings.values().hasOnly(['good', 'hard', 'forgot'])
-          && (d().newPages.size() + d().ratings.size() + ayahs().size()) > 0
-          && d().client in ['web', 'android', 'ios']
-          && d().createdAt == request.time
-          // The day summary must be updated in the same commit with matching counters.
-          && getAfter(dayPath(d().date)).data.lastSessionId == sessionId
-          && getAfter(dayPath(d().date)).data.newDone == prevDay().newDone + d().newPages.size()
-          && getAfter(dayPath(d().date)).data.reviewDone == prevDay().reviewDone + d().ratings.size()
-          && getAfter(dayPath(d().date)).data.get('newAyahsDone', 0) == prevAyahs() + ayahTotal();
+        allow create: if owner(uid) && isSessionId(sessionId) && sessionOk(d(), d().get('newAyahs', []));
         allow update, delete: if false;
       }
 
       // ── Ayah-mode progress per surah: ayahs 1..done memorized (self-reported), written only with a session ──
       match /surahs/{n} {
-        function count() { return [7,  286,  200,  176,  120,  165,  206,  75,  129,  109,  123,  111,  43,  52,  99,  128,  111,  110,  98,  135,  112,  78,  118,  64,  77,  227,  93,  88,  69,  60,  34,  30,  73,  54,  45,  83,  182,  88,  75,  85,  54,  53,  89,  59,  37,  35,  38,  29,  18,  45,  60,  49,  62,  55,  78,  96,  29,  22,  24,  13,  14,  11,  11,  18,  12,  12,  30,  52,  52,  44,  28,  28,  20,  56,  40,  31,  50,  40,  46,  42,  29,  19,  36,  25,  22,  17,  19,  26,  30,  20,  15,  21,  11,  8,  8,  19,  5,  8,  8,  11,  11,  8,  3,  9,  5,  4,  7,  3,  6,  3,  5,  4,  5,  6][int(n) - 1]; }
-        function validShape() {
-          return n.matches('^[1-9][0-9]{0,2}$') && int(n) <= 114 && d().surah == int(n)
-            && d().keys().hasOnly(['surah', 'done', 'startedOn', 'updatedOn', 'todayStart', 'completedOn', 'lastSessionId', 'updatedAt'])
-            && d().keys().hasAll(['surah', 'done', 'startedOn', 'updatedOn', 'todayStart', 'completedOn', 'lastSessionId', 'updatedAt'])
-            && intIn(d().done, 1, count()) && intIn(d().todayStart, 0, d().done)
-            && isDate(d().startedOn) && isDate(d().updatedOn) && d().startedOn <= d().updatedOn
-            && ((d().done < count() && d().completedOn == null) || (d().done == count() && isDate(d().completedOn) && d().completedOn <= d().updatedOn))
-            && d().updatedAt == request.time;
+        function countOf(i) { return int('7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6'.split(',')[i - 1]); } // ayah counts (Hafs), one cheap lookup
+        function shapeOk(x, c) {
+          return x.surah == int(n)
+            && x.keys().hasOnly(['surah', 'done', 'startedOn', 'updatedOn', 'todayStart', 'completedOn', 'lastSessionId', 'updatedAt'])
+            && x.keys().hasAll(['surah', 'done', 'startedOn', 'updatedOn', 'todayStart', 'completedOn', 'lastSessionId', 'updatedAt'])
+            && intIn(x.done, 1, c) && intIn(x.todayStart, 0, x.done)
+            && isDate(x.startedOn) && isDate(x.updatedOn) && x.startedOn <= x.updatedOn
+            && ((x.done < c && x.completedOn == null) || (x.done == c && isDate(x.completedOn) && x.completedOn <= x.updatedOn))
+            && x.updatedAt == request.time;
         }
-        function sess() { return getAfter(sessionPath(d().lastSessionId)).data; }
-        // The session created in this commit lists a segment for this surah ending at `done`, starting after `minFrom - 1`.
-        function segAt(l, i, minFrom) { return l.size() > i && l[i].surah == int(n) && l[i].to == d().done && l[i].from >= minFrom && l[i].from == d().todayStart + 1; }
-        function segListed(minFrom) { return segAt(sess().newAyahs, 0, minFrom) || segAt(sess().newAyahs, 1, minFrom) || segAt(sess().newAyahs, 2, minFrom); }
-        function fromSession() {
-          return isSessionId(d().lastSessionId) && !exists(sessionPath(d().lastSessionId)) && sess().date == d().updatedOn;
+        function validShape() { return n.matches('^[1-9][0-9]{0,2}$') && int(n) <= 114 && shapeOk(d(), countOf(int(n))); }
+        // A segment for this surah in the session created in this commit, ending at `done`.
+        function segAt(l, i, from) { return l.size() > i && l[i].surah == int(n) && l[i].to == d().done && l[i].from == from; }
+        function segListed(l, from) { return segAt(l, 0, from) || segAt(l, 1, from) || segAt(l, 2, from); }
+        function sessAfter() { return getAfter(sessionPath(d().lastSessionId)).data; }
+        function fromSession() { return isSessionId(d().lastSessionId) && !exists(sessionPath(d().lastSessionId)); }
+        function createOk(sess) {
+          return sess.date == d().updatedOn && d().startedOn == d().updatedOn && d().todayStart < d().done
+            && segListed(sess.get('newAyahs', []), d().todayStart + 1);
         }
-        // Same day: today's segment continues from the stored position (todayStart is fixed for the day).
-        function sessionContinues() {
-          return segAt2(sess().newAyahs, 0) || segAt2(sess().newAyahs, 1) || segAt2(sess().newAyahs, 2);
+        function updateOk(sess, prev) {
+          return sess.date == d().updatedOn && d().startedOn == prev.startedOn && d().updatedOn >= prev.updatedOn
+            && d().done > prev.done && prev.completedOn == null
+            && (prev.updatedOn == d().updatedOn
+                  // Same day: todayStart is fixed and today's segment continues from the stored position.
+                  ? (d().todayStart == prev.todayStart && segListed(sess.get('newAyahs', []), prev.done + 1))
+                  // New day: todayStart is where today's segment starts (at or after the stored position).
+                  : (d().todayStart >= prev.done && segListed(sess.get('newAyahs', []), d().todayStart + 1)));
         }
-        function segAt2(l, i) { return l.size() > i && l[i].surah == int(n) && l[i].to == d().done && l[i].from == resource.data.done + 1; }
         allow get, list: if owner(uid) || isAdmin();
         allow create: if owner(uid) && validShape() && (
-          (fromSession() && d().startedOn == d().updatedOn && d().todayStart < d().done && segListed(1))
+          (fromSession() && createOk(sessAfter()))
           || (d().lastSessionId == 'import' && notFuture(d().updatedOn)));
-        allow update: if owner(uid) && validShape() && fromSession()
-          && d().startedOn == resource.data.startedOn && d().updatedOn >= resource.data.updatedOn
-          && d().done > resource.data.done && resource.data.completedOn == null
-          && (resource.data.updatedOn == d().updatedOn
-                ? (d().todayStart == resource.data.todayStart && sessionContinues())
-                : (d().todayStart >= resource.data.done && segListed(resource.data.done + 1)));
+        allow update: if owner(uid) && validShape() && fromSession() && updateOk(sessAfter(), resource.data);
         allow delete: if false;
       }
 
