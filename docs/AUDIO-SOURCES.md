@@ -45,7 +45,11 @@ These checks only show that a file *is there*. They do not show what the file co
 
 - For **teaching editions** (Husary Muallim, Minshawi with children), the 1:1 file includes the teaching repetitions. Prepending it is therefore longer than a plain basmala, but it is still a correct recitation.
 - The detector was checked locally on synthetic audio: same opening 0.988 against unrelated audio ≤ 0.81, and a wrong flag was caught. Real recordings are measured in CI.
-- The check runs report-only first. Once the measured flags are confirmed in the catalogue, the repository variable `AUDIO_CONTENT_ENFORCE=1` turns it into a failing gate.
+- **Measured on 2026-12-10 (CI run 48566209817):** 9/9 sources pass.
+  - **Basmala:** none of the nine sources has the basmala at the start of its ayah-1 files. Every similarity was 0.47–0.69, against controls of 0.51–0.62. The catalogue flags (`includesBasmala` unset) therefore match, and prepending 1:1 is correct for all nine.
+  - **Damaged frames:** Husary Muallim 2:282 has 2 damaged MP3 frames but decodes completely (338.5 of 338.5 s). This is reported as a warning.
+  - **Teaching editions:** Husary Muallim runs 1.22× its murattal (slower, with pauses), and Minshawi with children 1.86× (repetition).
+- The content check is a failing gate by default. The repository variable `AUDIO_CONTENT_ENFORCE=0` would make it report-only.
 
 ## 3. Rights — recorded per source; attribution or "non-commercial" is not permission
 

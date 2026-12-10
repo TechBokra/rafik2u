@@ -27,7 +27,7 @@ jobs:
       - name: Verify audio content (sample)
         if: always()
         env:
-          AUDIO_ENFORCE: ${{ vars.AUDIO_CONTENT_ENFORCE || '0' }}
+          AUDIO_ENFORCE: ${{ vars.AUDIO_CONTENT_ENFORCE || '1' }}
         run: node e2e/scripts/audio-content.mjs
       - name: Summary
         if: always()
