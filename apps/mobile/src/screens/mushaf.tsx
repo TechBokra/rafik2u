@@ -23,7 +23,7 @@ export function MushafScreen() {
     const to = toEndOfSurah ? SURAH_AYAH_COUNTS[surah - 1] : lastOnPage;
     p.play(buildPlaylist(r, { surah, from: ayah, to, repeatEach: 1 }), label(surah, ayah, to));
   };
-  const playing = p.item && (p.state.status === 'playing' || p.state.status === 'loading') ? p.item : null;
+  const playing = p.item && p.state.status === 'playing' ? p.item : null;
   const firstSurah = ayahs[0].surah;
 
   return <>

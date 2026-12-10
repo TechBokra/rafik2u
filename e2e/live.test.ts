@@ -161,29 +161,28 @@ describe.runIf(PHASE === 'web')('live: ayah-based targets and guest → account 
   });
 });
 
-describe.runIf(PHASE === 'android-check' || PHASE === 'android-check-2')('live: Android ↔ web sync', () => {
+describe.runIf(PHASE === 'android-check' || PHASE === 'android-check-2')('live: Android ↔ web sync (v0.3)', () => {
   const email = process.env.E2E_EMAIL!, password = process.env.E2E_PASSWORD!;
   let W: Awaited<ReturnType<typeof client>>;
   beforeAll(async () => { W = await client('web', email, password); results.account = { email, uid: W.uid }; });
 
-  it.runIf(PHASE === 'android-check')('the session made in the Android app is visible from web; web then changes the plan', async () => {
+  it.runIf(PHASE === 'android-check')('guest progress made in the Android app was imported; web raises the target', async () => {
     const s = await W.repo.load(W.uid);
-    expect(s.plan).not.toBeNull();
-    expect(s.progress[604]?.origin).toBe('new');
-    expect(s.sessions.some(x => x.client === 'android' && x.newPages.includes(604))).toBe(true);
-    ok('Android session (page 604, client=android) read from web');
-    await W.repo.savePlan(W.uid, { ...s.plan!, newPagesPerDay: 2 });
-    ok('web raised the daily target to 2 pages');
+    expect(s.plan?.unit).toBe('ayah');
+    expect(s.surahs[114]?.done).toBe(5);
+    ok('Android guest session (An-Nas 1–5) imported into the new account and read from web');
+    await W.repo.savePlan(W.uid, { ...s.plan!, newAyahsPerDay: 8 });
+    ok('web raised the daily target to 8 ayahs');
   });
 
-  it.runIf(PHASE === 'android-check-2')('the Android app picked up the web change and saved the next page', async () => {
+  it.runIf(PHASE === 'android-check-2')('the Android app continued the surah after the web change', async () => {
     const s = await W.repo.load(W.uid);
-    expect(s.progress[603]?.origin).toBe('new');
-    expect(s.sessions.filter(x => x.client === 'android').length).toBeGreaterThanOrEqual(2);
+    expect(s.surahs[114]).toMatchObject({ done: 6, completedOn: today });
+    expect(s.surahs[113]?.done).toBe(2);
+    expect(s.sessions.filter(x => x.client === 'android').length).toBe(2);
     const day = (await getDoc(doc(W.db, `users/${W.uid}/days/${today}`))).data();
-    expect(day?.newDone).toBe(2);
-    expect(day?.completed).toBe(true);
-    ok('web → Android: after the plan change, Android offered and saved page 603; day newDone=2, completed');
+    expect(day?.newAyahsDone).toBe(3);
+    ok('web → Android: app offered An-Nas 6 then Al-Falaq 1–2; both saved (client=android); An-Nas complete');
     try { await deleteUser(W.auth.currentUser!); results.cleanup = 'auth user deleted'; } catch (e) { results.cleanup = `auth delete failed: ${code(e)}`; }
   });
 });

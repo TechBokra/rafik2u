@@ -3,6 +3,15 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.3.0 — رفيقك الشخصي في الحفظ والمراجعة (development)
+- New look: original Rafiq logo, app icon and splash screen; simpler navigation (اليوم · المصحف · تقدّمي · المزيد) and plain-language wording.
+- Start without an account: reading, listening, memorizing and recording all work on the device. Create an account later to sync with the web; your local progress is moved into the account without overwriting anything.
+- Today's journey: listen → memorize → recite to yourself (text hidden) → confirm, then review. Partial progress is saved.
+- Listen to the Quran with Egyptian reciters first (Al-Husary incl. the teaching edition, Al-Minshawi, Abdul Basit, Al-Tablawi, plus Al-Afasy): ayah by ayah, repeat each ayah, repeat a passage, whole page or whole surah; the playing ayah is highlighted; clear message and retry when there is no connection.
+- Self-recitation recording fixed (the first tap after allowing the microphone now records); record, listen, re-record and delete. Recordings stay on your phone only.
+- Memorize by ayahs (e.g. 5 a day) surah by surah, with a clear move to the next surah, or by pages as before. Daily review continues as before.
+- Tajweed section prepared; lessons appear only after review by a qualified teacher.
+
 ## 0.2.1 — Phase 4 review corrections (development)
 - Daily target respected: finishing a session never adds extra mandatory new pages; nothing is due before the plan's start date; far review is capped per day; partial sessions are saved and the rest of the day stays available.
 - Safe sync between phone and web: each session has an id and is saved in one transaction. Retries and double taps are not counted twice, and a stale screen is asked to reload instead of overwriting newer progress.
