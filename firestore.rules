@@ -1,16 +1,105 @@
 rules_version = '2';
+// Rafiq — deny by default. Every collection below has tests in firebase/tests/.
+// Roles exist only as verified ID-token claims set by firebase/scripts/grant-role.mjs.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function owner(uid) { return request.auth != null && request.auth.uid == uid; }
-    function validName() { return request.resource.data.displayName is string && request.resource.data.displayName.size() > 0 && request.resource.data.displayName.size() <= 80; }
+    function signedIn() { return request.auth != null; }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    // Read-only visibility for test support. Admins can never write student data.
+    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function d() { return request.resource.data; }
+    function isDate(v) { return v is string && v.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$'); }
+    function intIn(v, lo, hi) { return v is int && v >= lo && v <= hi; }
+    function validName() { return d().displayName is string && d().displayName.size() > 0 && d().displayName.size() <= 80; }
+
     match /users/{uid} {
-      allow get: if owner(uid);
-      allow list: if false;
-      allow create: if owner(uid) && request.resource.data.keys().hasAll(['displayName', 'createdAt']) && request.resource.data.keys().hasOnly(['displayName', 'createdAt']) && validName() && request.resource.data.createdAt == request.time;
-      allow update: if owner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName']) && validName();
+      allow get: if owner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if owner(uid) && d().keys().hasAll(['displayName', 'createdAt']) && d().keys().hasOnly(['displayName', 'createdAt']) && validName() && d().createdAt == request.time;
+      allow update: if owner(uid) && d().diff(resource.data).affectedKeys().hasOnly(['displayName']) && validName();
       allow delete: if false; // Deletion requires a trusted, tested account deletion flow.
+
+      // ── Memorization plan (single active plan; settings stay configurable) ──
+      match /plan/{planId} {
+        function validReview(r) {
+          return r is map && r.keys().hasOnly(['recentDays', 'farMethod', 'intervalsDays', 'cycleDays', 'maxReviewPerDay'])
+            && r.keys().hasAll(['recentDays', 'farMethod', 'intervalsDays', 'cycleDays', 'maxReviewPerDay'])
+            && intIn(r.recentDays, 0, 30) && r.farMethod in ['spaced', 'cycle']
+            && r.intervalsDays is list && r.intervalsDays.size() >= 1 && r.intervalsDays.size() <= 10
+            && intIn(r.cycleDays, 1, 60) && intIn(r.maxReviewPerDay, 1, 40);
+        }
+        function validPlan() {
+          return planId == 'active'
+            && d().keys().hasOnly(['version', 'unit', 'scope', 'direction', 'newPagesPerDay', 'studyDays', 'startDate', 'technique', 'review', 'updatedAt'])
+            && d().keys().hasAll(['version', 'unit', 'scope', 'direction', 'newPagesPerDay', 'studyDays', 'startDate', 'technique', 'review', 'updatedAt'])
+            && d().version == 1 && d().unit == 'page'
+            && d().scope is map && d().scope.keys().hasOnly(['fromPage', 'toPage'])
+            && intIn(d().scope.fromPage, 1, 604) && intIn(d().scope.toPage, 1, 604) && d().scope.fromPage <= d().scope.toPage
+            && d().direction in ['forward', 'backward'] && intIn(d().newPagesPerDay, 0, 5)
+            && d().studyDays is list && d().studyDays.size() >= 1 && d().studyDays.size() <= 7
+            && isDate(d().startDate) && d().technique is string && d().technique.size() <= 40
+            && validReview(d().review) && d().updatedAt == request.time;
+        }
+        allow get: if owner(uid) || isAdmin();
+        allow list: if owner(uid) || isAdmin();
+        allow create, update: if owner(uid) && validPlan();
+        allow delete: if false;
+      }
+
+      // ── Per-page progress ──
+      match /pages/{page} {
+        function validPage() {
+          return page.matches('^[1-9][0-9]{0,2}$') && int(page) <= 604 && d().page == int(page)
+            && d().keys().hasOnly(['page', 'stage', 'memorizedAt', 'nextReview', 'lastReviewed', 'reviews', 'lapses', 'updatedAt'])
+            && d().keys().hasAll(['page', 'stage', 'memorizedAt', 'nextReview', 'lastReviewed', 'reviews', 'lapses', 'updatedAt'])
+            && intIn(d().stage, 0, 9) && isDate(d().memorizedAt) && isDate(d().nextReview) && isDate(d().lastReviewed)
+            && d().nextReview > d().lastReviewed && d().lastReviewed >= d().memorizedAt
+            && intIn(d().reviews, 0, 100000) && intIn(d().lapses, 0, 100000)
+            && d().updatedAt == request.time;
+        }
+        allow get, list: if owner(uid) || isAdmin();
+        allow create: if owner(uid) && validPage() && d().reviews == 0 && d().lapses == 0 && d().stage == 0;
+        // History only moves forward: memorizedAt is fixed, counters never decrease, one review per write.
+        allow update: if owner(uid) && validPage()
+          && d().memorizedAt == resource.data.memorizedAt
+          && d().reviews == resource.data.reviews + 1
+          && d().lapses >= resource.data.lapses && d().lapses <= resource.data.lapses + 1
+          && d().lastReviewed >= resource.data.lastReviewed;
+        allow delete: if false;
+      }
+
+      // ── Immutable session log ──
+      match /sessions/{sessionId} {
+        allow get, list: if owner(uid) || isAdmin();
+        allow create: if owner(uid)
+          && d().keys().hasOnly(['date', 'kind', 'newPages', 'ratings', 'client', 'createdAt'])
+          && d().keys().hasAll(['date', 'kind', 'newPages', 'ratings', 'client', 'createdAt'])
+          && isDate(d().date) && d().kind == 'daily'
+          && d().newPages is list && d().newPages.size() <= 5
+          && d().ratings is map && d().ratings.size() <= 70
+          && (d().newPages.size() + d().ratings.size()) > 0
+          && d().client in ['web', 'android', 'ios']
+          && d().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      // ── Daily summary (streaks) ──
+      match /days/{date} {
+        function validDay() {
+          return date.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$') && d().date == date
+            && d().keys().hasOnly(['date', 'newDone', 'reviewDone', 'completed', 'updatedAt'])
+            && d().keys().hasAll(['date', 'newDone', 'reviewDone', 'completed', 'updatedAt'])
+            && intIn(d().newDone, 0, 100) && intIn(d().reviewDone, 0, 200) && d().completed is bool
+            && d().updatedAt == request.time;
+        }
+        allow get, list: if owner(uid) || isAdmin();
+        allow create: if owner(uid) && validDay();
+        allow update: if owner(uid) && validDay() && d().newDone >= resource.data.newDone && d().reviewDone >= resource.data.reviewDone;
+        allow delete: if false;
+      }
     }
-    // Until membership/teacher workflows are implemented, everything else is denied.
+
+    // Teacher / circle collections are designed in docs/RAFIQ-06 and not yet enabled.
     match /{document=**} { allow read, write: if false; }
   }
 }

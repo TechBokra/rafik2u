@@ -3,7 +3,7 @@ name: Rafiq Android dev APK (Firebase-connected)
 # uploads it to Firebase App Distribution (group rafiq-internal). Never targets production.
 on:
   push:
-    branches: [feature/foundation-completion]
+    branches: [feature/foundation-completion, feature/student-journey]
     paths: ['apps/mobile/**', 'packages/**', 'config/firebase-dev.json', '.github/workflows/android-dev.yml']
   workflow_dispatch:
     inputs:

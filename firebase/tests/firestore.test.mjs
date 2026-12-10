@@ -43,15 +43,22 @@ test('unimplemented circle, teacher, assessment and nested paths are denied', as
     await assertFails(getDoc(doc(firestore, path)));
   }
 });
-test('teacher/admin claims do not bypass deny-by-default before modules exist', async () => {
+test('teacher claim grants nothing yet; admin claim is read-only on student profiles', async () => {
   const teacher = env.authenticatedContext('teacher-1', { teacher: true }).firestore();
   const admin = env.authenticatedContext('admin-1', { admin: true }).firestore();
+  const adminTruthy = env.authenticatedContext('admin-2', { admin: 'true' }).firestore();
   await assertSucceeds(setDoc(own('student-a'), profile()));
-  for (const firestore of [teacher, admin]) {
-    await assertFails(getDoc(doc(firestore, 'users', 'student-a')));
-    await assertFails(getDocs(collection(firestore, 'users')));
-    await assertFails(setDoc(doc(firestore, 'circles', 'c1'), { name: 'x' }));
-  }
+  // Teacher module is still in design (RAFIQ-06): no access to student data.
+  await assertFails(getDoc(doc(teacher, 'users', 'student-a')));
+  await assertFails(getDocs(collection(teacher, 'users')));
+  // Admin: read for test support only.
+  await assertSucceeds(getDoc(doc(admin, 'users', 'student-a')));
+  await assertSucceeds(getDocs(collection(admin, 'users')));
+  await assertFails(updateDoc(doc(admin, 'users', 'student-a'), { displayName: 'x' }));
+  await assertFails(setDoc(doc(admin, 'users', 'admin-x'), profile()));
+  // A non-boolean claim is not an admin.
+  await assertFails(getDoc(doc(adminTruthy, 'users', 'student-a')));
+  for (const firestore of [teacher, admin]) await assertFails(setDoc(doc(firestore, 'circles', 'c1'), { name: 'x' }));
 });
 test('role-like fields are rejected under any name and via merge', async () => {
   const ref = own();
