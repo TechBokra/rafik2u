@@ -53,7 +53,8 @@ test('plan: ayah unit with a 1–20 ayah target; page plans without the field st
 
 test('ayah session: consistent commit (session + day + surah) succeeds; counters must match', async () => {
   await assertSucceeds(commit(db(A)));
-  const s = (await env.withSecurityRulesDisabled(async c => (await getDoc(doc(c.firestore(), `users/${A}/surahs/114`))).data()));
+  let s;
+  await env.withSecurityRulesDisabled(async c => { s = (await getDoc(doc(c.firestore(), `users/${A}/surahs/114`))).data(); });
   if (s?.done !== 5) throw new Error('surah not written');
 });
 

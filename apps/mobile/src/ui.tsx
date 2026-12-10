@@ -66,3 +66,31 @@ export const s = StyleSheet.create({
   notice: { padding: 12, borderRadius: radius.md, backgroundColor: '#fbf6e8', borderWidth: 1, borderColor: '#ecd9a8' },
   row: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
 });
+
+// ───────────── Phase 5 additions ─────────────
+export function ProgressBar({ value, color = colors.green }: { value: number; color?: string }) {
+  const v = Math.max(0, Math.min(1, value));
+  return <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100) }} style={{ height: 8, borderRadius: 99, backgroundColor: colors.greenSoft, overflow: 'hidden' }}>
+    <View style={{ width: `${v * 100}%`, height: '100%', backgroundColor: color, borderRadius: 99, alignSelf: 'flex-end' }} />
+  </View>;
+}
+export function Pill({ label, tone = 'muted' }: { label: string; tone?: 'muted' | 'green' | 'gold' }) {
+  const bg = { muted: '#EEF0EE', green: colors.greenSoft, gold: '#F6EBCF' }[tone];
+  const fg = { muted: colors.muted, green: colors.green, gold: colors.goldDeep }[tone];
+  return <View style={{ backgroundColor: bg, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-end' }}><Text style={{ color: fg, fontSize: 12, fontWeight: '700' }}>{label}</Text></View>;
+}
+export function Title({ children, sub }: { children: React.ReactNode; sub?: string }) {
+  return <View style={{ gap: 2 }}><Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 22, fontWeight: '700', textAlign: 'right' }}>{children}</Text>{sub ? <Muted>{sub}</Muted> : null}</View>;
+}
+/** Back link for sub-screens. */
+export function Back({ onPress, label = 'رجوع' }: { onPress: () => void; label?: string }) {
+  return <Pressable testID="back" accessibilityRole="button" onPress={onPress} style={{ alignSelf: 'flex-end', paddingVertical: 6 }}><Text style={{ color: colors.green, fontWeight: '700', fontSize: 15 }}>→ {label}</Text></Pressable>;
+}
+/** Step indicator for the session flow (Listen → Memorize → Recite → Done). */
+export function Steps({ steps, current }: { steps: string[]; current: number }) {
+  return <View style={{ flexDirection: 'row-reverse', gap: 6 }}>{steps.map((t, i) =>
+    <View key={t} style={{ flex: 1, gap: 4 }}>
+      <View style={{ height: 5, borderRadius: 99, backgroundColor: i <= current ? colors.green : colors.line }} />
+      <Text style={{ fontSize: 12, textAlign: 'center', color: i === current ? colors.green : colors.muted, fontWeight: i === current ? '700' : '400' }}>{t}</Text>
+    </View>)}</View>;
+}
