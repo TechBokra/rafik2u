@@ -164,8 +164,8 @@ export function Session({ close }: { close: () => void }) {
         <div className="rq-seg">{(['good', 'hard', 'forgot'] as Rating[]).map(r => <button key={r} aria-pressed={ratings[p] === r} onClick={() => setRatings(x => ({ ...x, [p]: r }))}>{RATING_LABELS_AR[r]}</button>)}</div>
       </div>)}
       {t.surahReview.map(x => <div key={`s${x.surah}`} className="rq-task" data-testid={`surah-review-${x.surah}`}>
-        <div className="rq-row"><strong>{segLabel(x)}</strong><Pill tone={x.near ? 'gold' : undefined}>{x.near ? 'ربط قريب' : 'مراجعة'}</Pill></div>
-        <Listen surah={x.surah} from={x.from} to={x.to} compact />
+        <div className="rq-row"><strong>{x.segments.map(segLabel).join('، ')}</strong><Pill tone={x.near ? 'gold' : undefined}>{x.near ? 'ربط قريب' : 'مراجعة'}</Pill></div>
+        {x.segments.map(g => <Listen key={g.from} surah={g.surah} from={g.from} to={g.to} compact />)}
         <div className="rq-seg">{(['good', 'hard', 'forgot'] as Rating[]).map(r => <button key={r} aria-pressed={surahRatings[x.surah] === r} onClick={() => setSurahRatings(v => ({ ...v, [x.surah]: r }))}>{RATING_LABELS_AR[r]}</button>)}</div>
       </div>)}
       <button className="rq-btn rq-btn--primary" disabled={busy || !ratedCount} onClick={async () => { if (await commit({ memorized: [], ratings, surahRatings })) { setRatings({}); setSurahRatings({}); } }}>
@@ -378,6 +378,7 @@ export function ImportOffer() {
   const kept = o.surahsAlreadyInAccount + o.pagesAlreadyInAccount;
   return <section className="rq-card" data-testid="import-offer" aria-live="polite">
     <div className="rq-card__head"><h2>تقدّم محفوظ في هذا المتصفح</h2></div>
+    {o.resume && <p className="rq-muted">لم يكتمل نقلٌ سابق إلى هذا الحساب (ربما انقطع الاتصال). لم يُفقد شيء، ويمكنك إكماله الآن.</p>}
     <p>في هذا المتصفح تقدّم سُجّل قبل الدخول: {parts.join(' و')}. هل تريد نقله إلى هذا الحساب{st.account.kind === 'account' && st.account.email ? <> (<bdi>{st.account.email}</bdi>)</> : ''}؟</p>
     {kept > 0 && <p className="rq-muted">{arNum(kept)} عنصرًا موجودة في حسابك من قبل وستبقى كما هي دون استبدال.</p>}
     {o.accountHasPlan && <p className="rq-muted">هدف الحفظ الموجود في حسابك يبقى كما هو.</p>}
@@ -385,7 +386,7 @@ export function ImportOffer() {
     {err && <p className="rq-error">{err}</p>}
     <div className="rq-row">
       <button className="rq-btn rq-btn--primary" data-testid="import-confirm" disabled={st.importing}
-        onClick={async () => { setErr(null); try { await st.confirmImport(); } catch { setErr('لم يكتمل النقل. لم يتغيّر شيء في حسابك، ويمكنك المحاولة مجددًا.'); } }}>{st.importing ? 'جارٍ النقل…' : 'نقل إلى حسابي'}</button>
+        onClick={async () => { setErr(null); try { await st.confirmImport(); } catch { setErr('لم يكتمل النقل. لم يتغيّر شيء في حسابك، ويمكنك المحاولة مجددًا.'); } }}>{st.importing ? 'جارٍ النقل…' : o.resume ? 'إكمال النقل' : 'نقل إلى حسابي'}</button>
       <button className="rq-btn rq-btn--ghost" data-testid="import-decline" disabled={st.importing} onClick={st.declineImport}>احتفظ به في هذا المتصفح فقط</button>
     </div>
   </section>;

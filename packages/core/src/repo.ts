@@ -35,25 +35,51 @@ export interface KeyValue { get(key: string): Promise<string | null>; set(key: s
 export const GUEST_KEY = 'rafiq.guest.v1';
 export const GUEST_STATE_VERSION = 1;
 
-interface Stored extends StudentSnapshot { v: number; importedTo?: string | null }
+/**
+ * Guest → account import journal (0.3.2), stored with the guest data so every step survives restarts:
+ *   started   — the learner confirmed moving this data into account `to`; cloud writes may be partial.
+ *               The data is claimed: it is never offered to any other account, and the import resumes for `to`.
+ *   committed — every item is in account `to` (create-only). Finalizing archives and resets the guest space,
+ *               but only if the guest data is still exactly what was imported (`hash`); if the learner kept
+ *               practising as a guest meanwhile, nothing is reset and the newer work stays visible, offered
+ *               to `to` only.
+ */
+export interface ImportJournal { to: string; phase: 'started' | 'committed'; hash: string; at: string }
+interface Stored extends StudentSnapshot { v: number; importedTo?: string | null; importState?: ImportJournal | null }
+
+/** Stable fingerprint of the learner data only (no journal), used for compare-and-swap. */
+export function guestDataHash(x: Pick<StudentSnapshot, 'plan' | 'progress' | 'surahs' | 'days' | 'sessions'>): string {
+  const str = JSON.stringify([x.plan ?? null, x.progress ?? {}, x.surahs ?? {}, x.days ?? [], x.sessions ?? []]);
+  let h1 = 0x811c9dc5, h2 = 0;
+  for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = (Math.imul(h2, 31) + c) >>> 0; }
+  return `${h1.toString(16)}-${h2.toString(16)}-${str.length}`;
+}
 
 /** Parse stored guest data defensively; anything unreadable becomes an empty snapshot (never throws). */
 export function parseGuest(raw: string | null): Stored {
   try {
     const x = raw ? JSON.parse(raw) : null;
     if (!x || x.v !== GUEST_STATE_VERSION) return { v: GUEST_STATE_VERSION, ...emptySnapshot() };
-    return { v: GUEST_STATE_VERSION, plan: x.plan ?? null, progress: x.progress ?? {}, surahs: x.surahs ?? {}, days: x.days ?? [], sessions: x.sessions ?? [], importedTo: x.importedTo ?? null };
+    const importState: ImportJournal | null = x.importState && typeof x.importState.to === 'string' ? x.importState
+      // 0.3.0 marker: everything up to then was imported into that account.
+      : x.importedTo ? { to: String(x.importedTo), phase: 'committed', hash: '', at: '' } : null;
+    return { v: GUEST_STATE_VERSION, plan: x.plan ?? null, progress: x.progress ?? {}, surahs: x.surahs ?? {}, days: x.days ?? [], sessions: x.sessions ?? [], importedTo: x.importedTo ?? null, importState };
   } catch { return { v: GUEST_STATE_VERSION, ...emptySnapshot() }; }
 }
 
 export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key = GUEST_KEY): StudentRepo & {
   hasData(): Promise<boolean>; markImported(uid: string): Promise<void>; importedTo(): Promise<string | null>; clear(): Promise<void>;
+  importState(): Promise<ImportJournal | null>;
+  /** Writes the journal without touching the learner data (read-modify-write of the same record). */
+  setImportState(j: ImportJournal | null): Promise<void>;
+  /** Archive + reset only if the learner data still has `hash`. Returns 'reset' | 'changed' (nothing reset) | 'empty'. */
+  archiveAndResetIf(hash: string, tag: string): Promise<'reset' | 'changed' | 'empty'>;
   /** Move the guest data to a local archive key (kept on the device, never offered again) and reset the guest space. */
   archiveAndReset(tag: string): Promise<string>;
 } {
   const read = async () => parseGuest(await kv.get(key));
   const write = (s: Stored) => kv.set(key, JSON.stringify(s));
-  const strip = ({ v: _v, importedTo: _i, ...rest }: Stored): StudentSnapshot => structuredCloneSafe(rest);
+  const strip = ({ v: _v, importedTo: _i, importState: _j, ...rest }: Stored): StudentSnapshot => structuredCloneSafe(rest);
   return {
     async load() { return strip(await read()); },
     async savePlan(_uid, plan) { const s = await read(); await write({ ...s, plan }); },
@@ -87,7 +113,18 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
     },
     async hasData() { const s = await read(); return !!s.plan || Object.keys(s.progress).length > 0 || Object.keys(s.surahs).length > 0; },
     async markImported(uid) { const s = await read(); await write({ ...s, importedTo: uid }); },
-    async importedTo() { return (await read()).importedTo ?? null; },
+    async importedTo() { return (await read()).importState?.to ?? null; },
+    async importState() { return (await read()).importState ?? null; },
+    async setImportState(j) { const s = await read(); await write({ ...s, importState: j, importedTo: null }); },
+    async archiveAndResetIf(hash, tag) {
+      const raw = await kv.get(key);
+      if (!raw) return 'empty';
+      if (guestDataHash(parseGuest(raw)) !== hash) return 'changed';
+      const archiveKey = `${key}.archive.${tag.replace(/[^a-zA-Z0-9_-]/g, '_')}.${Date.now()}`;
+      await kv.set(archiveKey, raw);  // if this fails nothing was removed; the journal stays 'committed' and finalizing is retried
+      await kv.remove(key);
+      return 'reset';
+    },
     async clear() { await kv.remove(key); },
     async archiveAndReset(tag) {
       const raw = await kv.get(key);

@@ -204,7 +204,7 @@ describe.runIf(PHASE === 'web')('live 0.3.1: shared device — explicit import, 
   it('ayah-level revision: the completed short surah is due and its review is accepted by the live rules', async () => {
     const s = await cx.repo.load(cx.uid);
     const t = buildDailyTasks(s.plan!, s.progress, today, s.surahs);
-    expect(t.surahReview).toEqual([{ surah: 114, from: 1, to: 6, near: true }]);
+    expect(t.surahReview).toMatchObject([{ surah: 114, from: 1, to: 6, near: true }]);
     const w = await cx.repo.commitSession(cx.uid, s, today, { memorized: [], ratings: {}, surahRatings: { 114: 'good' } }, newSessionId());
     expect(w.duplicate).toBe(false);
     const s2 = await cx.repo.load(cx.uid);
