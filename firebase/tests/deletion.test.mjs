@@ -76,8 +76,9 @@ test('deletion: no cross-account marking or deleting, and admin/tester claims gr
 test('deletion: deletes are idempotent — an interrupted run can resume (missing docs, repeated deletes)', async () => {
   await seedAccount(A);
   await assertSucceeds(setDoc(doc(db(A), `users/${A}`), tomb()));
-  const b = writeBatch(db(A));
-  for (const p of paths(A).slice(0, 2)) b.delete(doc(db(A), p));
+  const fa = db(A);
+  const b = writeBatch(fa);
+  for (const p of paths(A).slice(0, 2)) b.delete(doc(fa, p));
   await assertSucceeds(b.commit());
   for (const p of paths(A)) await assertSucceeds(deleteDoc(doc(db(A), p)));   // resume: already-deleted ones are fine
 });
