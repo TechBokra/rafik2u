@@ -59,6 +59,14 @@ Record the device model, Android version and APK sha256 for each run.
 8. «الصوت» tab → microphone permission prompt appears only on request → record and play back a short clip. This checks only that the audio path works; it is not a recitation assessment.
 9. Airplane mode → actions show a readable error and the app does not crash.
 
+### 0.3a Status after Phase 4 review (2026-12-10)
+
+- **Integration:** PR #4 (student journey and review corrections) merged into this branch as `917f726`. Nothing is merged into `main`. PRs #2 and #3 are still open. PR #5 (RAFIQ-06 v2 teacher/circle design) is an open draft.
+- **Deploy permissions unchanged:** WIF and the `firebase-dev` environment still allow only this branch and `main`.
+- **Live on dev:** web + admin portals and Firestore rules at release 0.2.1. Firebase-connected APK 0.2.1 uploaded to App Distribution with **no testers**.
+- **Automated live checks:** `live-e2e` (web, after every deploy) and `android-e2e.yml` (dev APK on an emulator, after every APK build). Both use only random synthetic accounts and need no secrets. Details are in RAFIQ-07 §9.
+- **Tester invitations:** still waiting for confirmed e-mails. Physical-device results are still pending the owner.
+
 ### 0.4 Remaining items and governance
 
 - **Physical device results:** pending until the owner provides them.

@@ -33,7 +33,9 @@ jobs:
           RUN_ID: ${{ inputs.run-id }}
         run: |
           if [ -z "$RUN_ID" ]; then
-            RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-dev.yml/runs?branch=feature/foundation-completion&status=success&per_page=1" -q '.workflow_runs[0].id')
+            # Newest unexpired dev APK artifact built from this branch (a run can be 'failure' only because its e2e job failed).
+            RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=rafiq-android-dev-firebase&per_page=30" \
+              -q '[.artifacts[] | select(.expired|not) | select(.workflow_run.head_branch=="feature/foundation-completion")] | sort_by(.created_at) | last | .workflow_run.id // empty')
           fi
           [ -n "$RUN_ID" ] || { echo "No successful dev APK run found"; exit 1; }
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"; echo "APK from run $RUN_ID"

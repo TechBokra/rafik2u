@@ -1,8 +1,8 @@
 # RAFIQ-07 — Phase 4 report: first functional student journey
 
-- **Branch:** `feature/student-journey`, a draft PR stacked on `feature/foundation-completion`. PRs #2 and #3 are untouched.
+- **Branch:** `feature/student-journey`, merged into `feature/foundation-completion` through PR #4 (merge commit `917f726`) after the Phase 4 review corrections passed CI. **Nothing is merged into `main`**; PRs #2 and #3 are untouched.
 - **Environment:** `rafiq-dev-techbokra` (Spark), synthetic data only.
-- **Status:** built and tested in CI and in a browser. **Live deployment of this branch is waiting for owner approval** (see §5).
+- **Status:** release **0.2.1** is live on the dev portals and built as a Firebase-connected APK through the existing authorized pipeline. No WIF or GitHub Environment permission was extended. Corrections and their evidence are in §9.
 
 ## 1. What a student can do now (web and Android, same data)
 
@@ -71,34 +71,32 @@ Progress is **self-reported** by the student. It is not trusted for assessment; 
 |---|---|
 | Foundation checks (legacy app, mobile typecheck/bundle, rules emulator tests) | ✅ green on every commit of the branch |
 | Web/admin build + Quran data verify + core tests | ✅ green (job `build`) |
-| Android preview APK 0.2.0 (native build, signature + package checks) | ✅ run 48491038794 |
-| Android **Firebase-connected** APK 0.2.0 + App Distribution upload | ⏸ blocked by the `firebase-dev` environment branch gate (by design) — §5 |
-| Live dev portals updated to Phase 4 | ⏸ same gate — §5 |
+| Android preview APK 0.2.1 (native build with the bundled font) | ✅ run 48502811114 (versionName 0.2.1) |
+| Android **Firebase-connected** APK 0.2.1 + App Distribution upload (no testers) | ✅ run 48504298808, job `apk` |
+| Live dev portals + rules updated to 0.2.1 | ✅ run 48504298363, job `deploy-dev` → https://rafiq-dev-techbokra.web.app and https://rafiq-dev-techbokra-admin.web.app |
+| Live web↔web e2e on the dev project | ✅ run 48504298363, job `live-e2e`, 5/5 (§9.3) |
+| Android emulator e2e (dev APK ↔ web) | see §9.4 |
 | Shareable demo preview (offline, labelled demo data) | ✅ https://claude.ai/artifact/KpnyxVvaaoCkUeJrQ11Vg2 (private until shared) |
 
 Screenshots are in `docs/screenshots/phase4/`: onboarding, today, mushaf, saved session, progress, plan, phone-width today, and admin students.
 
-## 5. Approval needed to go live with this branch
+## 5. How it went live (resolved)
 
-Deploying from `feature/student-journey` needs two security-boundary changes. The owner must approve them; they were deliberately not made automatically:
-
-1. **Google side.** Re-run `firebase/scripts/setup-wif-dev.sh` (commit `d3f7871`) in Cloud Shell. It adds `refs/heads/feature/student-journey` to the WIF attribute condition.
-2. **GitHub side.** Add `feature/student-journey` to Settings → Environments → `firebase-dev` → deployment branches.
-
-The alternative is to merge into `feature/foundation-completion` after review, which deploys through the already-approved path.
+As the owner directed, no deployment permission was extended. The WIF condition and the `firebase-dev` environment still allow only `feature/foundation-completion` and `main`, and `setup-wif-dev.sh` no longer mentions `feature/student-journey`. After the corrections passed CI, PR #4 was merged into `feature/foundation-completion`, and that push deployed through the already-approved path.
 
 ## 6. Release process (Workstream A)
 
 - `docs/RELEASE.md` describes the process.
-- **versionName** comes from `apps/mobile/package.json` (now 0.2.0).
+- **versionName** comes from `apps/mobile/package.json` (now 0.2.1).
 - **versionCode** is `100 + CI run number`.
 - **Release notes** are the top section of `apps/mobile/RELEASE_NOTES.md`.
 - On push, the APK is uploaded with no testers. Distribution goes to `rafiq-internal` only after the tester emails are confirmed.
-- **Owner download today:** Firebase console → App Distribution → Releases → **Download**. Release 0.1.0 (1) is there now; 0.2.0 will appear after §5.
+- **Owner download (direct):** Firebase console → project `rafiq-dev-techbokra` → App Distribution → Releases → **0.2.1** → **Download** (no invitation needed for project owners). Alternatively: GitHub → Actions → "Rafiq Android dev APK (Firebase-connected)" → latest run on `feature/foundation-completion` → artifact `rafiq-android-dev-firebase` (APK + `apk-report.md` with SHA-256).
+- **Testers:** no invitations have been sent. The `rafiq-internal` group is distributed to only after the owner confirms the tester e-mails (dispatch with `distribute=true`).
 
 ## 7. Known limitations
 
-- **Mushaf font.** The Uthmani marks of the KFGQPC text need a Quran font. The web loads Amiri Quran from Google Fonts. On Android the system Arabic font is used; **verify rendering on a real device** (checklist item). Bundling a Quran font is a follow-up if needed.
+- **Mushaf font.** Resolved in 0.2.1: Amiri Quran is bundled on web and Android (§9.2). A visual check on a real device is still pending the owner.
 - **Reading position.** The mushaf is shown page by page as continuous text. It does not reproduce the printed line layout.
 - **Reset.** There is no "reset my progress" yet; deletes are intentionally denied.
 - **Offline use** works through the Firestore cache, but has not been tested on a device yet.
@@ -117,3 +115,47 @@ These are in addition to RAFIQ-06 §6.
 4. **Weekly or periodic tests.** Should a «اختبار» task type be part of the student plan before teacher features exist?
 5. **Direction defaults** for Juz ʿAmma, and whether students may memorize out of order.
 6. **Should the mushaf follow the printed 15-line layout** (needs a line-level dataset and font), or is continuous text acceptable for the MVP?
+
+## 9. Phase 4 review corrections (release 0.2.1) — evidence
+
+All corrections ship in commits `6144208` and `3da6034` (PR #4), merged as `917f726`.
+
+### 9.1 Student journey
+
+| # | Correction | Implementation | Regression evidence |
+|---|---|---|---|
+| 1 | Completing a session never generates extra mandatory new pages | `buildDailyTasks`: new quota = `newPagesPerDay − pages memorized today (origin 'new')`; inventory pages never count | core test "after memorizing today's page, no further new page appears today" (web and Android share the engine); live e2e §9.3 step 2 |
+| 2 | Plan start date respected | `started = today ≥ startDate`; nothing is due before it | core tests "no tasks before the start date", "tasks start on the start date" |
+| 3 | Daily far-review limit | `farCapRemaining = maxReviewPerDay − far reviews done today` | core test "caps far review and reduces the cap after a partial session" |
+| 4 | Partial sessions | Each save counts what was done; the rest of the day stays available; `day.completed` only when everything is done | core tests "with a 2-page target, a partial session leaves exactly one page", "…marks completion only when the whole day is done…"; rules test "partial sessions accumulate the day counters correctly" |
+| 5 | Retries / duplicate submissions | Client session id (`^s[0-9a-z]{18,30}$`) kept across retries; the transaction reads the session first → `duplicate: true` and no writes; rules forbid session updates | core tests "generates valid, distinct session ids", "a double-tapped page is counted once"; rules test "duplicate submission (retry with same id) cannot double-count" (day stays 1, page 603 not written); live e2e §9.3 step 2 |
+| 6 | Concurrent web/mobile writes and stale snapshots | Firestore transaction re-reads day and touched pages and rebuilds the writes from fresh state; rules require `reviews + 1`, increasing `lastReviewed`, and day counters = previous + this session | core test "a stale client cannot review a page already reviewed today"; rules test "transactions from two devices — the stale one is rejected"; live e2e §9.3 step 3 |
+| 7 | Firestore validation | Study days (0–6, unique, non-empty), review intervals (1–365, non-decreasing, ≤10), page ids (1–604, doc id = field), ratings (`good/hard/forgot` with matching stage/lapse transition), session ↔ day ↔ page consistency via `getAfter` in the same commit | `firebase/tests/student.test.mjs` (12 tests) + profile/role suites: 19/19 in CI run 48502811035 |
+| 8 | Self-reported vs teacher-validated | `assessment: 'self'` required by rules on every session; «تقييم ذاتي» labels on web and Android; progress views state the data is self-reported; teacher assessments are a separate collection (RAFIQ-06) | rules test rejects `assessment: 'teacher'` from a student; live e2e §9.3 step 5 |
+| 9 | Initial memorization inventory | Web `Inventory` page and Android Inventory screen (after the first plan, and later from the menu); pages tagged `origin: 'inventory'`, scheduled from tomorrow, at most `maxReviewPerDay` per day | core tests "creates far-review pages spread under the daily cap…", "skips pages already in progress", "chunks inventory writes…"; rules test "inventory: already-memorized pages can be declared, but not with history or a session link"; live e2e §9.3 step 4 |
+
+### 9.2 Quran font (Android and web)
+
+- **Font:** Amiri Quran Regular v1.003 (Khaled Hosny), **SIL Open Font License 1.1**. Bundling and redistribution in an app are permitted; `OFL.txt` ships next to the font in `packages/quran-text/fonts/`, and the attribution is shown in web Reader and Android Settings → About.
+- **Integrity:** SHA-256 `6814dda5…9d3a6` is pinned and checked in CI (`check-font.mjs`).
+- **Uthmani marks:** the KFGQPC text encodes open tanween as U+0657/U+065E/U+0656 (6,643 occurrences). Amiri Quran has no glyph for U+065E, so a **display-only** mapping to the standard open-tanween code points U+08F0–U+08F2 is applied (`toDisplayText`). The stored text and its SHA-256 are unchanged.
+- **Coverage:** a cmap check covers all 73 code points used after mapping. **HarfBuzz shaping of all 6,236 ayahs with the bundled font: 0 missing glyphs** (before the mapping: 1,807). This runs in CI on every web build.
+- **Page boundaries:** rendering checked on mushaf pages 2 (Al-Baqarah start), 176 (sajdah mark) and 604 (last page); screenshots in `docs/screenshots/phase4/p4-font-*.png`. Page and ayah boundaries come from the verified data (unchanged sha `bdb90db0…8d0a`).
+- **Android:** embedded through the `expo-font` config plugin (`AmiriQuran-Regular`). Shaping on a physical device still needs the owner's visual check (RAFIQ-05 §0.3).
+
+### 9.3 Live verification on `rafiq-dev-techbokra` (web clients)
+
+Job `live-e2e` of run 48504298363 ran right after the deploy, using the shipped `studentRepo` code, two independent web clients, and a fresh random synthetic account that is deleted at the end. Result: **5/5 passed**.
+1. Device A creates a plan → device B reads it.
+2. A completes the day (page 604) → B sees it; no extra new page is generated; a retry with the same session id returns `duplicate`, and `newDone` stays 1.
+3. B commits from a stale snapshot → rejected by the transaction; counters are unchanged.
+4. B declares an inventory (3 pages; 604 skipped) → synced to A; nothing is added to today.
+5. Live rules deny: a forged page, an orphan session, a self-assigned role, a cross-user read, and a student-written teacher assessment.
+
+### 9.4 Android ↔ web (emulator, dev APK)
+
+`.github/workflows/android-e2e.yml` installs the Firebase-connected dev APK on an API-34 emulator and drives it with Maestro: sign-up → plan → inventory → memorize page 604 → mushaf → progress. Web checks run in between:
+- **Android → web:** the session saved in the app is read from a web client (`client: 'android'`).
+- **Web → Android:** web raises the daily target to 2 → the app offers page 603 → it is saved → web sees `newDone = 2, completed`.
+
+Screenshots and JSON results are uploaded as the `rafiq-android-e2e` artifact. Result: _pending (see the latest run)_.
