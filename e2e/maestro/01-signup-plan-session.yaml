@@ -44,6 +44,7 @@ appId: com.techbokra.rafiq.dev
 - extendedWaitUntil:
     visible: "ما الذي تحفظه بالفعل؟"
     timeout: 30000
+- assertVisible: "تصريح ذاتي"
 - takeScreenshot: android-02-inventory
 - scrollUntilVisible:
     element: { id: "inventory-done" }

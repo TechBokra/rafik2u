@@ -56,7 +56,8 @@ function Main() {
   return <SafeAreaView style={st.root} edges={['top', 'left', 'right']}>
     <StatusBar style="dark" />
     <View style={st.envBar}><Text style={st.envText}>{MODE_LABEL[mode]} · لا تُدخل بيانات حقيقية</Text></View>
-    <ScrollView contentContainerStyle={st.content} keyboardShouldPersistTaps="handled"
+    {/* Keyed by tab: each tab opens at the top instead of inheriting the previous tab's scroll position. */}
+    <ScrollView key={tab} contentContainerStyle={st.content} keyboardShouldPersistTaps="handled"
       refreshControl={a.user ? <RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await reload(); setRefreshing(false); }} /> : undefined}>
       <View style={st.header}>
         <Text accessibilityRole="header" style={st.brand}>رفيق</Text>

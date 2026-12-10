@@ -10,6 +10,7 @@ Synthetic test data only — not for real students.
 - All progress and ratings are labelled self-reported (تقييم ذاتي) — not teacher-validated.
 - Quran text now renders with the bundled Amiri Quran font (SIL OFL 1.1, see Settings → About) on every device; all Uthmani marks are covered.
 - Stricter server rules for plans, study days, review intervals, page ids, ratings and session/day consistency.
+- Each tab now opens at the top (it used to keep the previous tab's scroll position).
 
 ## 0.2.0 — student journey (development)
 - Sign in / create a test account, display name.
