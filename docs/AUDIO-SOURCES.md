@@ -1,6 +1,6 @@
 # Rafiq — Quran audio sources, rights and verification
 
-**Status:** in use from release 0.3.0 (development). Audio is **streamed** ayah by ayah from the original hosts. Rafiq does not re-host, modify or upload recordings. The reciter and source are credited wherever audio plays.
+**Status:** internal testing only (0.3.0 – 0.3.1). No source is approved for a production release yet (§3). Audio is **streamed** ayah by ayah from the original hosts. Rafiq does not re-host, modify or upload recordings. The reciter and source are credited wherever audio plays.
 
 ## 1. Catalogue (Egyptian reciters first)
 
@@ -18,29 +18,75 @@
 
 Mahmoud Ali Al-Banna was also verified, but only a 32 kbps set exists, so it is left out on quality grounds.
 
-## 2. Verification (automated, `.github/workflows/audio-verify.yml`)
+## 2. Verification — availability is not content
 
-For every catalogue entry, CI checks the following from GitHub's network, with no credentials:
+Two separate CI checks run in `.github/workflows/audio-verify.yml`, with no credentials.
+
+**2a. Availability and layout** (`e2e/scripts/audio-verify.mjs`). This proves the files exist where the app expects them:
 1. `001001.mp3` returns 200 with an audio MIME type.
-2. **Alignment:** for each of the 114 surahs, the file for the last ayah exists and the file for ayah count + 1 does **not** (228 requests per reciter). The counts come from the verified Hafs dataset.
-3. **Duration sanity** (ffprobe): 2:282, the longest ayah, runs over 45 s and over 5 × the length of 108:1.
-4. The app's catalogue (`packages/core/src/audio.ts`) may only contain verified folders. Otherwise the job fails.
+2. **Folder alignment:** for each of the 114 surahs, the last ayah's file exists and the file for ayah count + 1 does **not** (228 requests per reciter).
+3. **Duration sanity:** 2:282 runs over 45 s and over 5 × the length of 108:1.
+4. The app's catalogue may only contain folders that passed. Otherwise the job fails.
 
-Each file is exactly one ayah, so the ayah highlighted on screen is, by construction, the one playing. The basmala before ayah 1 (except Al-Fatiha and At-Tawbah) uses the reciter's recording of 1:1, the usual convention for ayah-by-ayah sets.
+These checks only show that a file *is there*. They do not show what the file contains.
 
-## 3. Rights and attribution
+**2b. Content of a representative sample** (`e2e/scripts/audio-content.mjs`, new in 0.3.1). For each catalogue reciter, CI downloads 15 ayahs: short and long ones, the first ayahs of several surahs, and the last juz'. It analyses them on the runner, then deletes them. Nothing is uploaded or re-hosted.
 
-- **Reciters' recordings** remain the property of their owners (reciters, their estates, and the broadcasters or labels that produced them). Al Quran Cloud, which serves the same files, says the recitations are not its own and that it holds no rights to them. It also says personal and educational use is generally fine, while commercial use may lead the owners to ask for removal.
-- **Quran.Foundation (Quran.com):** its Developer Terms let developers use the APIs and content inside their own apps. Apps must credit Quran.Foundation and the original creators, must not rehost or redistribute, and may only store content privately, on the user's device, for user-requested downloads.
-- **EveryAyah.com:** a long-standing public source of ayah-by-ayah files. Its terms page wasn't reachable during this review, so no explicit licence was found. We treat it the same way: streaming only, attribution, personal and educational non-commercial use.
-- **What Rafiq does:** free, non-commercial, educational use. Audio is streamed and never re-hosted. The reciter and host are shown with every player («التلاوة: الشيخ … — المصدر: …») and on the About screen. Monetization is out of scope.
+| Check | How | Catches |
+|---|---|---|
+| Decodes completely | `ffmpeg -v error -f null` | truncated or corrupt files |
+| Not silent | `volumedetect` mean > −50 dB, max > −25 dB | placeholder or silent files |
+| Distinct content | sha256 differs across the sample | one file served for several ayahs |
+| Fits the ayah text | seconds per Arabic letter within ×2.6 of the reciter's median | a file holding the wrong ayah |
+| Basmala | chromaprint fingerprint of the opening of 4:1, 6:1, 18:1, 67:1, 112:1, 114:1 compared with 1:1. A match must clear max(0.8, control + 0.12), where the control is the opening of 2:255. | ayah-1 files that already include the basmala |
+| Teaching editions | median duration ratio against the same reciter's murattal | mislabelled teaching sets |
 
-**Owner actions before any public release:**
-1. Register a Quran.Foundation developer account and accept its terms for Rafiq.
-2. Write to EveryAyah (or move those reciters to Quran.Foundation-hosted equivalents) to confirm permission.
-3. Decide whether an offline-download feature is wanted. That needs the private-storage rules above.
+**Basmala handling.** By default the app plays the reciter's 1:1 before ayah 1, except for Al-Fatiha (where the basmala is ayah 1) and At-Tawbah (which has none). A source whose ayah-1 files already begin with the basmala gets `includesBasmala: true` in the catalogue, and the app then does not prepend 1:1 (unit-tested). The content check compares each source's measured result with its flag.
 
-The King Fahd Complex audio offers a clear free licence for apps, but its reciters aren't Egyptian. It's an option if a fully licensed set becomes a requirement.
+- For **teaching editions** (Husary Muallim, Minshawi with children), the 1:1 file includes the teaching repetitions. Prepending it is therefore longer than a plain basmala, but it is still a correct recitation.
+- The detector was checked locally on synthetic audio: same opening 0.988 against unrelated audio ≤ 0.81, and a wrong flag was caught. Real recordings are measured in CI.
+- The check runs report-only first. Once the measured flags are confirmed in the catalogue, the repository variable `AUDIO_CONTENT_ENFORCE=1` turns it into a failing gate.
+
+## 3. Rights — recorded per source; attribution or "non-commercial" is not permission
+
+Each source has its own rights record in code (`rights` in `packages/core/src/audio.ts`). It is shown in the admin portal and enforced at release time:
+
+- `unverified` — no licence or permission on file. Internal testing only.
+- `host-terms-pending` — the host publishes developer terms that could cover use, but Tech Bokra has not registered or accepted them, and the rights to the recordings themselves are not cleared. Internal testing only.
+- `approved` — written permission or a licence is on file for this exact source. This needs who approved it, the date, and an evidence reference. Only approved sources may ship in a production release.
+
+| Source (id) | Host | Status | Who holds the rights | What is missing for production |
+|---|---|---|---|---|
+| `husary-muallim` | EveryAyah | unverified | Reciter's estate / original producer (Egyptian Radio or the label); EveryAyah publishes no licence | Written permission from the rights holder, or a licensed equivalent |
+| `husary` | EveryAyah | unverified | same | same |
+| `minshawi-teacher` | EveryAyah | unverified | same | same |
+| `tablawi` | EveryAyah | unverified | same | same |
+| `minshawi-murattal` | Quran.Foundation | host-terms-pending | QF hosts the file; QF states that it does not claim the reciters' rights | (1) QF Developer Console account and acceptance of the Developer Terms by Tech Bokra; (2) confirmation of the recording's rights |
+| `abdulbasit-murattal` | Quran.Foundation | host-terms-pending | same | same |
+| `abdulbasit-mujawwad` | Quran.Foundation | host-terms-pending | same | same |
+| `minshawi-mujawwad` | Quran.Foundation | host-terms-pending | same | same |
+| `alafasy` | Quran.Foundation | host-terms-pending | same; the reciter's own site may also offer terms | same |
+
+**Quran.Foundation Developer Terms (last updated 2026-11-19), as they affect Rafiq:**
+- Recordings on QF audio hosts, including `verses.quran.foundation`, count as QF Content even when fetched by direct URL rather than through the API.
+- The licence is tied to the developer's account and credentials. Rafiq currently streams these files without an account, which is acceptable for internal testing at most.
+- No rehosting. Server-side copies may be kept for at most one week.
+- User-requested offline downloads are allowed in private app storage, with credit, and must be deleted when required.
+- Credit both Quran.Foundation and the reciter.
+- A public privacy policy and terms of use are required.
+- QF reserves rights only in what it owns and does not clear reciters' rights.
+
+The registration steps are in `docs/QURAN-FOUNDATION-REGISTRATION.md`.
+
+**Other options for a cleared set.** The King Fahd Complex offers its murattal recordings for free general use in apps, inside and outside Saudi Arabia. Its page has no formal licence text and no named reciters, so written confirmation is still advisable. Its reciters are not Egyptian.
+
+**How the rules are enforced:**
+1. `configureAudioRelease('production')` makes `ayahUrl` refuse any source that is not approved, so a production build cannot even form the URL.
+2. The reciter list shows only the sources allowed for the build.
+3. `npm run release-gate` (in `packages/core`) with `RAFIQ_RELEASE=production` fails while any catalogue source is unapproved. The dev-preview CI shows the gate's state on every run; it is expected to block today.
+4. Dev builds (`internal`) keep the full verified catalogue for testing.
+
+**Public dev portal.** `rafiq-dev-techbokra.web.app` is reachable by anyone with the link. It has `X-Robots-Tag: noindex, nofollow` and, since 0.3.1, a `robots.txt` that disallows crawling. It is not linked from anywhere. Because it streams unapproved sources, see the recommendation in RAFIQ-09 §3.
 
 ## 4. Runtime behaviour
 

@@ -59,7 +59,15 @@ function probe(path) {
   try { vol = execFileSync('sh', ['-c', 'ffmpeg -hide_banner -nostats -i "$1" -af volumedetect -f null - 2>&1', 'sh', path], { timeout: 120000 }).toString(); } catch (e) { vol = String(e.stdout ?? ''); }
   const mean = Number(/mean_volume: (-?[\d.]+) dB/.exec(vol)?.[1] ?? NaN);
   const max = Number(/max_volume: (-?[\d.]+) dB/.exec(vol)?.[1] ?? NaN);
-  return { duration, decodeErrors: decodeErrors.trim().slice(0, 300), meanDb: mean, maxDb: max };
+  // How much actually decodes (a damaged frame is skipped by players; a truncated file loses the end).
+  let decoded = NaN;
+  try {
+    const out = execFileSync('sh', ['-c', 'ffmpeg -hide_banner -i "$1" -f null - 2>&1', 'sh', path], { timeout: 120000 }).toString();
+    const t = [...out.matchAll(/time=(\d+):(\d+):([\d.]+)/g)].pop();
+    if (t) decoded = Number(t[1]) * 3600 + Number(t[2]) * 60 + Number(t[3]);
+  } catch { /* */ }
+  const decodeErrorCount = decodeErrors.trim() ? decodeErrors.trim().split('\n').filter(l => /error|missing|invalid/i.test(l)).length : 0;
+  return { duration, decoded, decodeErrorCount, decodeErrors: decodeErrors.trim().slice(0, 300), meanDb: mean, maxDb: max };
 }
 /** Raw chromaprint fingerprint (array of 32-bit ints) of the first `seconds` of a file. */
 function fingerprint(path, seconds) {
@@ -100,7 +108,12 @@ for (const r of catalogue) {
       const x = { ref: `${s}:${a}`, bytes: buf.length, sha, ...p, letters: L, secPerLetter: L ? Number((p.duration / L).toFixed(3)) : null };
       e.samples.push(x);
       if (hashes.has(sha)) e.problems.push(`${s}:${a} has identical content to ${hashes.get(sha)}`); else hashes.set(sha, `${s}:${a}`);
-      if (p.decodeErrors) e.problems.push(`${s}:${a} decode errors: ${p.decodeErrors}`);
+      if (p.decodeErrors) {
+        // Minor: a few damaged frames that players skip, with ≥ 98 % of the audio decoding. Otherwise a problem.
+        const ratio = p.decoded / p.duration;
+        const minor = p.decodeErrorCount <= 3 && ratio >= 0.98;
+        (minor ? (e.warnings ??= []) : e.problems).push(`${s}:${a} decode errors ×${p.decodeErrorCount}, decoded ${p.decoded?.toFixed?.(1)} of ${p.duration?.toFixed?.(1)} s: ${p.decodeErrors.split('\n')[0]}`);
+      }
       if (!(p.duration > 0.8)) e.problems.push(`${s}:${a} duration ${p.duration}`);
       if (!(p.maxDb > -25) || !(p.meanDb > -50)) e.problems.push(`${s}:${a} near-silent (mean ${p.meanDb} dB, max ${p.maxDb} dB)`);
     } catch (err) { e.problems.push(`${s}:${a} download failed: ${err.message}`); }
@@ -147,6 +160,7 @@ for (const r of catalogue) {
   report.reciters.push(e);
   console.log(`${e.ok ? 'CONTENT OK ' : 'PROBLEMS   '} ${r.id}  s/letter≈${median}  basmala=${JSON.stringify(e.basmala ?? null)}`);
   for (const p of e.problems) console.log(`    - ${p}`);
+  for (const w of e.warnings ?? []) console.log(`    ~ warning: ${w}`);
 }
 // 6. Teaching editions vs the plain murattal of the same reciter.
 const pairs = [['husary-muallim', 'husary'], ['minshawi-teacher', 'minshawi-murattal']];

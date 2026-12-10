@@ -35,7 +35,7 @@ jobs:
           { echo '## Audio sources'; echo '```json'; jq '[.reciters[] | {id, verified, tried: [.tried[] | {base, status: .probe.status, type: .probe.type, alignmentFailureCount, durations, durationSanity}]}]' e2e/audio-verify.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           jq -c '.reciters[] | {id, verified: .verified.base}' e2e/audio-verify.json
           if [ -f e2e/audio-content.json ]; then
-            { echo '## Audio content (sample)'; echo '```json'; jq '{reciters: [.reciters[] | {id, ok, secPerLetterMedian, basmala, problems}], teachingRatios}' e2e/audio-content.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            { echo '## Audio content (sample)'; echo '```json'; jq '{reciters: [.reciters[] | {id, ok, secPerLetterMedian, basmala, problems, warnings}], teachingRatios}' e2e/audio-content.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             jq -c '.reciters[] | {id, ok, basmala: .basmala.detectedIncludesBasmala, sim: .basmala.firstAyahs, ctrl: .basmala.negativeControl, problems}' e2e/audio-content.json
           fi
       - uses: actions/upload-artifact@v4
