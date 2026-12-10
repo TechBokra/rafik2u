@@ -75,7 +75,7 @@ Progress is **self-reported** by the student. It is not trusted for assessment; 
 | Android **Firebase-connected** APK 0.2.1 + App Distribution upload (no testers) | ✅ run 48504298808, job `apk` |
 | Live dev portals + rules updated to 0.2.1 | ✅ run 48504298363, job `deploy-dev` → https://rafiq-dev-techbokra.web.app and https://rafiq-dev-techbokra-admin.web.app |
 | Live web↔web e2e on the dev project | ✅ run 48504298363, job `live-e2e`, 5/5 (§9.3) |
-| Android emulator e2e (dev APK ↔ web) | see §9.4 |
+| Android emulator e2e (dev APK ↔ web) | ✅ run 48509587594, job `android-e2e / emulator` (§9.4) |
 | Shareable demo preview (offline, labelled demo data) | ✅ https://claude.ai/artifact/KpnyxVvaaoCkUeJrQ11Vg2 (private until shared) |
 
 Screenshots are in `docs/screenshots/phase4/`: onboarding, today, mushaf, saved session, progress, plan, phone-width today, and admin students.
@@ -158,4 +158,14 @@ Job `live-e2e` of run 48504298363 ran right after the deploy, using the shipped 
 - **Android → web:** the session saved in the app is read from a web client (`client: 'android'`).
 - **Web → Android:** web raises the daily target to 2 → the app offers page 603 → it is saved → web sees `newDone = 2, completed`.
 
-Screenshots and JSON results are uploaded as the `rafiq-android-e2e` artifact. Result: _pending (see the latest run)_.
+Screenshots (`android-00` … `android-08`) and JSON results are uploaded as the `rafiq-android-e2e` artifact of each run.
+
+**Result — run 48509587594** (APK 0.2.1, versionCode 111, sha256 `bd167354…6cd7`, API-34 x86_64 emulator, live `rafiq-dev-techbokra`):
+- Android: sign-up → plan (Juz ʿAmma) → inventory screen («تصريح ذاتي» label asserted) → today → page 604 memorized → «أحسنت…» → mushaf → progress: all steps passed.
+- Web check 1 ✅: the Android session (`client: 'android'`, page 604) is read from a web client; web raises the target to 2 pages.
+- Android, app relaunched: page 603 is offered and saved ✅.
+- Web check 2 ✅: `newDone = 2`, `completed = true`, two Android sessions. The synthetic account is deleted at the end.
+
+**Bug found by this test and fixed in the same release:** after the first plan was saved, the inventory screen kept the plan screen's scroll position, so its title was off-screen. Each tab now opens at the top (`5e3a846`).
+
+This is an emulator run. **It is not a substitute for the owner's physical-device check** (RAFIQ-05 §0.3), which is still pending.
