@@ -63,7 +63,9 @@ describe('ayah-based daily target', () => {
     // Next day: continues at 6, and yesterday's ayahs are a warm-up.
     const t3 = buildDailyTasks(plan, {}, '2026-12-11', s2);
     expect(t3.newAyahs).toEqual([{ surah: 78, from: 6, to: 10 }]);
-    expect(t3.warmup).toEqual({ surah: 78, from: 1, to: 5 });
+    // Yesterday's ayahs are now a near (ربط) review unit, so the separate warm-up is not repeated.
+    expect(t3.surahReview).toEqual([{ surah: 78, from: 1, to: 5, near: true }]);
+    expect(t3.warmup).toBeNull();
   });
   it('rejects segments that are not today\'s (wrong start, too long, other surah)', () => {
     const plan = ayahPlan();

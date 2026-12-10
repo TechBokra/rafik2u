@@ -13,7 +13,7 @@
  * Recordings and guest data never reach Firestore unless the guest signs in (then only progress is imported).
  */
 import {
-  buildDailyTasks, isDayComplete, memorizePage, pageCompleteByAyahs, reviewPage, segmentSize,
+  buildDailyTasks, isDayComplete, memorizePage, pageCompleteByAyahs, reviewPage, reviewSurah, segmentSize,
   type AyahSegment, type DailyTasks, type MemorizationPlan, type PageProgress, type Rating, type SurahProgress,
 } from './memorization';
 import { ayahIdOf, pageOfId, SURAH_AYAH_COUNTS } from './quranIndex';
@@ -46,6 +46,8 @@ export interface SessionRecord {
   /** Ayah mode: segments memorized in this session (empty in page mode). */
   newAyahs: AyahSegment[];
   ratings: Record<string, Rating>;
+  /** Ayah-level revision (0.3.1): self-ratings for surah review units, keyed by surah number. */
+  surahRatings: Record<string, Rating>;
   client: 'web' | 'android' | 'ios';
   assessment: typeof SELF_ASSESSMENT;
   createdAt: Server;
@@ -61,6 +63,8 @@ export interface SessionInput {
   ratings: Record<number, Rating>;
   /** Ayah mode: segments completed now. Each must start where today's offered segment starts; stopping early is allowed. */
   ayahs?: AyahSegment[];
+  /** Self-ratings for today's surah review units (ayah-level revision). */
+  surahRatings?: Record<number, Rating>;
 }
 
 export interface SessionWrites {
@@ -108,7 +112,14 @@ export function buildSessionWrites(
     if (segs.some(o => o.surah === x.surah)) throw new Error('Duplicate surah segment');
     segs.push({ surah: x.surah, from: x.from, to: x.to });
   }
-  if (!memorizedIn.length && !ratingEntries.length && !segs.length) throw new Error('Nothing to save');
+  const reviewableSurahs = new Set(tasks.surahReview.map(x => x.surah));
+  const surahRatingEntries = Object.entries(input.surahRatings ?? {}).map(([k, v]) => [Number(k), v] as const);
+  for (const [n, r] of surahRatingEntries) {
+    if (!reviewableSurahs.has(n)) throw new Error(`Surah ${n} is not due for review today`);
+    if (!['good', 'hard', 'forgot'].includes(r)) throw new Error(`Invalid rating for surah ${n}`);
+    if (segs.some(x => x.surah === n)) throw new Error('A surah cannot be memorized and reviewed in the same save');
+  }
+  if (!memorizedIn.length && !ratingEntries.length && !segs.length && !surahRatingEntries.length) throw new Error('Nothing to save');
 
   const after: Record<number, PageProgress> = { ...progress };
   const afterSurahs: Record<number, SurahProgress> = { ...surahs };
@@ -116,12 +127,18 @@ export function buildSessionWrites(
   for (const x of segs) {
     const prev = surahs[x.surah];
     const next: SurahProgress = {
+      ...(prev?.review ? { review: prev.review } : {}),
       surah: x.surah, done: x.to, startedOn: prev?.startedOn ?? today, updatedOn: today,
       // todayStart is where today's work began; a record behind tracked pages starts at the offered position.
       todayStart: prev && prev.updatedOn === today ? prev.todayStart : x.from - 1,
       completedOn: x.to === SURAH_AYAH_COUNTS[x.surah - 1] ? today : null,
     };
     afterSurahs[x.surah] = next;
+    surahWrites.push({ ...next, lastSessionId: sessionId, updatedAt: SERVER });
+  }
+  for (const [n, rating] of surahRatingEntries) {
+    const next = reviewSurah(plan, surahs[n], rating, today);
+    afterSurahs[n] = next;
     surahWrites.push({ ...next, lastSessionId: sessionId, updatedAt: SERVER });
   }
   // Pages that became fully memorized through ayahs enter page review as newly memorized pages.
@@ -141,15 +158,17 @@ export function buildSessionWrites(
 
   const ratingsOut: Record<string, Rating> = {};
   for (const [p, r] of ratingEntries) ratingsOut[String(p)] = r;
+  const surahRatingsOut: Record<string, Rating> = {};
+  for (const [n, r] of surahRatingEntries) surahRatingsOut[String(n)] = r;
   return {
     sessionId,
     pages,
     surahs: surahWrites,
-    session: { date: today, kind: 'daily', newPages: memorized, newAyahs: segs, ratings: ratingsOut, client, assessment: SELF_ASSESSMENT, createdAt: SERVER },
+    session: { date: today, kind: 'daily', newPages: memorized, newAyahs: segs, ratings: ratingsOut, surahRatings: surahRatingsOut, client, assessment: SELF_ASSESSMENT, createdAt: SERVER },
     day: {
       date: today,
       newDone: (previousDay?.newDone ?? 0) + memorized.length,
-      reviewDone: (previousDay?.reviewDone ?? 0) + ratingEntries.length,
+      reviewDone: (previousDay?.reviewDone ?? 0) + ratingEntries.length + surahRatingEntries.length,
       newAyahsDone: (previousDay?.newAyahsDone ?? 0) + segs.reduce((n, x) => n + segmentSize(x), 0),
       completed: isDayComplete(buildDailyTasks(plan, after, today, afterSurahs)),
       lastSessionId: sessionId,
@@ -190,9 +209,17 @@ export function surahsFromDocs(docs: Array<Record<string, unknown>>): Record<num
       surah, done, startedOn: String(d.startedOn), updatedOn: String(d.updatedOn),
       todayStart: Math.min(done, Math.max(0, Number(d.todayStart) || 0)),
       completedOn: typeof d.completedOn === 'string' ? d.completedOn : null,
+      ...(reviewFromDoc(d.review) ? { review: reviewFromDoc(d.review)! } : {}),
     };
   }
   return out;
+}
+
+function reviewFromDoc(r: unknown): SurahProgress['review'] | null {
+  if (!r || typeof r !== 'object') return null;
+  const x = r as Record<string, unknown>;
+  if (typeof x.rNext !== 'string') return null;
+  return { rStage: Number(x.rStage) || 0, rNext: x.rNext, rLast: typeof x.rLast === 'string' ? x.rLast : null, rCount: Number(x.rCount) || 0, rLapses: Number(x.rLapses) || 0 };
 }
 
 /** Strip a plan read from Firestore down to the known shape (older plans default to 5 ayahs/day). */

@@ -9,7 +9,7 @@ import { inventoryPages, type MemorizationPlan, type PageProgress, type SurahPro
 import { buildSessionWrites, type SessionInput, type SessionWrites } from './studentData';
 
 export interface DayDoc { date: string; newDone: number; reviewDone: number; newAyahsDone?: number; completed: boolean }
-export interface SessionDoc { id: string; date: string; newPages: number[]; newAyahs?: { surah: number; from: number; to: number }[]; ratings: Record<string, string>; client: string }
+export interface SessionDoc { id: string; date: string; newPages: number[]; newAyahs?: { surah: number; from: number; to: number }[]; ratings: Record<string, string>; surahRatings?: Record<string, string>; client: string }
 export interface StudentSnapshot {
   plan: MemorizationPlan | null;
   progress: Record<number, PageProgress>;
@@ -70,7 +70,7 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
       await write({
         ...cur, progress, surahs,
         days: [day, ...cur.days.filter(d => d.date !== today)].slice(0, 400),
-        sessions: [{ id: sessionId, date: today, newPages: w.session.newPages, newAyahs: w.session.newAyahs, ratings: w.session.ratings, client }, ...cur.sessions].slice(0, 200),
+        sessions: [{ id: sessionId, date: today, newPages: w.session.newPages, newAyahs: w.session.newAyahs, ratings: w.session.ratings, surahRatings: w.session.surahRatings, client }, ...cur.sessions].slice(0, 200),
       });
       return { writes: w, duplicate: false };
     },

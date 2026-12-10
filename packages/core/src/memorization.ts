@@ -55,8 +55,13 @@ export interface SurahProgress {
   /** `done` at the start of `updatedOn` (so today's work is done - todayStart when updatedOn is today). */
   todayStart: number;
   completedOn: string | null;
+  /** Ayah-level revision schedule (optional: absent on documents written before 0.3.1). */
+  review?: SurahReview;
 }
+export interface SurahReview { rStage: number; rNext: string; rLast: string | null; rCount: number; rLapses: number }
 export interface AyahSegment { surah: number; from: number; to: number }
+/** A surah review unit: memorized ayahs of a surah that are NOT on a page already in page review. */
+export interface SurahReviewTask extends AyahSegment { near: boolean }
 
 export interface PageProgress {
   page: number;
@@ -96,6 +101,12 @@ export interface DailyTasks {
   warmup: AyahSegment | null;
   /** Surahs finished today (for a celebration and "next surah" prompt). */
   surahsCompletedToday: number[];
+  /**
+   * Ayah-level revision (0.3.1): memorized ayahs not yet covered by page review — partial pages and
+   * completed short surahs on a shared page. `near` = recently memorized (ربط), otherwise spaced review.
+   * Never overlaps page review: ayahs on tracked pages are excluded.
+   */
+  surahReview: SurahReviewTask[];
 }
 
 export const DEFAULT_REVIEW: ReviewSettings = {
@@ -185,6 +196,32 @@ export function pageCompleteByAyahs(page: number, surahs: Record<number, SurahPr
 
 export const segmentSize = (x: AyahSegment) => x.to - x.from + 1;
 
+/** Review schedule of a surah record, with defaults for documents written before 0.3.1. */
+export function surahReviewOf(plan: MemorizationPlan, s: SurahProgress): SurahReview {
+  return s.review ?? { rStage: 0, rNext: addDaysToIsoDate(s.updatedOn, plan.review.intervalsDays[0] ?? 1), rLast: null, rCount: 0, rLapses: 0 };
+}
+
+/** Memorized ayahs of a surah that are not on a tracked page (contiguous within 1..done), or null. */
+export function uncoveredRange(s: SurahProgress, progress: Record<number, PageProgress>): AyahSegment | null {
+  let from = 0, to = 0;
+  for (let a = 1; a <= s.done; a++) {
+    if (progress[pageOfId(ayahIdOf(s.surah, a))]) continue;
+    if (!from) from = a;
+    to = a;
+  }
+  return from ? { surah: s.surah, from, to } : null;
+}
+
+export function reviewSurah(plan: MemorizationPlan, s: SurahProgress, rating: Rating, today: string): SurahProgress {
+  const prev = surahReviewOf(plan, s);
+  const ints = plan.review.intervalsDays, last = ints.length - 1;
+  let stage = prev.rStage;
+  if (rating === 'good') stage = Math.min(prev.rStage + 1, last);
+  if (rating === 'forgot') stage = 0;
+  const interval = rating === 'hard' ? Math.max(1, Math.ceil(ints[Math.min(stage, last)] / 2)) : ints[Math.min(stage, last)];
+  return { ...s, review: { rStage: stage, rLast: today, rCount: prev.rCount + 1, rLapses: prev.rLapses + (rating === 'forgot' ? 1 : 0), rNext: addDaysToIsoDate(today, interval) } };
+}
+
 export function buildDailyTasks(plan: MemorizationPlan, progress: Record<number, PageProgress>, today: string, surahs: Record<number, SurahProgress> = {}): DailyTasks {
   const started = today >= plan.startDate;
   const isStudyDay = started && plan.studyDays.includes(weekday(today));
@@ -204,7 +241,9 @@ export function buildDailyTasks(plan: MemorizationPlan, progress: Record<number,
   // Far review: everything outside the recent window (inventory pages always), not memorized today.
   const farPool = all.filter(x => !memorizedToday(x) && !inRecentWindow(x) && (x.origin === 'inventory' || age(x) >= 1));
   const farDoneToday = farPool.filter(reviewedToday).length;
-  const farCapRemaining = Math.max(0, plan.review.maxReviewPerDay - farDoneToday);
+  // Far reviews of surah units done today share the same daily cap.
+  const surahFarDoneToday = Object.values(surahs).filter(x => x.done > 0 && x.review?.rLast === today && daysBetween(x.updatedOn, today) > plan.review.recentDays).length;
+  const farCapRemaining = Math.max(0, plan.review.maxReviewPerDay - farDoneToday - surahFarDoneToday);
   const farOpen = farPool.filter(x => !reviewedToday(x));
 
   let far: number[];
@@ -240,6 +279,26 @@ export function buildDailyTasks(plan: MemorizationPlan, progress: Record<number,
       quota -= take;
     }
   }
+  // ── Ayah-level revision ──
+  const sRecs = Object.values(surahs).filter(x => x.done > 0);
+  const sReviewedToday = sRecs.filter(x => x.review?.rLast === today);
+  const capAfterPages = Math.max(0, farCapRemaining - far.slice(0, farCapRemaining).length);
+  const nearS: SurahReviewTask[] = [], farS: { t: SurahReviewTask; due: string }[] = [];
+  for (const x of sRecs) {
+    if (x.review?.rLast === today) continue;
+    const r = uncoveredRange(x, progress);
+    if (!r) continue;
+    // Ayahs memorized today are not reviewed today; older ones of the same surah are.
+    const to = x.updatedOn === today ? Math.min(r.to, x.todayStart) : r.to;
+    if (to < r.from) continue;
+    const near = daysBetween(x.updatedOn, today) <= plan.review.recentDays;
+    const rev = surahReviewOf(plan, x);
+    if (near) nearS.push({ surah: x.surah, from: r.from, to, near: true });
+    else if (rev.rNext <= today) farS.push({ t: { surah: x.surah, from: r.from, to, near: false }, due: rev.rNext });
+  }
+  farS.sort((a, b) => a.due.localeCompare(b.due) || a.t.surah - b.t.surah);
+  const surahReview = [...nearS.sort((a, b) => a.surah - b.surah), ...farS.slice(0, capAfterPages).map(x => x.t)];
+
   const currentSurah = ayahMode ? (open[0] ?? null) : null;
   const warmDone = currentSurah ? Math.min(effectiveSurahDone(currentSurah, surahs, progress), surahs[currentSurah]?.updatedOn === today ? surahs[currentSurah].todayStart : Infinity) : 0;
   const warmup = currentSurah && warmDone > 0 && Number.isFinite(warmDone) ? { surah: currentSurah, from: 1, to: warmDone } : null;
@@ -250,20 +309,22 @@ export function buildDailyTasks(plan: MemorizationPlan, progress: Record<number,
     newAyahTarget: ayahMode && isStudyDay ? Math.min(plan.newAyahsPerDay, newAyahsDoneToday + remainingAyahs) : 0,
     newAyahsDoneToday,
     currentSurah, nextSurah: ayahMode ? (open[1] ?? null) : null,
-    warmup: isStudyDay ? warmup : null,
+    // The warm-up is dropped when the same ayahs are already in today's surah review (no duplicates).
+    warmup: isStudyDay && !surahReview.some(x => x.surah === currentSurah) ? warmup : null,
+    surahReview: isStudyDay ? surahReview : [],
     surahsCompletedToday: Object.values(surahs).filter(x => x.completedOn === today).map(x => x.surah),
     newPages: isStudyDay && !ayahMode ? remaining.slice(0, newQuota) : [],
     recentReview: isStudyDay ? recent : [],
     farReview: isStudyDay ? far.slice(0, farCapRemaining) : [],
     remainingInGoal: ayahMode ? remainingAyahs : remaining.length,
     newTarget: isStudyDay && !ayahMode ? Math.min(plan.newPagesPerDay, newDoneToday + remaining.length) : 0,
-    newDoneToday, reviewDoneToday, farCapRemaining,
+    newDoneToday, reviewDoneToday: reviewDoneToday + sReviewedToday.length, farCapRemaining,
   };
 }
 
 /** True when nothing is left for today (all of today's target done, or not a study day). */
 export function isDayComplete(t: DailyTasks): boolean {
-  return t.isStudyDay && t.newPages.length === 0 && t.newAyahs.length === 0 && t.recentReview.length === 0 && t.farReview.length === 0
+  return t.isStudyDay && t.newPages.length === 0 && t.newAyahs.length === 0 && t.recentReview.length === 0 && t.farReview.length === 0 && t.surahReview.length === 0
     && (t.newDoneToday + t.reviewDoneToday + t.newAyahsDoneToday > 0);
 }
 
@@ -337,7 +398,7 @@ export function summarize(plan: MemorizationPlan, progress: Record<number, PageP
     ayahGoalTotal: ayahTotal, ayahGoalDone: ayahDone,
     surahsDone: goalSurahs.filter(s => effectiveSurahDone(s, surahs, progress) === SURAH_AYAH_COUNTS[s - 1]).length,
     surahsTotal: goalSurahs.length,
-    dueToday: t.recentReview.length + t.farReview.length, streak,
+    dueToday: t.recentReview.length + t.farReview.length + t.surahReview.length, streak,
     lapses: Object.values(progress).reduce((s, x) => s + x.lapses, 0),
   };
 }
