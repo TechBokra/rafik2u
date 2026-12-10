@@ -5,7 +5,7 @@ name: Rafiq audio sources verification
 # No credentials. Samples are analysed on the runner and deleted; nothing is uploaded or re-hosted.
 on:
   push:
-    branches: [feature/phase5-learner, feature/phase6-stabilization, feature/foundation-completion]
+    branches: [feature/phase5-learner, feature/phase6-stabilization, feature/v0.3.2, feature/v0.4, feature/foundation-completion]
     paths: ['e2e/scripts/audio-verify.mjs', 'e2e/scripts/audio-content.mjs', 'packages/core/src/audio.ts', '.github/workflows/audio-verify.yml']
   workflow_dispatch:
 permissions:
