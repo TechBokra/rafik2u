@@ -108,8 +108,15 @@ appId: com.techbokra.rafiq.dev
 - tapOn: { id: "auth-submit" }
 - extendedWaitUntil:
     visible: { id: "import-confirm" }
-    timeout: 60000
-- takeScreenshot: v3-15a-import-offer
+    timeout: 30000
+    optional: true
+- takeScreenshot: v3-15a-after-signup
+# The offer card sits at the top of the screen; the view may still be scrolled down at the form.
+- scrollUntilVisible:
+    element: { id: "import-confirm" }
+    direction: UP
+    timeout: 30000
+- takeScreenshot: v3-15b-import-offer
 - tapOn: { id: "import-confirm" }
 - scrollUntilVisible:
     element: ".*نُقل تقدّمك.*"

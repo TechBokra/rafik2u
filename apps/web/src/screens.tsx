@@ -378,7 +378,7 @@ export function ImportOffer() {
   const kept = o.surahsAlreadyInAccount + o.pagesAlreadyInAccount;
   return <section className="rq-card" data-testid="import-offer" aria-live="polite">
     <div className="rq-card__head"><h2>تقدّم محفوظ في هذا المتصفح</h2></div>
-    <p>في هذا المتصفح تقدّم سُجّل قبل الدخول: {parts.join(' و')}. هل تريد نقله إلى هذا الحساب{st.account.kind === 'account' && st.account.email ? ` (${st.account.email})` : ''}؟</p>
+    <p>في هذا المتصفح تقدّم سُجّل قبل الدخول: {parts.join(' و')}. هل تريد نقله إلى هذا الحساب{st.account.kind === 'account' && st.account.email ? <> (<bdi>{st.account.email}</bdi>)</> : ''}؟</p>
     {kept > 0 && <p className="rq-muted">{arNum(kept)} عنصرًا موجودة في حسابك من قبل وستبقى كما هي دون استبدال.</p>}
     {o.accountHasPlan && <p className="rq-muted">هدف الحفظ الموجود في حسابك يبقى كما هو.</p>}
     <p className="rq-muted">بعد النقل يُحفظ التقدّم في الحساب ويُفرَّغ وضع الضيف في هذا المتصفح، فلا يُعرض لحساب آخر.</p>

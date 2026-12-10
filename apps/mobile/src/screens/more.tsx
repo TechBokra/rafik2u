@@ -160,6 +160,9 @@ function TesterTools({ back }: { back: () => void }) {
 }
 
 
+/** Keeps a left-to-right value (e.g. an email) from reordering the surrounding Arabic text. */
+const isolate = (x: string) => `\u2068${x}\u2069`;
+
 /** Asked once per sign-in when this device holds guest progress that the account does not have yet. Nothing moves without “نقل”. */
 export function ImportOfferCard() {
   const st = useStore();
@@ -169,7 +172,7 @@ export function ImportOfferCard() {
   const parts = [o.surahsToAdd ? `${arNum(o.surahsToAdd)} سورة` : '', o.pagesToAdd ? `${arNum(o.pagesToAdd)} صفحة` : '', o.planWillBeAdded ? 'هدف الحفظ' : ''].filter(Boolean);
   const kept = o.surahsAlreadyInAccount + o.pagesAlreadyInAccount;
   return <Card title="تقدّم محفوظ على هذا الجهاز">
-    <Body>على هذا الجهاز تقدّم سُجّل قبل الدخول: {parts.join(' و')}. هل تريد نقله إلى هذا الحساب ({st.account.kind === 'account' ? st.account.email ?? '' : ''})؟</Body>
+    <Body>على هذا الجهاز تقدّم سُجّل قبل الدخول: {parts.join(' و')}. هل تريد نقله إلى هذا الحساب{st.account.kind === 'account' && st.account.email ? ` (${isolate(st.account.email)})` : ''}؟</Body>
     {kept > 0 && <Muted>{arNum(kept)} عنصرًا موجودة في حسابك من قبل وستبقى كما هي دون استبدال.</Muted>}
     {o.accountHasPlan && <Muted>هدف الحفظ الموجود في حسابك يبقى كما هو.</Muted>}
     <Muted>بعد النقل يُحفظ هذا التقدّم في الحساب ويُفرَّغ وضع الضيف على الجهاز، فلا يُعرض لحساب آخر.</Muted>
