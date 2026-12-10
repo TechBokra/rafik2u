@@ -10,7 +10,7 @@
 |---|---|---|
 | Updated roadmap (individual learner) | ✅ | `docs/ROADMAP.md` |
 | Mobile UX + visual identity | ✅ | §1; `packages/design-tokens/brand/`; UX preview artifact |
-| Functional Android APK v0.3.0 | ✅ built, on App Distribution (no testers) | §6 |
+| Functional Android APK v0.3.0 | ✅ built and on App Distribution (no testers): 0.3.0 (114), release `1pe6vhl2rbfb0`; latest 0.3.0 (115) from run 48553887810 (CI-only changes, emulator e2e passed again) | `docs/APK-DOWNLOAD-ar.md` |
 | Updated student web portal | ✅ live | https://rafiq-dev-techbokra.web.app |
 | Updated admin portal | ✅ live | https://rafiq-dev-techbokra-admin.web.app |
 | Audio and microphone functional test results | ✅ emulator / CI (physical device pending) | §3, §4, §7 |
@@ -133,7 +133,11 @@ Run and screenshots: §7.
   - **Guest → account.** Sign-up showed «نُقل تقدّمك…». The web check read An-Nas 1–5 in the new account.
   - **Web → Android.** Web raised the target to 8. The relaunched app offered An-Nas 6, then Al-Falaq 1–2. Both were saved (`client: android`). The web check found An-Nas completed, Al-Falaq at 2, and `newAyahsDone = 3`. The synthetic account was deleted.
 - **Bugs this test found and fixed before release:** the account screen was unmounted after sign-up (PR #8), and an empty account briefly showed onboarding before the import (PR #9).
+- **Screenshots** from the emulator run (APK 0.3.0, 17 steps): `docs/screenshots/phase5/android/` and the contact sheets `android-sheet-1.png` (onboarding → recording) and `android-sheet-2.png` (saved → account import). Runs 48552601783 and 48553887804 repeated the full flow with screenshot export; both passed.
 - **Emulator caveat:** the emulator's microphone and speaker are virtual. This proves the recording and playback logic, permissions and file handling, but not real audio quality or device routing. That's in Omar's checklist.
+
+## 7.2 Security note fixed during this phase
+The App Distribution CLI prints a signed binary download link (valid for 1 hour) into the build log. This repository is public, so that link is now masked (PR #12). Links printed by earlier runs have already expired.
 
 ## 8. Known limits and next steps
 - **Physical-device testing is pending Omar** (`docs/RAFIQ-08-device-checklist-ar.md`). Emulator results are not a substitute: real microphones, speaker routing and Bluetooth still need a check.

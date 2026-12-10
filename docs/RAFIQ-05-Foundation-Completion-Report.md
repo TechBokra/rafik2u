@@ -59,6 +59,11 @@ Record the device model, Android version and APK sha256 for each run.
 8. «الصوت» tab → microphone permission prompt appears only on request → record and play back a short clip. This checks only that the audio path works; it is not a recitation assessment.
 9. Airplane mode → actions show a readable error and the app does not crash.
 
+### 0.3b Status after Phase 5 (2026-12-10)
+- Release **0.3.0** is live on the dev portals and on App Distribution with no testers. It was integrated through PRs #6–#12 into this branch; nothing went to `main`.
+- **Product direction:** an individual learner companion. Teachers and circles are archived (PR #5 is not merged), and the rules still deny those paths.
+- Deploy permissions are unchanged. Details are in `docs/RAFIQ-08-Phase5-Completion-Report.md`.
+
 ### 0.3a Status after Phase 4 review (2026-12-10)
 
 - **Integration:** PR #4 (student journey and review corrections) merged into this branch as `917f726`. Nothing is merged into `main`. PRs #2 and #3 are still open. PR #5 (RAFIQ-06 v2 teacher/circle design) is an open draft.
