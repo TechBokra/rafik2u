@@ -1,0 +1,99 @@
+/**
+ * Storage-agnostic student repository contract + the guest (local-only) implementation.
+ *
+ * Guest mode keeps everything on the device (web: localStorage; Android: a private app file).
+ * Nothing is sent anywhere until the learner creates an account or signs in; then `buildImport`
+ * merges local progress into the cloud create-only (see studentData.ts).
+ */
+import { inventoryPages, type MemorizationPlan, type PageProgress, type SurahProgress } from './memorization';
+import { buildSessionWrites, type SessionInput, type SessionWrites } from './studentData';
+
+export interface DayDoc { date: string; newDone: number; reviewDone: number; newAyahsDone?: number; completed: boolean }
+export interface SessionDoc { id: string; date: string; newPages: number[]; newAyahs?: { surah: number; from: number; to: number }[]; ratings: Record<string, string>; client: string }
+export interface StudentSnapshot {
+  plan: MemorizationPlan | null;
+  progress: Record<number, PageProgress>;
+  surahs: Record<number, SurahProgress>;
+  days: DayDoc[];
+  sessions: SessionDoc[];
+}
+export const emptySnapshot = (): StudentSnapshot => ({ plan: null, progress: {}, surahs: {}, days: [], sessions: [] });
+
+export interface CommitResult { writes: SessionWrites | null; duplicate: boolean }
+export interface StudentRepo {
+  load(uid: string): Promise<StudentSnapshot>;
+  savePlan(uid: string, plan: MemorizationPlan): Promise<void>;
+  /** Idempotent: the same sessionId is written at most once (retries / double taps are safe). */
+  commitSession(uid: string, snap: StudentSnapshot, today: string, input: SessionInput, sessionId: string): Promise<CommitResult>;
+  /** Declare already-memorized pages (initial inventory). Returns how many were added. */
+  addInventory(uid: string, snap: StudentSnapshot, pages: number[], today: string): Promise<number>;
+}
+
+/** Minimal async key-value storage (localStorage, a file, or memory). */
+export interface KeyValue { get(key: string): Promise<string | null>; set(key: string, value: string): Promise<void>; remove(key: string): Promise<void> }
+
+export const GUEST_KEY = 'rafiq.guest.v1';
+export const GUEST_STATE_VERSION = 1;
+
+interface Stored extends StudentSnapshot { v: number; importedTo?: string | null }
+
+/** Parse stored guest data defensively; anything unreadable becomes an empty snapshot (never throws). */
+export function parseGuest(raw: string | null): Stored {
+  try {
+    const x = raw ? JSON.parse(raw) : null;
+    if (!x || x.v !== GUEST_STATE_VERSION) return { v: GUEST_STATE_VERSION, ...emptySnapshot() };
+    return { v: GUEST_STATE_VERSION, plan: x.plan ?? null, progress: x.progress ?? {}, surahs: x.surahs ?? {}, days: x.days ?? [], sessions: x.sessions ?? [], importedTo: x.importedTo ?? null };
+  } catch { return { v: GUEST_STATE_VERSION, ...emptySnapshot() }; }
+}
+
+export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key = GUEST_KEY): StudentRepo & {
+  hasData(): Promise<boolean>; markImported(uid: string): Promise<void>; importedTo(): Promise<string | null>; clear(): Promise<void>;
+} {
+  const read = async () => parseGuest(await kv.get(key));
+  const write = (s: Stored) => kv.set(key, JSON.stringify(s));
+  const strip = ({ v: _v, importedTo: _i, ...rest }: Stored): StudentSnapshot => structuredCloneSafe(rest);
+  return {
+    async load() { return strip(await read()); },
+    async savePlan(_uid, plan) { const s = await read(); await write({ ...s, plan }); },
+    async commitSession(_uid, _snap, today, input, sessionId) {
+      const cur = await read();
+      if (!cur.plan) throw new Error('No plan');
+      if (cur.sessions.some(x => x.id === sessionId)) return { writes: null, duplicate: true };
+      const prev = cur.days.find(d => d.date === today);
+      const w = buildSessionWrites(cur.plan, cur.progress, today, input, client, sessionId,
+        prev ? { newDone: prev.newDone, reviewDone: prev.reviewDone, newAyahsDone: prev.newAyahsDone ?? 0 } : undefined, cur.surahs);
+      const progress = { ...cur.progress };
+      for (const p of w.pages) { const { updatedAt: _u, lastSessionId: _l, ...rest } = p; progress[p.page] = rest; }
+      const surahs = { ...cur.surahs };
+      for (const x of w.surahs) { const { updatedAt: _u, lastSessionId: _l, ...rest } = x; surahs[x.surah] = rest; }
+      const day: DayDoc = { date: today, newDone: w.day.newDone, reviewDone: w.day.reviewDone, newAyahsDone: w.day.newAyahsDone, completed: w.day.completed };
+      await write({
+        ...cur, progress, surahs,
+        days: [day, ...cur.days.filter(d => d.date !== today)].slice(0, 400),
+        sessions: [{ id: sessionId, date: today, newPages: w.session.newPages, newAyahs: w.session.newAyahs, ratings: w.session.ratings, client }, ...cur.sessions].slice(0, 200),
+      });
+      return { writes: w, duplicate: false };
+    },
+    async addInventory(_uid, _snap, pages, today) {
+      const cur = await read();
+      if (!cur.plan) throw new Error('No plan');
+      const docs = inventoryPages(cur.plan, pages, cur.progress, today);
+      const progress = { ...cur.progress };
+      for (const x of docs) progress[x.page] = x;
+      await write({ ...cur, progress });
+      return docs.length;
+    },
+    async hasData() { const s = await read(); return !!s.plan || Object.keys(s.progress).length > 0 || Object.keys(s.surahs).length > 0; },
+    async markImported(uid) { const s = await read(); await write({ ...s, importedTo: uid }); },
+    async importedTo() { return (await read()).importedTo ?? null; },
+    async clear() { await kv.remove(key); },
+  };
+}
+
+/** In-memory KeyValue (tests, previews). */
+export function memoryKV(): KeyValue {
+  const m = new Map<string, string>();
+  return { async get(k) { return m.get(k) ?? null; }, async set(k, v) { m.set(k, v); }, async remove(k) { m.delete(k); } };
+}
+
+function structuredCloneSafe<T>(x: T): T { return JSON.parse(JSON.stringify(x)); }

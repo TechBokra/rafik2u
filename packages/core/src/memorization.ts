@@ -6,6 +6,7 @@
  * discovery session with Omar and teacher review.
  */
 import { addDaysToIsoDate } from './review';
+import { ayahIdOf, pageIdRange, pageOfId, refOfId, SURAH_AYAH_COUNTS, surahsWithinPages } from './quranIndex';
 
 export type Direction = 'forward' | 'backward';
 export type FarReviewMethod = 'spaced' | 'cycle';
@@ -25,12 +26,17 @@ export interface ReviewSettings {
   maxReviewPerDay: number;
 }
 
+/** page: daily target in pages. ayah: daily target in ayahs, surah by surah (pages enter review once complete). */
+export type PlanUnit = 'page' | 'ayah';
+
 export interface MemorizationPlan {
   version: 1;
-  unit: 'page';
+  unit: PlanUnit;
   scope: { fromPage: number; toPage: number };
   direction: Direction;
   newPagesPerDay: number;
+  /** Used when unit === 'ayah' (1..20). Kept on every plan so switching units keeps the choice. */
+  newAyahsPerDay: number;
   /** 0 = Sunday … 6 = Saturday. */
   studyDays: number[];
   startDate: string; // YYYY-MM-DD
@@ -39,6 +45,18 @@ export interface MemorizationPlan {
 }
 
 export type PageOrigin = 'new' | 'inventory';
+
+/** Ayah-mode progress for one surah: ayahs 1..done are memorized (memorization goes in order within a surah). */
+export interface SurahProgress {
+  surah: number;
+  done: number;
+  startedOn: string;
+  updatedOn: string;
+  /** `done` at the start of `updatedOn` (so today's work is done - todayStart when updatedOn is today). */
+  todayStart: number;
+  completedOn: string | null;
+}
+export interface AyahSegment { surah: number; from: number; to: number }
 
 export interface PageProgress {
   page: number;
@@ -54,6 +72,7 @@ export interface PageProgress {
 
 export interface DailyTasks {
   date: string;
+  unit: PlanUnit;
   /** false before the plan's startDate. */
   started: boolean;
   isStudyDay: boolean;
@@ -66,6 +85,17 @@ export interface DailyTasks {
   newDoneToday: number;
   reviewDoneToday: number;
   farCapRemaining: number;
+  /** Ayah mode: today's new ayahs (at most 3 segments; continues into the next surah when one is finished). */
+  newAyahs: AyahSegment[];
+  newAyahTarget: number;
+  newAyahsDoneToday: number;
+  /** Ayah mode: the surah being memorized now (null when the goal is complete), and the one after it. */
+  currentSurah: number | null;
+  nextSurah: number | null;
+  /** Ayah mode: what is already memorized of the current, unfinished surah (a short warm-up "ربط"). */
+  warmup: AyahSegment | null;
+  /** Surahs finished today (for a celebration and "next surah" prompt). */
+  surahsCompletedToday: number[];
 }
 
 export const DEFAULT_REVIEW: ReviewSettings = {
@@ -79,7 +109,7 @@ export const DEFAULT_REVIEW: ReviewSettings = {
 export function defaultPlan(startDate: string, overrides: Partial<MemorizationPlan> = {}): MemorizationPlan {
   return {
     version: 1, unit: 'page', scope: { fromPage: 582, toPage: 604 }, direction: 'backward',
-    newPagesPerDay: 1, studyDays: [0, 1, 2, 3, 4, 6], startDate, technique: 'default-placeholder',
+    newPagesPerDay: 1, newAyahsPerDay: 5, studyDays: [0, 1, 2, 3, 4, 6], startDate, technique: 'default-placeholder',
     review: { ...DEFAULT_REVIEW }, ...overrides,
   };
 }
@@ -90,6 +120,9 @@ export function validatePlan(p: MemorizationPlan): string[] {
   const { fromPage, toPage } = p.scope;
   if (!Number.isInteger(fromPage) || !Number.isInteger(toPage) || fromPage < 1 || toPage > 604 || fromPage > toPage) e.push('نطاق الصفحات غير صحيح (١–٦٠٤).');
   if (!Number.isInteger(p.newPagesPerDay) || p.newPagesPerDay < 0 || p.newPagesPerDay > 5) e.push('عدد الصفحات الجديدة يوميًا بين ٠ و٥.');
+  if (!['page', 'ayah'].includes(p.unit)) e.push('وحدة الحفظ غير معروفة.');
+  if (!Number.isInteger(p.newAyahsPerDay) || p.newAyahsPerDay < 1 || p.newAyahsPerDay > 20) e.push('عدد الآيات الجديدة يوميًا بين ١ و٢٠.');
+  if (p.unit === 'ayah' && surahsWithinPages(fromPage, toPage).length === 0) e.push('النطاق لا يحتوي على سورة كاملة؛ اختر سورًا كاملة للحفظ بالآيات.');
   if (!p.studyDays.length || p.studyDays.some(d => !Number.isInteger(d) || d < 0 || d > 6) || new Set(p.studyDays).size !== p.studyDays.length) e.push('اختر يوم دراسة واحدًا على الأقل.');
   const r = p.review;
   if (!Number.isInteger(r.recentDays) || r.recentDays < 0 || r.recentDays > 30) e.push('أيام المراجعة القريبة بين ٠ و٣٠.');
@@ -122,7 +155,37 @@ export function goalPagesInOrder(plan: MemorizationPlan): number[] {
   return plan.direction === 'backward' ? out.reverse() : out;
 }
 
-export function buildDailyTasks(plan: MemorizationPlan, progress: Record<number, PageProgress>, today: string): DailyTasks {
+/** Ayah mode: whole surahs inside the plan's page scope, in memorization order. */
+export function goalSurahsInOrder(plan: MemorizationPlan): number[] {
+  const s = surahsWithinPages(plan.scope.fromPage, plan.scope.toPage);
+  return plan.direction === 'backward' ? s.reverse() : s;
+}
+
+/**
+ * Ayahs of a surah already memorized as a contiguous prefix: the surah record, extended by
+ * pages that are already in progress (e.g. declared in the inventory or memorized page by page).
+ */
+export function effectiveSurahDone(surah: number, surahs: Record<number, SurahProgress>, progress: Record<number, PageProgress>): number {
+  const n = SURAH_AYAH_COUNTS[surah - 1];
+  let done = Math.min(n, surahs[surah]?.done ?? 0);
+  while (done < n && progress[pageOfId(ayahIdOf(surah, done + 1))]) done++;
+  return done;
+}
+
+/** True when every ayah on the page is memorized according to the surah records (or the page is already tracked). */
+export function pageCompleteByAyahs(page: number, surahs: Record<number, SurahProgress>, progress: Record<number, PageProgress>): boolean {
+  if (progress[page]) return true;
+  const [a, b] = pageIdRange(page);
+  for (let id = a; id <= b; id++) {
+    const r = refOfId(id);
+    if ((surahs[r.surah]?.done ?? 0) < r.ayah) return false;
+  }
+  return true;
+}
+
+export const segmentSize = (x: AyahSegment) => x.to - x.from + 1;
+
+export function buildDailyTasks(plan: MemorizationPlan, progress: Record<number, PageProgress>, today: string, surahs: Record<number, SurahProgress> = {}): DailyTasks {
   const started = today >= plan.startDate;
   const isStudyDay = started && plan.studyDays.includes(weekday(today));
   const all = Object.values(progress);
@@ -159,21 +222,49 @@ export function buildDailyTasks(plan: MemorizationPlan, progress: Record<number,
     far = [...stale, ...[...bucket].filter(p => open.has(p))];
   }
   const reviewDoneToday = all.filter(reviewedToday).length;
+
+  // ── Ayah mode ──
+  const ayahMode = plan.unit === 'ayah';
+  const order = ayahMode ? goalSurahsInOrder(plan) : [];
+  const newAyahsDoneToday = Object.values(surahs).filter(x => x.updatedOn === today).reduce((n, x) => n + Math.max(0, x.done - x.todayStart), 0);
+  const open = order.filter(su => effectiveSurahDone(su, surahs, progress) < SURAH_AYAH_COUNTS[su - 1]);
+  const remainingAyahs = open.reduce((n, su) => n + SURAH_AYAH_COUNTS[su - 1] - effectiveSurahDone(su, surahs, progress), 0);
+  const newAyahs: AyahSegment[] = [];
+  if (ayahMode && isStudyDay) {
+    let quota = Math.max(0, plan.newAyahsPerDay - newAyahsDoneToday);
+    for (const su of open) {
+      if (quota <= 0 || newAyahs.length === 3) break;
+      const done = effectiveSurahDone(su, surahs, progress);
+      const take = Math.min(quota, SURAH_AYAH_COUNTS[su - 1] - done);
+      newAyahs.push({ surah: su, from: done + 1, to: done + take });
+      quota -= take;
+    }
+  }
+  const currentSurah = ayahMode ? (open[0] ?? null) : null;
+  const warmDone = currentSurah ? Math.min(effectiveSurahDone(currentSurah, surahs, progress), surahs[currentSurah]?.updatedOn === today ? surahs[currentSurah].todayStart : Infinity) : 0;
+  const warmup = currentSurah && warmDone > 0 && Number.isFinite(warmDone) ? { surah: currentSurah, from: 1, to: warmDone } : null;
+
   return {
-    date: today, started, isStudyDay,
-    newPages: isStudyDay ? remaining.slice(0, newQuota) : [],
+    date: today, unit: plan.unit, started, isStudyDay,
+    newAyahs,
+    newAyahTarget: ayahMode && isStudyDay ? Math.min(plan.newAyahsPerDay, newAyahsDoneToday + remainingAyahs) : 0,
+    newAyahsDoneToday,
+    currentSurah, nextSurah: ayahMode ? (open[1] ?? null) : null,
+    warmup: isStudyDay ? warmup : null,
+    surahsCompletedToday: Object.values(surahs).filter(x => x.completedOn === today).map(x => x.surah),
+    newPages: isStudyDay && !ayahMode ? remaining.slice(0, newQuota) : [],
     recentReview: isStudyDay ? recent : [],
     farReview: isStudyDay ? far.slice(0, farCapRemaining) : [],
-    remainingInGoal: remaining.length,
-    newTarget: isStudyDay ? Math.min(plan.newPagesPerDay, newDoneToday + remaining.length) : 0,
+    remainingInGoal: ayahMode ? remainingAyahs : remaining.length,
+    newTarget: isStudyDay && !ayahMode ? Math.min(plan.newPagesPerDay, newDoneToday + remaining.length) : 0,
     newDoneToday, reviewDoneToday, farCapRemaining,
   };
 }
 
 /** True when nothing is left for today (all of today's target done, or not a study day). */
 export function isDayComplete(t: DailyTasks): boolean {
-  return t.isStudyDay && t.newPages.length === 0 && t.recentReview.length === 0 && t.farReview.length === 0
-    && (t.newDoneToday + t.reviewDoneToday > 0);
+  return t.isStudyDay && t.newPages.length === 0 && t.newAyahs.length === 0 && t.recentReview.length === 0 && t.farReview.length === 0
+    && (t.newDoneToday + t.reviewDoneToday + t.newAyahsDoneToday > 0);
 }
 
 /** Record a newly memorized page. */
@@ -213,16 +304,23 @@ export interface ProgressSummary {
   goalTotal: number;
   goalDone: number;
   percent: number;
+  ayahGoalTotal: number;
+  ayahGoalDone: number;
+  surahsDone: number;
+  surahsTotal: number;
   dueToday: number;
   streak: number;
   lapses: number;
 }
 
 /** completedDays: YYYY-MM-DD dates where the student completed all of that day's tasks. */
-export function summarize(plan: MemorizationPlan, progress: Record<number, PageProgress>, completedDays: string[], today: string): ProgressSummary {
+export function summarize(plan: MemorizationPlan, progress: Record<number, PageProgress>, completedDays: string[], today: string, surahs: Record<number, SurahProgress> = {}): ProgressSummary {
   const goal = goalPagesInOrder(plan);
   const done = goal.filter(p => progress[p]).length;
-  const t = buildDailyTasks(plan, progress, today);
+  const t = buildDailyTasks(plan, progress, today, surahs);
+  const goalSurahs = goalSurahsInOrder(plan);
+  const ayahTotal = goalSurahs.reduce((n, s) => n + SURAH_AYAH_COUNTS[s - 1], 0);
+  const ayahDone = goalSurahs.reduce((n, s) => n + effectiveSurahDone(s, surahs, progress), 0);
   const set = new Set(completedDays);
   let streak = 0;
   // Count back from today (or yesterday if today isn't finished yet), skipping non-study days.
@@ -232,9 +330,13 @@ export function summarize(plan: MemorizationPlan, progress: Record<number, PageP
     if (!set.has(d)) break;
     streak++; d = addDaysToIsoDate(d, -1);
   }
+  const ayahMode = plan.unit === 'ayah';
   return {
     memorized: Object.keys(progress).length, goalTotal: goal.length, goalDone: done,
-    percent: goal.length ? Math.round((done / goal.length) * 100) : 0,
+    percent: ayahMode ? (ayahTotal ? Math.round((ayahDone / ayahTotal) * 100) : 0) : (goal.length ? Math.round((done / goal.length) * 100) : 0),
+    ayahGoalTotal: ayahTotal, ayahGoalDone: ayahDone,
+    surahsDone: goalSurahs.filter(s => effectiveSurahDone(s, surahs, progress) === SURAH_AYAH_COUNTS[s - 1]).length,
+    surahsTotal: goalSurahs.length,
     dueToday: t.recentReview.length + t.farReview.length, streak,
     lapses: Object.values(progress).reduce((s, x) => s + x.lapses, 0),
   };

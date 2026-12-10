@@ -3,28 +3,12 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import {
-  buildSessionWrites, chunk, inventoryPages, paths, planFromDoc, progressFromDocs, SERVER,
-  type MemorizationPlan, type PageProgress, type SessionInput, type SessionWrites,
+  ayahIdOf, pageOfId, buildImport, buildSessionWrites, chunk, inventoryPages, paths, planFromDoc, progressFromDocs, surahsFromDocs, SERVER,
+  type CommitResult, type DayDoc, type PageProgress, type ProgressState, type SessionDoc, type StudentRepo, type StudentSnapshot, type SurahProgress,
 } from '@rafiq/core';
 
-export interface DayDoc { date: string; newDone: number; reviewDone: number; completed: boolean }
-export interface SessionDoc { id: string; date: string; newPages: number[]; ratings: Record<string, string>; client: string }
-export interface StudentSnapshot {
-  plan: MemorizationPlan | null;
-  progress: Record<number, PageProgress>;
-  days: DayDoc[];
-  sessions: SessionDoc[];
-}
-
-export interface CommitResult { writes: SessionWrites | null; duplicate: boolean }
-export interface StudentRepo {
-  load(uid: string): Promise<StudentSnapshot>;
-  savePlan(uid: string, plan: MemorizationPlan): Promise<void>;
-  /** Idempotent: the same sessionId is written at most once (retries / double taps are safe). */
-  commitSession(uid: string, snap: StudentSnapshot, today: string, input: SessionInput, sessionId: string): Promise<CommitResult>;
-  /** Declare already-memorized pages (initial inventory). Returns how many were added. */
-  addInventory(uid: string, snap: StudentSnapshot, pages: number[], today: string): Promise<number>;
-}
+export type { CommitResult, DayDoc, SessionDoc, StudentRepo, StudentSnapshot } from '@rafiq/core';
+export { localRepo, memoryKV, emptySnapshot } from '@rafiq/core';
 
 /** Replace the SERVER marker with the SDK's serverTimestamp(). */
 function materialize<T extends object>(o: T): Record<string, unknown> {
@@ -33,18 +17,25 @@ function materialize<T extends object>(o: T): Record<string, unknown> {
   return out;
 }
 
-export function firestoreRepo(db: Firestore, client: 'web' = 'web'): StudentRepo {
+export interface CloudRepo extends StudentRepo {
+  /** Guest → account: create-only merge of local progress. Returns counts of documents created. */
+  importLocal(uid: string, local: ProgressState, today: string): Promise<{ plan: boolean; pages: number; surahs: number }>;
+}
+
+export function firestoreRepo(db: Firestore, client: 'web' = 'web'): CloudRepo {
   return {
     async load(uid) {
-      const [planSnap, pagesSnap, daysSnap, sessSnap] = await Promise.all([
+      const [planSnap, pagesSnap, surahSnap, daysSnap, sessSnap] = await Promise.all([
         getDoc(doc(db, paths.plan(uid))),
         getDocs(collection(db, paths.pages(uid))),
+        getDocs(collection(db, paths.surahs(uid))),
         getDocs(query(collection(db, paths.days(uid)), orderBy('date', 'desc'), limit(90))),
         getDocs(query(collection(db, paths.sessions(uid)), orderBy('createdAt', 'desc'), limit(20))),
       ]);
       return {
         plan: planFromDoc(planSnap.data()),
         progress: progressFromDocs(pagesSnap.docs.map(d => d.data())),
+        surahs: surahsFromDocs(surahSnap.docs.map(d => d.data())),
         days: daysSnap.docs.map(d => d.data() as DayDoc),
         sessions: sessSnap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<SessionDoc, 'id'>) })),
       };
@@ -52,23 +43,33 @@ export function firestoreRepo(db: Firestore, client: 'web' = 'web'): StudentRepo
     async savePlan(uid, plan) {
       await setDoc(doc(db, paths.plan(uid)), { ...plan, updatedAt: serverTimestamp() });
     },
-    async commitSession(uid, snap, today, input, sessionId) {
+    async commitSession(uid, snap, today, input, sessionId): Promise<CommitResult> {
       if (!snap.plan) throw new Error('No plan');
       const plan = snap.plan;
-      const touched = [...new Set([...input.memorized, ...Object.keys(input.ratings).map(Number)])];
+      const touchedSurahs = [...new Set((input.ayahs ?? []).map(x => x.surah))];
       return runTransaction(db, async tx => {
         // 1. Idempotency: a retried submission finds its own session and stops.
         if ((await tx.get(doc(db, paths.sessions(uid), sessionId))).exists()) return { writes: null, duplicate: true };
-        // 2. Fresh state for everything this session touches (protects against stale snapshots / other devices).
+        // 2. Fresh state for everything this session can touch (protects against stale snapshots / other devices).
         const daySnap = await tx.get(doc(db, paths.day(uid, today)));
         const fresh: Record<number, PageProgress> = { ...snap.progress };
-        for (const p of touched) {
-          const ps = await tx.get(doc(db, paths.page(uid, p)));
-          if (ps.exists()) Object.assign(fresh, progressFromDocs([ps.data()])); else delete fresh[p];
+        const touchedPages = new Set([...input.memorized, ...Object.keys(input.ratings).map(Number)]);
+        // Ayah work can complete pages: read every page those segments touch.
+        for (const x of input.ayahs ?? []) for (const pg of pagesOfSegment(x)) touchedPages.add(pg);
+        for (const pg of touchedPages) {
+          const ps = await tx.get(doc(db, paths.page(uid, pg)));
+          if (ps.exists()) Object.assign(fresh, progressFromDocs([ps.data()])); else delete fresh[pg];
+        }
+        const freshSurahs: Record<number, SurahProgress> = { ...snap.surahs };
+        for (const n of touchedSurahs) {
+          const ss = await tx.get(doc(db, paths.surah(uid, n)));
+          if (ss.exists()) Object.assign(freshSurahs, surahsFromDocs([ss.data()])); else delete freshSurahs[n];
         }
         const prev = daySnap.exists() ? (daySnap.data() as DayDoc) : undefined;
-        const w = buildSessionWrites(plan, fresh, today, input, client, sessionId, prev);
-        for (const p of w.pages) tx.set(doc(db, paths.page(uid, p.page)), materialize(p));
+        const w = buildSessionWrites(plan, fresh, today, input, client, sessionId,
+          prev ? { newDone: prev.newDone, reviewDone: prev.reviewDone, newAyahsDone: prev.newAyahsDone ?? 0 } : undefined, freshSurahs);
+        for (const pg of w.pages) tx.set(doc(db, paths.page(uid, pg.page)), materialize(pg));
+        for (const x of w.surahs) tx.set(doc(db, paths.surah(uid, x.surah)), materialize(x));
         tx.set(doc(db, paths.sessions(uid), sessionId), materialize(w.session));
         tx.set(doc(db, paths.day(uid, today)), materialize(w.day));
         return { writes: w, duplicate: false };
@@ -86,45 +87,42 @@ export function firestoreRepo(db: Firestore, client: 'web' = 'web'): StudentRepo
       }
       return docs.length;
     },
+    async importLocal(uid, local, today) {
+      const cloud = await this.load(uid);
+      const im = buildImport(local, cloud, today);
+      if (im.plan) await setDoc(doc(db, paths.plan(uid)), { ...im.plan, updatedAt: serverTimestamp() });
+      const all: Array<[string, Record<string, unknown>]> = [
+        ...im.pages.map(x => [paths.page(uid, x.page), materialize(x)] as [string, Record<string, unknown>]),
+        ...im.surahs.map(x => [paths.surah(uid, x.surah), materialize(x)] as [string, Record<string, unknown>]),
+      ];
+      for (const part of chunk(all)) {
+        const b = writeBatch(db);
+        for (const [path, data] of part) b.set(doc(db, path), data);
+        await b.commit();
+      }
+      return { plan: !!im.plan, pages: im.pages.length, surahs: im.surahs.length };
+    },
   };
 }
 
-/** Offline demo repo (no network). Clearly labelled in the UI as demo data. */
-export function memoryRepo(): StudentRepo {
-  const store = new Map<string, StudentSnapshot>();
-  const get = (uid: string) => store.get(uid) ?? { plan: null, progress: {}, days: [], sessions: [] };
-  return {
-    async load(uid) { return structuredClone(get(uid)); },
-    async savePlan(uid, plan) { store.set(uid, { ...get(uid), plan }); },
-    async commitSession(uid, snap, today, input, sessionId) {
-      if (!snap.plan) throw new Error('No plan');
-      const cur = get(uid);
-      if (cur.sessions.some(x => x.id === sessionId)) return { writes: null, duplicate: true };
-      const w = buildSessionWrites(snap.plan, cur.progress, today, input, 'web', sessionId, cur.days.find(d => d.date === today));
-      const progress = { ...cur.progress };
-      for (const p of w.pages) { const { updatedAt: _u, lastSessionId: _l, ...rest } = p; progress[p.page] = rest; }
-      const day: DayDoc = { date: today, newDone: w.day.newDone, reviewDone: w.day.reviewDone, completed: w.day.completed };
-      store.set(uid, {
-        ...cur, progress,
-        days: [day, ...cur.days.filter(d => d.date !== today)],
-        sessions: [{ id: sessionId, date: today, newPages: w.session.newPages, ratings: w.session.ratings, client: 'web' }, ...cur.sessions],
-      });
-      return { writes: w, duplicate: false };
-    },
-    async addInventory(uid, snap, pages, today) {
-      if (!snap.plan) throw new Error('No plan');
-      const cur = get(uid);
-      const docs = inventoryPages(snap.plan, pages, cur.progress, today);
-      const progress = { ...cur.progress };
-      for (const x of docs) progress[x.page] = x;
-      store.set(uid, { ...cur, progress });
-      return docs.length;
-    },
-  };
+/** Pages touched by an ayah segment (used to read them fresh inside the transaction). */
+function pagesOfSegment(x: { surah: number; from: number; to: number }): number[] {
+  const out = new Set<number>();
+  for (let a = x.from; a <= x.to; a++) out.add(pageOfId(ayahIdOf(x.surah, a)));
+  return [...out];
 }
 
 /** Admin-only reads (rules allow admin get/list; no writes). */
 export async function listStudents(db: Firestore): Promise<{ uid: string; displayName: string }[]> {
   const s = await getDocs(query(collection(db, 'users'), limit(200)));
   return s.docs.map(d => ({ uid: d.id, displayName: String(d.data().displayName ?? '') }));
+}
+
+/** Browser localStorage adapter for guest mode (private to this browser; never uploaded). */
+export function browserKV() {
+  return {
+    async get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
+    async set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* storage full or disabled: guest data stays in memory */ } },
+    async remove(k: string) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+  };
 }

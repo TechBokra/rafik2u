@@ -64,6 +64,14 @@ for (const c of CANDIDATES) {
     if (bad.length === 0 && durOk) { entry.verified = { base, host: b }; break; }
   }
   report.reciters.push(entry);
+  for (const t of entry.tried) console.log(`  tried ${t.base} status=${t.probe.status} type=${t.probe.type} len=${t.probe.len} alignFail=${t.alignmentFailureCount ?? '-'} dur=${JSON.stringify(t.durations ?? null)}`);
   console.log(`${entry.verified ? 'VERIFIED' : 'not verified'}  ${c.id}  ${entry.verified?.base ?? ''}`);
 }
 writeFileSync(new URL('../audio-verify.json', import.meta.url), JSON.stringify(report, null, 2));
+
+// The app's catalogue must only use verified folders.
+const catalog = [...readFileSync(new URL('../../packages/core/src/audio.ts', import.meta.url), 'utf8').matchAll(/base: '(https:[^']+)'/g)].map(m => m[1]);
+const verified = new Set(report.reciters.map(r => r.verified?.base).filter(Boolean));
+const missing = catalog.filter(b => !verified.has(b));
+console.log(`catalogue: ${catalog.length} reciters, ${catalog.length - missing.length} verified`);
+if (!catalog.length || missing.length) { console.error('UNVERIFIED catalogue entries:', missing); process.exit(1); }
