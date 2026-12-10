@@ -3,6 +3,7 @@ import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } 
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
+import { configureAudioRelease } from '@rafiq/core';
 import { loadQuran, type QuranData } from '@rafiq/quran-text';
 import quranData from '@rafiq/quran-text/data';
 import { colors } from './src/theme';
@@ -11,11 +12,13 @@ import { PlayerProvider, usePlayer } from './src/audio';
 import { TodayHome, SessionScreen } from './src/screens/today';
 import { MushafScreen } from './src/screens/mushaf';
 import { ProgressScreen } from './src/screens/progress';
-import { AccountScreen, MoreScreen } from './src/screens/more';
+import { AccountScreen, ImportOfferCard, MoreScreen, type Sub } from './src/screens/more';
 import { Onboarding } from './src/screens/goal';
 import { Loading, Notice } from './src/ui';
 
 loadQuran(quranData as unknown as QuranData);
+// Release channel: 'production' only for a store release; it refuses audio sources without approved rights.
+configureAudioRelease(process.env.EXPO_PUBLIC_RAFIQ_RELEASE === 'production' ? 'production' : 'internal');
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 type Tab = 'today' | 'mushaf' | 'progress' | 'more';
@@ -30,10 +33,11 @@ function Shell() {
   const [tab, setTab] = useState<Tab>('today');
   const [inSession, setInSession] = useState(false);
   const [accountFirst, setAccountFirst] = useState(false);
+  const [moreSub, setMoreSub] = useState<Sub>(null);
   const [refreshing, setRefreshing] = useState(false);
   const loaded = st.ready && (st.snap !== null || st.loadError !== null);
   useEffect(() => { if (loaded) void SplashScreen.hideAsync().catch(() => undefined); }, [loaded]);
-  const go = (t: Tab) => { setTab(t); if (t !== 'today') setInSession(false); };
+  const go = (t: Tab) => { setTab(t); if (t !== 'today') setInSession(false); if (t === 'more') setMoreSub(null); };
   const openPage = (p: number) => { void st.setPrefs({ lastPage: p }); go('mushaf'); };
 
   let body: React.ReactNode;
@@ -42,7 +46,7 @@ function Shell() {
   else if (!st.snap!.plan) body = accountFirst ? <AccountScreen back={() => setAccountFirst(false)} /> : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} />;
   else if (tab === 'mushaf') body = <MushafScreen />;
   else if (tab === 'progress') body = <ProgressScreen openPage={openPage} />;
-  else if (tab === 'more') body = <MoreScreen />;
+  else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} />;
   else body = inSession ? <SessionScreen close={() => setInSession(false)} /> : <TodayHome start={() => setInSession(true)} />;
   const showTabs = loaded && !!st.snap?.plan;
 
@@ -60,6 +64,7 @@ function Shell() {
     </Pressable>}
     <ScrollView key={`${tab}-${inSession}`} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await st.reload(); setRefreshing(false); }} />}>
+      {loaded && !st.loadError && <ImportOfferCard />}
       {body}
     </ScrollView>
     {showTabs && <SafeAreaView edges={['bottom']} style={st_.tabs}>{TABS.map(t =>

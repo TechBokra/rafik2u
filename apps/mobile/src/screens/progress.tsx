@@ -49,6 +49,7 @@ export function ProgressScreen({ openPage }: { openPage: (p: number) => void }) 
           ...(x.newAyahs ?? []).map(a => `حفظ ${surahName(a.surah)} ${arNum(a.from)}–${arNum(a.to)}`),
           ...(x.newPages.length && !(x.newAyahs ?? []).length ? [`حفظ صفحة ${x.newPages.map(arNum).join('، ')}`] : []),
           ...(Object.keys(x.ratings).length ? [`مراجعة: ${Object.entries(x.ratings).map(([p, r]) => `${arNum(p)} (${RATING_LABELS_AR[r as Rating] ?? r})`).join('، ')}`] : []),
+        ...(Object.keys(x.surahRatings ?? {}).length ? [`مراجعة سور: ${Object.entries(x.surahRatings ?? {}).map(([n, r]) => `${surahName(Number(n))} (${RATING_LABELS_AR[r as Rating] ?? r})`).join('، ')}`] : []),
         ].join(' · ') || '—'}</Muted>
       </View>)}
     </Card>

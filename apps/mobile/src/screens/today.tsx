@@ -33,7 +33,7 @@ export function TodayHome({ start }: { start: () => void }) {
   const t = useMemo(() => buildDailyTasks(plan, snap.progress, today, snap.surahs), [plan, snap, today]);
   const sum = useMemo(() => summarize(plan, snap.progress, snap.days.filter(d => d.completed).map(d => d.date), today, snap.surahs), [plan, snap, today]);
   const ayahMode = plan.unit === 'ayah';
-  const reviewCount = t.recentReview.length + t.farReview.length;
+  const reviewCount = t.recentReview.length + t.farReview.length + t.surahReview.length;
   const newCount = ayahMode ? t.newAyahs.reduce((n, x) => n + x.to - x.from + 1, 0) : t.newPages.length;
   const doneToday = snap.days.find(d => d.date === today)?.completed;
   const name = st.account.kind === 'account' ? st.account.displayName : null;
@@ -53,7 +53,7 @@ export function TodayHome({ start }: { start: () => void }) {
         {!t.started ? `تبدأ رحلتك يوم ${plan.startDate}.`
           : !t.isStudyDay ? 'اليوم يوم راحة في جدولك. يمكنك الاستماع والقراءة متى شئت.'
           : doneToday && newCount === 0 && reviewCount === 0 ? 'أتممت ورد اليوم. بارك الله فيك ✓'
-          : `${ayahMode ? `جديد: ${arNum(newCount)} آيات` : `جديد: ${arNum(newCount)} صفحة`} · مراجعة: ${arNum(reviewCount)} صفحة`}
+          : `${ayahMode ? `جديد: ${arNum(newCount)} آيات` : `جديد: ${arNum(newCount)} صفحة`} · مراجعة: ${arNum(reviewCount)}`}
       </Text>
       {t.isStudyDay && (newCount > 0 || reviewCount > 0) && <Btn testID="start-today" kind="default" title={doneToday === false || (t.newAyahsDoneToday + t.newDoneToday + t.reviewDoneToday) > 0 ? 'أكمل ورد اليوم' : 'ابدأ ورد اليوم'} onPress={start} />}
     </View>
@@ -91,6 +91,10 @@ export function SessionScreen({ close }: { close: () => void }) {
   const [step, setStep] = useState(0);
   const [upTo, setUpTo] = useState<number | null>(null);
   const [ratings, setRatings] = useState<Record<number, Rating>>({});
+  const [surahRatings, setSurahRatings] = useState<Record<number, Rating>>({});
+  const surahReviews = t.surahReview;
+  const reviewTotal = reviews.length + surahReviews.length;
+  const ratedCount = Object.keys(ratings).length + Object.keys(surahRatings).length;
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
@@ -170,20 +174,26 @@ export function SessionScreen({ close }: { close: () => void }) {
       </>}
     </Card> : (t.newAyahTarget + t.newTarget > 0 && <Notice tone="ok">أتممت الحفظ الجديد لهذا اليوم ✓</Notice>)}
 
-    {reviews.length > 0 && <Card title="المراجعة" aside={<Pill label="تقييم ذاتي" />}>
-      <Muted>استمع أو تلُ كل صفحة من حفظك، ثم قيّم نفسك بصدق: هذا يحدد موعد مراجعتها القادم.</Muted>
+    {reviewTotal > 0 && <Card title="المراجعة" aside={<Pill label="تقييم ذاتي" />}>
+      <Muted>استمع أو تلُ كل صفحة أو مقطع من حفظك، ثم قيّم نفسك بصدق: هذا يحدد موعد مراجعتها القادم.</Muted>
       {reviews.map(({ p, near }) => <View key={p} style={{ gap: 8, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.line }}>
         <Row><Body bold>صفحة {arNum(p)}</Body><Pill tone={near ? 'gold' : 'muted'} label={near ? 'ربط قريب' : 'مراجعة'} /></Row>
         <Muted>{pageLabel(p)}</Muted>
         {pageSegments(p).map(x => <ListenControls key={`${x.surah}:${x.from}`} surah={x.surah} from={x.from} to={x.to} compact />)}
         <Row>{(['good', 'hard', 'forgot'] as Rating[]).map(r => <Toggle key={r} testID={`rate-${p}-${r}`} tone={r} title={RATING_LABELS_AR[r]} selected={ratings[p] === r} onPress={() => setRatings(x => ({ ...x, [p]: r }))} />)}</Row>
       </View>)}
-      <Btn testID="save-review" kind="primary" disabled={busy || Object.keys(ratings).length === 0} title={busy ? 'جارٍ الحفظ…' : `حفظ المراجعة (${arNum(Object.keys(ratings).length)}/${arNum(reviews.length)})`}
-        onPress={async () => { if (await commit({ memorized: [], ratings })) setRatings({}); }} />
+      {/* 0.3.1: ayahs memorized in ayah mode (short surahs, partial pages) are reviewed by surah until their page is complete. */}
+      {surahReviews.map(x => <View key={`s${x.surah}`} style={{ gap: 8, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.line }}>
+        <Row><Body bold>{segLabel(x)}</Body><Pill tone={x.near ? 'gold' : 'muted'} label={x.near ? 'ربط قريب' : 'مراجعة'} /></Row>
+        <ListenControls surah={x.surah} from={x.from} to={x.to} compact />
+        <Row>{(['good', 'hard', 'forgot'] as Rating[]).map(r => <Toggle key={r} testID={`rate-s${x.surah}-${r}`} tone={r} title={RATING_LABELS_AR[r]} selected={surahRatings[x.surah] === r} onPress={() => setSurahRatings(v => ({ ...v, [x.surah]: r }))} />)}</Row>
+      </View>)}
+      <Btn testID="save-review" kind="primary" disabled={busy || ratedCount === 0} title={busy ? 'جارٍ الحفظ…' : `حفظ المراجعة (${arNum(ratedCount)}/${arNum(reviewTotal)})`}
+        onPress={async () => { if (await commit({ memorized: [], ratings, surahRatings })) { setRatings({}); setSurahRatings({}); } }} />
       <Muted>يمكنك حفظ ما راجعته الآن وإكمال الباقي لاحقًا.</Muted>
     </Card>}
 
-    {!unit && reviews.length === 0 && <Card title="انتهى ورد اليوم">
+    {!unit && reviewTotal === 0 && <Card title="انتهى ورد اليوم">
       <Body>بارك الله فيك. استمع إلى ما حفظته متى شئت من «المصحف».</Body>
       <Btn kind="primary" title="العودة للرئيسية" onPress={close} />
     </Card>}

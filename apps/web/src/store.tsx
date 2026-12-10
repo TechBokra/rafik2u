@@ -1,16 +1,20 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   createUserWithEmailAndPassword, onIdTokenChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut as fbSignOut,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { DEFAULT_RECITER_ID, localRepo, localToday, type StudentRepo, type StudentSnapshot } from '@rafiq/core';
+import {
+  createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday,
+  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
+} from '@rafiq/core';
 import { browserKV, firestoreRepo, getFirebaseClients } from '@rafiq/web-shared';
 
 /**
  * Learner state for the web portal — same model as the Android app:
  *  - guest (no account): progress in this browser's localStorage only;
- *  - account: progress in Firestore, synced with Android; on first sign-in the guest progress is
- *    merged create-only (nothing in the account is overwritten).
+ *  - account: progress in Firestore, synced with Android. Guest progress is moved into an account only
+ *    after explicit confirmation (create-only), then archived so no other account is offered it.
+ *  All data ownership/stale-load handling lives in packages/core/src/learnerSession.ts.
  */
 export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number }
 const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582 };
@@ -24,6 +28,9 @@ interface Store {
   stale: boolean; loadError: string | null; reload(): Promise<void>;
   prefs: Prefs; setPrefs(p: Partial<Prefs>): void;
   lastImport: { pages: number; surahs: number; plan: boolean } | null;
+  importOffer: ImportPreview | null; importing: boolean; confirmImport(): Promise<void>; declineImport(): void;
+  /** Owner key for data kept only in this tab (e.g. recordings): 'guest' or 'u:<uid>'. */
+  ownerKey: string;
   signIn(email: string, password: string): Promise<void>;
   signUp(email: string, password: string, name: string): Promise<void>;
   resetPassword(email: string): Promise<void>;
@@ -45,13 +52,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [account, setAccount] = useState<Account>({ kind: 'guest' });
   const [authReady, setAuthReady] = useState(!auth);
   const [prefs, setPrefsState] = useState<Prefs>(readPrefs);
-  const [snap, setSnap] = useState<StudentSnapshot | null>(null);
-  const [snapUid, setSnapUid] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [lastImport, setLastImport] = useState<Store['lastImport']>(null);
-  const repo: StudentRepo = account.kind === 'account' && cloud ? cloud : guestRepo;
+  const [ls, setLs] = useState<LearnerState | null>(null);
+  const session = useMemo(() => createLearnerSession({ guest: guestRepo, cloud, today: localToday, onChange: setLs }), [cloud]);
+  const repo: StudentRepo = useMemo(() => guardedRepo(session), [session]);
   const uid = account.kind === 'account' ? account.uid : 'guest';
-
+  const [started, setStarted] = useState(false);
+  useEffect(() => { void session.init().finally(() => setStarted(true)); }, [session]);
+  const accUid = account.kind === 'account' ? account.uid : null;
+  useEffect(() => {
+    if (!started) return;
+    void session.setOwner(accUid && cloud ? { kind: 'account', uid: accUid } : { kind: 'guest' });
+  }, [started, session, cloud, accUid]);
+  const snap: StudentSnapshot | null = ls ? session.snap : null;
+  const ownerUid = ls ? (ls.owner.kind === 'account' ? ls.owner.uid : 'guest') : null;
+  const loadError = ls?.loadError ? 'تعذّر تحميل تقدّمك. تحقق من الاتصال ثم أعد المحاولة.' : null;
+  const reload = useCallback(async () => { await session.reload(); }, [session]);
   useEffect(() => {
     if (!auth || !db) return;
     return onIdTokenChanged(auth, async u => {
@@ -63,36 +78,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [auth, db]);
 
-  const reload = useCallback(async () => {
-    try { setLoadError(null); const x = await repo.load(uid); setSnap(x); setSnapUid(uid); }
-    catch { setLoadError('تعذّر تحميل تقدّمك. تحقق من الاتصال ثم أعد المحاولة.'); }
-  }, [repo, uid]);
-  // Keep showing the current data while the new source loads, so open screens (e.g. the account screen
-  // right after sign-up) are not unmounted and the learner is not bounced back to a menu.
-  // On switching to an account, merge the guest's local progress FIRST (create-only; the cloud is never
-  // overwritten), then load. Loading before the import would briefly show an empty account (no plan) and
-  // send the learner to onboarding.
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      if (account.kind === 'account' && cloud) {
-        try {
-          if (await guestRepo.hasData() && (await guestRepo.importedTo()) !== account.uid) {
-            const r = await cloud.importLocal(account.uid, await guestRepo.load('guest'), localToday());
-            await guestRepo.markImported(account.uid);
-            if (!cancelled) setLastImport(r);
-          }
-        } catch { /* local copy kept; retried on next sign-in */ }
-      }
-      if (!cancelled) await reload();
-    })();
-    return () => { cancelled = true; };
-  }, [reload]);
-
-
   const need = () => { if (!auth || !db) throw new Error('unavailable'); return { auth, db }; };
   const value: Store = {
-    ready: authReady, account, canSync: !!auth, repo, uid, snap, stale: snapUid !== uid, loadError, reload, prefs, lastImport,
+    ready: authReady && started, account, canSync: !!auth, repo, uid, snap, stale: !snap || ownerUid !== uid, loadError, reload, prefs,
+    lastImport: ls?.lastImport ?? null,
+    importOffer: ls?.importOffer && ls.importOffer.uid === uid ? ls.importOffer : null, importing: !!ls?.importing,
+    async confirmImport() { await session.confirmImport(); }, declineImport() { session.declineImport(); },
+    ownerKey: ownerUid === null ? 'none' : ownerUid === 'guest' ? 'guest' : `u:${ownerUid}`,
     setPrefs: p => setPrefsState(prev => { const next = { ...prev, ...p }; try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* */ } return next; }),
     async signIn(email, password) { await signInWithEmailAndPassword(need().auth, email.trim(), password); },
     async signUp(email, password, name) {
@@ -109,7 +101,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else await setDoc(ref, { displayName: name.trim(), createdAt: serverTimestamp() });
       setAccount({ ...account, displayName: name.trim() });
     },
-    async signOut() { if (auth) await fbSignOut(auth); setLastImport(null); },
+    async signOut() { if (auth) await fbSignOut(auth); setAccount({ kind: 'guest' }); },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

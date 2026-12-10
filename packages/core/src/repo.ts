@@ -9,7 +9,7 @@ import { inventoryPages, type MemorizationPlan, type PageProgress, type SurahPro
 import { buildSessionWrites, type SessionInput, type SessionWrites } from './studentData';
 
 export interface DayDoc { date: string; newDone: number; reviewDone: number; newAyahsDone?: number; completed: boolean }
-export interface SessionDoc { id: string; date: string; newPages: number[]; newAyahs?: { surah: number; from: number; to: number }[]; ratings: Record<string, string>; client: string }
+export interface SessionDoc { id: string; date: string; newPages: number[]; newAyahs?: { surah: number; from: number; to: number }[]; ratings: Record<string, string>; surahRatings?: Record<string, string>; client: string }
 export interface StudentSnapshot {
   plan: MemorizationPlan | null;
   progress: Record<number, PageProgress>;
@@ -48,6 +48,8 @@ export function parseGuest(raw: string | null): Stored {
 
 export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key = GUEST_KEY): StudentRepo & {
   hasData(): Promise<boolean>; markImported(uid: string): Promise<void>; importedTo(): Promise<string | null>; clear(): Promise<void>;
+  /** Move the guest data to a local archive key (kept on the device, never offered again) and reset the guest space. */
+  archiveAndReset(tag: string): Promise<string>;
 } {
   const read = async () => parseGuest(await kv.get(key));
   const write = (s: Stored) => kv.set(key, JSON.stringify(s));
@@ -70,7 +72,7 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
       await write({
         ...cur, progress, surahs,
         days: [day, ...cur.days.filter(d => d.date !== today)].slice(0, 400),
-        sessions: [{ id: sessionId, date: today, newPages: w.session.newPages, newAyahs: w.session.newAyahs, ratings: w.session.ratings, client }, ...cur.sessions].slice(0, 200),
+        sessions: [{ id: sessionId, date: today, newPages: w.session.newPages, newAyahs: w.session.newAyahs, ratings: w.session.ratings, surahRatings: w.session.surahRatings, client }, ...cur.sessions].slice(0, 200),
       });
       return { writes: w, duplicate: false };
     },
@@ -87,6 +89,13 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
     async markImported(uid) { const s = await read(); await write({ ...s, importedTo: uid }); },
     async importedTo() { return (await read()).importedTo ?? null; },
     async clear() { await kv.remove(key); },
+    async archiveAndReset(tag) {
+      const raw = await kv.get(key);
+      const archiveKey = `${key}.archive.${tag.replace(/[^a-zA-Z0-9_-]/g, '_')}.${Date.now()}`;
+      if (raw) await kv.set(archiveKey, raw);
+      await kv.remove(key);
+      return archiveKey;
+    },
   };
 }
 

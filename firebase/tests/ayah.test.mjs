@@ -125,3 +125,35 @@ test('ayah data: owner and admin (read-only) only; teacher claim and other users
   await assertFails(getDoc(p(`users/${A}/surahs/114`, db(B))));
   await assertFails(getDoc(p(`users/${A}/surahs/114`, db(null))));
 });
+
+test('ayah-level revision: a surah unit review must match the session rating and keep memorization fields', async () => {
+  const base = surah(114, { done: 6, completedOn: '2026-12-01', startedOn: '2026-12-01', updatedOn: '2026-12-01', lastSessionId: S1 });
+  await seed(f => setDoc(doc(f, `users/${A}/surahs/114`), { ...base, updatedAt: new Date() }));
+  const rev = (o = {}) => ({ ...base, review: { rStage: 1, rNext: '2026-12-13', rLast: D, rCount: 1, rLapses: 0, ...o } });
+  const reviewCommit = (sid, review, rating = 'good', dayO = {}) => {
+    const f = db(A), b = writeBatch(f);
+    b.set(p(`users/${A}/sessions/${sid}`, f), session({ newAyahs: [], surahRatings: { 114: rating } }));
+    b.set(p(`users/${A}/days/${D}`, f), day({ newAyahsDone: 0, reviewDone: 1, lastSessionId: sid, ...dayO }));
+    b.set(p(`users/${A}/surahs/114`, f), { ...review, lastSessionId: sid, updatedAt: ts() });
+    return b.commit();
+  };
+  await assertFails(reviewCommit(S2, rev({ rStage: 0, rLapses: 1 }), 'good'));          // 'good' cannot add a lapse
+  await assertFails(reviewCommit(S2, rev({ rStage: 1 }), 'forgot'));                      // 'forgot' must reset stage + lapse
+  await assertFails(reviewCommit(S2, { ...rev(), done: 5, completedOn: null }));          // memorization fields frozen
+  await assertFails(reviewCommit(S2, rev({ rCount: 2 })));                                 // exactly one more review
+  await assertFails(reviewCommit(S2, rev(), 'good', { reviewDone: 0 }));                  // day counter must include it
+  await assertSucceeds(reviewCommit(S2, rev()));
+  // Same day again (rLast not after the previous review) is refused.
+  await assertFails(reviewCommit(S3, rev({ rCount: 2 }), 'good', { reviewDone: 2 }));
+  // A review update without any session rating for the surah is refused.
+  await assertFails(updateDoc(p(`users/${A}/surahs/114`), { review: { rStage: 2, rNext: '2026-12-30', rLast: '2026-12-11', rCount: 2, rLapses: 0 }, updatedAt: ts() }));
+});
+
+test('ayah-level revision: memorizing more ayahs must keep the stored review schedule', async () => {
+  const r = { rStage: 1, rNext: '2026-12-05', rLast: '2026-12-02', rCount: 1, rLapses: 0 };
+  await seed(f => setDoc(doc(f, `users/${A}/surahs/114`), { ...surah(114, { done: 3, startedOn: '2026-12-01', updatedOn: '2026-12-01', review: r }), updatedAt: new Date() }));
+  const s = { newAyahs: [{ surah: 114, from: 4, to: 5 }] };
+  await assertFails(commit(db(A), { s, dayDoc: { newAyahsDone: 2 }, surahs: [[114, surah(114, { done: 5, startedOn: '2026-12-01', todayStart: 3, review: { ...r, rStage: 4 } })]] }));
+  await assertFails(commit(db(A), { s, dayDoc: { newAyahsDone: 2 }, surahs: [[114, surah(114, { done: 5, startedOn: '2026-12-01', todayStart: 3 })]] })); // dropped
+  await assertSucceeds(commit(db(A), { s, dayDoc: { newAyahsDone: 2 }, surahs: [[114, surah(114, { done: 5, startedOn: '2026-12-01', todayStart: 3, review: r })]] }));
+});

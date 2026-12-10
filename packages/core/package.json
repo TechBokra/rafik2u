@@ -8,7 +8,8 @@
   "sideEffects": false,
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "release-gate": "vitest run test/releaseGate.test.ts"
   },
   "devDependencies": {
     "typescript": "5.9.3",

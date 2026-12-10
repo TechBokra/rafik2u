@@ -8,8 +8,10 @@ import { AuthPanel, Brand, Card, DemoBadge, EnvBanner, ensureQuran, ProgressView
 
 type Page = 'overview' | 'content' | 'students' | 'roles' | 'security';
 
+const RIGHTS_AR = { unverified: 'غير موثّقة — للاختبار الداخلي فقط', 'host-terms-pending': 'شروط المضيف لم تُقبل بعد — للاختبار الداخلي فقط', approved: 'معتمدة للإصدار العام' } as const;
+
 export function App() {
-  const s = useSession();
+const s = useSession();
   const [page, setPage] = useState<Page>('overview');
   const admin = s.user ? canUseAdminPortal(s.user.roles) : false;
   return <div className="rq-app">
@@ -40,11 +42,11 @@ export function App() {
 
 function Overview() {
   return <>
-    <section className="rq-hero"><span>رفيق ٠٫٣</span><h1>لوحة الإدارة</h1><p>إدارة التطبيق والمحتوى والمتابعة التشغيلية. التطبيق موجّه للمتعلم الفرد: استمع ← احفظ ← سمّع لنفسك ← راجع ← تقدّم.</p></section>
+    <section className="rq-hero"><span>رفيق ٠٫٣٫١</span><h1>لوحة الإدارة</h1><p>إدارة التطبيق والمحتوى والمتابعة التشغيلية. التطبيق موجّه للمتعلم الفرد: استمع ← احفظ ← سمّع لنفسك ← راجع ← تقدّم.</p></section>
     <div className="rq-grid">
       <Card title="مصادر التلاوة">
-        <table className="rq-table"><thead><tr><th>القارئ</th><th>الرواية</th><th>المصدر</th></tr></thead>
-          <tbody>{RECITERS.map(r => <tr key={r.id}><td>{r.nameAr}{r.country === 'EG' ? ' 🇪🇬' : ''}</td><td>{r.styleAr}</td><td>{AUDIO_HOST_CREDIT[r.host]}</td></tr>)}</tbody></table>
+        <table className="rq-table"><thead><tr><th>القارئ</th><th>الرواية</th><th>المصدر</th><th>الحقوق</th></tr></thead>
+          <tbody>{RECITERS.map(r => <tr key={r.id}><td>{r.nameAr}{r.country === 'EG' ? ' 🇪🇬' : ''}</td><td>{r.styleAr}</td><td>{AUDIO_HOST_CREDIT[r.host]}</td><td>{RIGHTS_AR[r.rights.status]}</td></tr>)}</tbody></table>
         <p className="rq-small rq-muted">كل مصدر يُتحقق منه آليًا في CI (مسار الملفات، النوع، تطابق عدد آيات كل سورة، أطوال منطقية). التلاوات تُبث ولا تُستضاف لدينا.</p>
       </Card>
       <Card title="المحتوى التعليمي">

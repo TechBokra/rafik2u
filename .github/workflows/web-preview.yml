@@ -3,7 +3,7 @@ name: Rafiq web previews (dev only)
 # deploys them to Firebase Hosting on the rafiq-dev* project. Never targets production.
 on:
   push:
-    branches: [feature/foundation-completion, feature/student-journey, feature/phase5-learner]
+    branches: [feature/foundation-completion, feature/student-journey, feature/phase5-learner, feature/phase6-stabilization]
     paths: ['apps/web/**', 'apps/admin/**', 'packages/**', 'firebase.json', 'firestore.rules', 'config/firebase-dev.json', '.github/workflows/web-preview.yml']
   workflow_dispatch:
     inputs:
@@ -47,6 +47,16 @@ jobs:
       - name: Shared core tests
         working-directory: packages/core
         run: npm ci --no-audit --no-fund && npm run typecheck && npm test
+      - name: Release gate (production) — must block while audio rights are unapproved
+        working-directory: packages/core
+        run: |
+          # Dev previews are 'internal' builds. This step proves the production gate is active: it is
+          # EXPECTED to block today (no audio source has an approved rights record). Informational only.
+          if RAFIQ_RELEASE=production npm run -s release-gate > gate.log 2>&1; then
+            echo "### Release gate: production would PASS" >> "$GITHUB_STEP_SUMMARY"
+          else
+            { echo "### Release gate: production BLOCKED (expected until audio rights are approved)"; echo '```'; grep -A20 'blocking production' gate.log | head -15; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Student/Teacher portal
         working-directory: apps/web
         run: npm ci --no-audit --no-fund && npm run typecheck && npm run build
