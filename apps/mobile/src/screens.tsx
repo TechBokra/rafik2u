@@ -63,7 +63,7 @@ export function TodayScreen({ snap, reload, openPage }: { snap: StudentSnapshot;
         <Body bold>صفحة {arNum(p)}</Body><Muted>{arNum(pageLabel(p))}</Muted>
         <Row>
           <Btn small title="افتح في المصحف" onPress={() => openPage(p)} />
-          <Toggle title={memorized.includes(p) ? '✓ حفظتها' : 'حفظتها'} selected={memorized.includes(p)} onPress={() => setMemorized(m => m.includes(p) ? m.filter(x => x !== p) : [...m, p])} />
+          <Toggle testID={`memorized-${p}`} title={memorized.includes(p) ? '✓ حفظتها' : 'حفظتها'} selected={memorized.includes(p)} onPress={() => setMemorized(m => m.includes(p) ? m.filter(x => x !== p) : [...m, p])} />
         </Row>
       </View>)}
     </Card>}
@@ -77,7 +77,7 @@ export function TodayScreen({ snap, reload, openPage }: { snap: StudentSnapshot;
       </View>)}
     </Card>}
     {tasks.isStudyDay && total > 0 && <>
-      <Btn kind="primary" title={busy ? 'جارٍ الحفظ…' : `حفظ الجلسة (${arNum(chosen)}/${arNum(total)})`} disabled={busy || chosen === 0} onPress={() => void save()} />
+      <Btn testID="save-session" kind="primary" title={busy ? 'جارٍ الحفظ…' : `حفظ الجلسة (${arNum(chosen)}/${arNum(total)})`} disabled={busy || chosen === 0} onPress={() => void save()} />
       <Muted>يمكنك حفظ ما أنجزته الآن وإكمال الباقي لاحقًا اليوم.</Muted>
     </>}
     {tasks.isStudyDay && total === 0 && tasks.remainingInGoal === 0 && <Notice tone="ok">ما شاء الله! أتممت نطاق الهدف. عدّل خطتك لهدف جديد.</Notice>}
@@ -131,7 +131,7 @@ export function PlanScreen({ initial, onSave }: { initial: MemorizationPlan | nu
   const errors = validatePlan(plan);
   return <Card title={initial ? 'خطة الحفظ والمراجعة' : 'لنبدأ: خطة الحفظ'}>
     <Notice>الطرق والقيم هنا قابلة للتعديل بالكامل ومؤقتة حتى جلسة اكتشاف المنتج مع عمر ومراجعة المعلمين.</Notice>
-    <Row>{PRESETS.map(([t, p]) => <Btn key={t} small title={t} onPress={() => set(p)} />)}</Row>
+    <Row>{PRESETS.map(([t, p], i) => <Btn key={t} testID={`preset-${i}`} small title={t} onPress={() => set(p)} />)}</Row>
     <Muted>النطاق: صفحات {arNum(plan.scope.fromPage)}–{arNum(plan.scope.toPage)} ({plan.direction === 'backward' ? 'من الآخر إلى الأول' : 'من الأول إلى الآخر'})</Muted>
     <Stepper label="من الصفحة" value={plan.scope.fromPage} min={1} max={plan.scope.toPage} onChange={v => set({ scope: { ...plan.scope, fromPage: v } })} />
     <Stepper label="إلى الصفحة" value={plan.scope.toPage} min={plan.scope.fromPage} max={604} onChange={v => set({ scope: { ...plan.scope, toPage: v } })} />
@@ -144,10 +144,10 @@ export function PlanScreen({ initial, onSave }: { initial: MemorizationPlan | nu
       : <Muted>فواصل المراجعة: {plan.review.intervalsDays.map(arNum).join('، ')} يومًا (تُعدّل من الويب حاليًا)</Muted>}
     <Stepper label="أقصى مراجعة بعيدة يوميًا" value={plan.review.maxReviewPerDay} min={1} max={40} onChange={v => setR({ maxReviewPerDay: v })} />
     <Body bold>أيام الحفظ</Body>
-    <Row>{WEEKDAYS_AR.map((d, i) => <Toggle key={i} title={d} selected={plan.studyDays.includes(i)} onPress={() => set({ studyDays: plan.studyDays.includes(i) ? plan.studyDays.filter(x => x !== i) : [...plan.studyDays, i].sort() })} />)}</Row>
+    <Row>{WEEKDAYS_AR.map((d, i) => <Toggle key={i} testID={`day-${i}`} title={d} selected={plan.studyDays.includes(i)} onPress={() => set({ studyDays: plan.studyDays.includes(i) ? plan.studyDays.filter(x => x !== i) : [...plan.studyDays, i].sort() })} />)}</Row>
     {errors.map(e => <Notice key={e} tone="error">{e}</Notice>)}
     {msg && <Notice tone={msg.ok ? 'ok' : 'error'}>{msg.t}</Notice>}
-    <Btn kind="primary" title={initial ? 'حفظ الخطة' : 'ابدأ الخطة'} disabled={busy || errors.length > 0} onPress={async () => {
+    <Btn testID="save-plan" kind="primary" title={initial ? 'حفظ الخطة' : 'ابدأ الخطة'} disabled={busy || errors.length > 0} onPress={async () => {
       setBusy(true); setMsg(null);
       try { await onSave(plan); setMsg({ ok: true, t: 'تم حفظ الخطة.' }); } catch (e) { setMsg({ ok: false, t: authErrorAr(e) }); } finally { setBusy(false); }
     }} />
@@ -196,11 +196,11 @@ export function AuthScreen() {
   const [msg, setMsg] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>, ok?: string) => { setBusy(true); setMsg(null); try { await fn(); if (ok) setMsg(ok); } catch (e) { setMsg(authErrorAr(e)); } finally { setBusy(false); } };
   return <Card title="الدخول إلى رفيق">
-    <Row><Toggle title="دخول" selected={mode === 'in'} onPress={() => setMode('in')} /><Toggle title="حساب اختبار جديد" selected={mode === 'up'} onPress={() => setMode('up')} /></Row>
-    {mode === 'up' && <Field label="الاسم (وهمي)" value={name} onChangeText={setName} maxLength={80} />}
-    <Field label="البريد" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="tester@example.com" />
-    <Field label="كلمة المرور" value={pw} onChangeText={setPw} secureTextEntry placeholder="٨ أحرف على الأقل" />
-    <Btn kind="primary" title={mode === 'in' ? 'دخول' : 'إنشاء حساب اختبار'} disabled={busy || !email || pw.length < (mode === 'up' ? 8 : 1) || (mode === 'up' && !name.trim())}
+    <Row><Toggle testID="tab-signin" title="دخول" selected={mode === 'in'} onPress={() => setMode('in')} /><Toggle testID="tab-signup" title="حساب اختبار جديد" selected={mode === 'up'} onPress={() => setMode('up')} /></Row>
+    {mode === 'up' && <Field testID="name" label="الاسم (وهمي)" value={name} onChangeText={setName} maxLength={80} />}
+    <Field testID="email" label="البريد" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="tester@example.com" />
+    <Field testID="password" label="كلمة المرور" value={pw} onChangeText={setPw} secureTextEntry placeholder="٨ أحرف على الأقل" />
+    <Btn testID="auth-submit" kind="primary" title={mode === 'in' ? 'دخول' : 'إنشاء حساب اختبار'} disabled={busy || !email || pw.length < (mode === 'up' ? 8 : 1) || (mode === 'up' && !name.trim())}
       onPress={() => void run(() => mode === 'in' ? a.signIn(email, pw) : a.signUp(email, pw, name))} />
     {mode === 'in' && <Btn kind="ghost" title="نسيت كلمة المرور" disabled={busy || !email} onPress={() => void run(() => a.resetPassword(email), 'أُرسل رابط الاستعادة إن كان الحساب موجودًا.')} />}
     {msg && <Notice tone="error">{msg}</Notice>}
@@ -231,6 +231,6 @@ export function InventoryScreen({ snap, reload, done }: { snap: StudentSnapshot;
       try { const n = await a.repo.addInventory(a.user.uid, snap, toAdd, localToday()); setMsg({ ok: true, t: `أُضيفت ${arNum(n)} صفحة.` }); setSel(new Set()); await reload(); }
       catch (e) { setMsg({ ok: false, t: authErrorAr(e) }); } finally { setBusy(false); }
     }} />
-    <Btn kind="ghost" title="تم" onPress={done} />
+    <Btn testID="inventory-done" kind="ghost" title="تم" onPress={done} />
   </Card>;
 }

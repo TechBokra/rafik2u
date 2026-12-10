@@ -65,7 +65,7 @@ function Main() {
       {body}
     </ScrollView>
     {a.user && <SafeAreaView edges={['bottom']} style={st.tabs}>{TABS.map(t =>
-      <Pressable key={t.id} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }} onPress={() => setTab(t.id)} style={[st.tab, tab === t.id && st.sel]}>
+      <Pressable key={t.id} testID={`nav-${t.id}`} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }} onPress={() => setTab(t.id)} style={[st.tab, tab === t.id && st.sel]}>
         <Text style={[st.tabText, tab === t.id && st.selText]}>{t.label}</Text>
       </Pressable>)}</SafeAreaView>}
   </SafeAreaView>;

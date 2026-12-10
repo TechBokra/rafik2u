@@ -11,16 +11,16 @@ export function Card({ title, aside, children }: { title?: string; aside?: React
     {children}
   </View>;
 }
-export function Btn({ title, onPress, kind = 'default', disabled, small }: { title: string; onPress: () => void; kind?: 'default' | 'primary' | 'ghost' | 'good' | 'hard' | 'forgot'; disabled?: boolean; small?: boolean }) {
+export function Btn({ title, onPress, kind = 'default', disabled, small, testID }: { title: string; onPress: () => void; kind?: 'default' | 'primary' | 'ghost' | 'good' | 'hard' | 'forgot'; disabled?: boolean; small?: boolean; testID?: string }) {
   const bg = { default: colors.paper, primary: colors.green, ghost: 'transparent', good: colors.green, hard: colors.warnSoft, forgot: colors.dangerSoft }[kind];
   const fg = { default: colors.ink, primary: '#fff', ghost: colors.green, good: '#fff', hard: colors.warn, forgot: colors.danger }[kind];
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [s.btn, small && s.btnSmall, { backgroundColor: bg, borderColor: kind === 'primary' || kind === 'good' ? colors.green : colors.line, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }]}>
     <Text style={[s.btnText, small && { fontSize: 13 }, { color: fg }]}>{title}</Text>
   </Pressable>;
 }
-export function Toggle({ title, selected, onPress, tone = 'good' }: { title: string; selected: boolean; onPress: () => void; tone?: 'good' | 'hard' | 'forgot' }) {
-  return <Btn small title={title} onPress={onPress} kind={selected ? tone : 'default'} />;
+export function Toggle({ title, selected, onPress, tone = 'good', testID }: { title: string; selected: boolean; onPress: () => void; tone?: 'good' | 'hard' | 'forgot'; testID?: string }) {
+  return <Btn small testID={testID} title={title} onPress={onPress} kind={selected ? tone : 'default'} />;
 }
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   return <View style={{ gap: 6 }}>

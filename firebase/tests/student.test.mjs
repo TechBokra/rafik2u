@@ -84,8 +84,13 @@ test('session: duplicate submission (retry with same id) cannot double-count', a
   await assertSucceeds(commit(db(A), { pages: [[604, newPage(604)]] }));
   // Same session id again: session update is denied, so the whole commit fails atomically.
   await assertFails(commit(db(A), { dayDoc: { newDone: 2 }, pages: [[603, newPage(603)]] }));
-  const dayDoc = await env.withSecurityRulesDisabled(c => getDoc(doc(c.firestore(), `users/${A}/days/${D}`)));
-  if (dayDoc.data().newDone !== 1) throw new Error('double counted');
+  let dayData;
+  await env.withSecurityRulesDisabled(async c => { dayData = (await getDoc(doc(c.firestore(), `users/${A}/days/${D}`))).data(); });
+  if (dayData?.newDone !== 1) throw new Error(`double counted: ${JSON.stringify(dayData)}`);
+  // The second session's page must not exist either (atomic rejection).
+  let p603;
+  await env.withSecurityRulesDisabled(async c => { p603 = (await getDoc(doc(c.firestore(), `users/${A}/pages/603`))).exists(); });
+  if (p603) throw new Error('page 603 written by a rejected duplicate');
 });
 test('session: partial sessions accumulate the day counters correctly', async () => {
   await assertSucceeds(commit(db(A), { pages: [[604, newPage(604)]], dayDoc: { completed: false } }));

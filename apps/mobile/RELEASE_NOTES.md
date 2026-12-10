@@ -3,6 +3,14 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.2.1 — Phase 4 review corrections (development)
+- Daily target respected: finishing a session never adds extra mandatory new pages; nothing is due before the plan's start date; far review is capped per day; partial sessions are saved and the rest of the day stays available.
+- Safe sync between phone and web: each session has an id and is saved in one transaction. Retries and double taps are not counted twice, and a stale screen is asked to reload instead of overwriting newer progress.
+- New "what I already memorized" step (initial inventory) after the first plan, also available later; those pages enter review from tomorrow, a few per day.
+- All progress and ratings are labelled self-reported (تقييم ذاتي) — not teacher-validated.
+- Quran text now renders with the bundled Amiri Quran font (SIL OFL 1.1, see Settings → About) on every device; all Uthmani marks are covered.
+- Stricter server rules for plans, study days, review intervals, page ids, ratings and session/day consistency.
+
 ## 0.2.0 — student journey (development)
 - Sign in / create a test account, display name.
 - Memorization plan with configurable scope, direction, daily pace, study days, recent and far review (spaced or cycle). Presets: Juz Amma, Juz Tabarak, Al-Baqarah, whole Quran.

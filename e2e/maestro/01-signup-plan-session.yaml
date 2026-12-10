@@ -1,0 +1,58 @@
+# Android flow 1: new synthetic account → plan (Juz Amma preset) → skip inventory → memorize page 604 → save.
+appId: com.techbokra.rafiq.dev
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: { id: "tab-signup" }
+    timeout: 60000
+- takeScreenshot: android-00-signin
+- tapOn: { id: "tab-signup" }
+- tapOn: { id: "name" }
+- inputText: "QA Android"
+- tapOn: { id: "email" }
+- inputText: ${E2E_EMAIL}
+- tapOn: { id: "password" }
+- inputText: ${E2E_PASSWORD}
+- hideKeyboard
+- tapOn: { id: "auth-submit" }
+- extendedWaitUntil:
+    visible: { id: "preset-0" }
+    timeout: 60000
+- tapOn: { id: "preset-0" }
+# The default plan has no Friday; enable it when the run happens on a Friday (device clock = UTC).
+- runFlow:
+    when:
+      true: ${new Date().getUTCDay() == 5}
+    commands:
+      - scrollUntilVisible:
+          element: { id: "day-5" }
+      - tapOn: { id: "day-5" }
+- scrollUntilVisible:
+    element: { id: "save-plan" }
+- takeScreenshot: android-01-plan
+- tapOn: { id: "save-plan" }
+- extendedWaitUntil:
+    visible: { id: "inventory-done" }
+    timeout: 30000
+- takeScreenshot: android-02-inventory
+- tapOn: { id: "inventory-done" }
+- extendedWaitUntil:
+    visible: { id: "memorized-604" }
+    timeout: 30000
+- takeScreenshot: android-03-today
+- tapOn: { id: "memorized-604" }
+- scrollUntilVisible:
+    element: { id: "save-session" }
+- tapOn: { id: "save-session" }
+- extendedWaitUntil:
+    visible: "أحسنت.*"
+    timeout: 30000
+- takeScreenshot: android-04-saved
+- tapOn: { id: "nav-mushaf" }
+- extendedWaitUntil:
+    visible: "الجزء.*"
+    timeout: 15000
+- takeScreenshot: android-05-mushaf-582
+- tapOn: { id: "nav-progress" }
+- takeScreenshot: android-06-progress

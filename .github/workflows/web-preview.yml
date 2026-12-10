@@ -117,3 +117,37 @@ jobs:
             echo "- Student/Teacher: https://$WEB_SITE.web.app"
             echo "- Admin: https://$ADMIN_SITE.web.app"
           } >> "$GITHUB_STEP_SUMMARY"
+  # Live verification against the dev project after each deploy. No secrets and no GitHub environment:
+  # it uses only the public web config and creates (then deletes) a random synthetic account.
+  live-e2e:
+    needs: deploy-dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund
+      - name: Live web ↔ web sync, concurrency and rules (synthetic account)
+        working-directory: e2e
+        env:
+          E2E_PHASE: web
+        run: npx vitest run --reporter=verbose
+      - name: Summary
+        if: always()
+        working-directory: e2e
+        run: |
+          { echo '## Live e2e (web)'; echo '```json'; cat results.json 2>/dev/null || echo '{}'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rafiq-live-e2e-web
+          path: e2e/results.json
+          if-no-files-found: ignore
