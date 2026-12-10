@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>رفيق — نماذج الحلقات والمعلمين (تصميم فقط)</title>
+<style>
+  :root{--bg:#FAF7EE;--paper:#FFF;--ink:#173B30;--muted:#596B61;--green:#164638;--greenSoft:#E4ECE6;--gold:#E9D5A7;--goldDeep:#9A7B34;--line:#DCE3D8;--danger:#A12B2B;--dangerSoft:#F7E3E3;--warn:#8A5A00;--warnSoft:#FFF2D6;--onGreen:#F1F2E9}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Arabic','Noto Naskh Arabic',system-ui,sans-serif;line-height:1.6}
+  header{background:var(--green);color:var(--onGreen);padding:20px 24px}
+  header h1{margin:0;font-size:22px} header p{margin:4px 0 0;opacity:.85;font-size:14px}
+  .banner{background:var(--warnSoft);color:var(--warn);padding:10px 24px;font-size:14px;border-bottom:1px solid var(--gold)}
+  nav{display:flex;gap:8px;flex-wrap:wrap;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--paper);position:sticky;top:0;z-index:2}
+  nav button{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:6px 14px;font:inherit;font-size:14px;cursor:pointer}
+  nav button[aria-pressed=true]{background:var(--green);color:var(--onGreen);border-color:var(--green)}
+  main{padding:24px;display:grid;gap:28px;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));align-items:start}
+  .screen{background:var(--paper);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 1px 3px rgba(23,59,48,.06)}
+  .screen>.cap{display:flex;justify-content:space-between;align-items:center;background:var(--greenSoft);padding:8px 14px;font-size:13px;color:var(--muted)}
+  .screen>.cap b{color:var(--ink)}
+  .body{padding:16px;display:grid;gap:12px}
+  h3{margin:0;font-size:18px} h4{margin:0;font-size:15px}
+  .muted{color:var(--muted);font-size:13px}
+  .card{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:6px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .sp{justify-content:space-between}
+  .btn{border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:8px 12px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
+  .btn.primary{background:var(--green);color:var(--onGreen);border-color:var(--green)}
+  .btn.danger{color:var(--danger);border-color:var(--danger)}
+  .pill{display:inline-block;border-radius:999px;padding:1px 10px;font-size:12px;border:1px solid var(--line)}
+  .self{background:#EEF0EE;color:var(--muted)} .teacher{background:var(--greenSoft);color:var(--green);border-color:var(--green)}
+  .pending{background:var(--warnSoft);color:var(--warn);border-color:var(--gold)}
+  .bad{background:var(--dangerSoft);color:var(--danger);border-color:var(--danger)}
+  input,select{font:inherit;border:1px solid var(--line);border-radius:10px;padding:8px 10px;width:100%;background:var(--paper);color:var(--ink)}
+  .code{font-family:ui-monospace,Consolas,monospace;letter-spacing:2px;direction:ltr;text-align:center;font-size:18px}
+  table{width:100%;border-collapse:collapse;font-size:13px} th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right} th{color:var(--muted);font-weight:500}
+  .counter{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:center}
+  .counter b{min-width:28px;text-align:center;font-size:18px}
+  .note{background:var(--greenSoft);border-radius:12px;padding:10px;font-size:13px}
+  .warnbox{background:var(--warnSoft);color:var(--warn);border-radius:12px;padding:10px;font-size:13px}
+  .err{background:var(--dangerSoft);color:var(--danger);border-radius:12px;padding:10px;font-size:13px}
+  ul{margin:0;padding-inline-start:18px} li{margin:2px 0}
+  .hidden{display:none}
+  footer{padding:16px 24px 32px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>رفيق — الحلقات والمعلمون</h1>
+  <p>نماذج واجهات للمراجعة (RAFIQ-06 v2). بيانات وهمية بالكامل.</p>
+</header>
+<div class="banner">تصميم فقط: وصول المعلمين لبيانات الطلاب الحية غير مُفعّل، وقواعد Firestore ترفض كل مسارات الحلقات حتى مراجعة قواعد العزل واختبارها.</div>
+<nav aria-label="تصفية الشاشات">
+  <button data-f="all" aria-pressed="true">الكل</button>
+  <button data-f="student" aria-pressed="false">الطالب</button>
+  <button data-f="teacher" aria-pressed="false">المعلم</button>
+  <button data-f="admin" aria-pressed="false">المشرف</button>
+</nav>
+<main>
+
+  <!-- S1 -->
+  <section class="screen" data-role="student">
+    <div class="cap"><b>S1 · حلقاتي</b><span>طالب</span></div>
+    <div class="body">
+      <h3>حلقاتي</h3>
+      <div class="card">
+        <div class="row sp"><h4>حلقة الفجر — جزء عمّ</h4><span class="pill teacher">نشط</span></div>
+        <div class="muted">المعلم: أ. معلم تجريبي · ٣ تكليفات مفتوحة</div>
+        <div class="row"><span class="pill teacher">آخر تقييم للمعلم: جيد · ٧ ديسمبر</span></div>
+      </div>
+      <div class="card">
+        <div class="row sp"><h4>حلقة المراجعة المسائية</h4><span class="pill pending">بانتظار الموافقة</span></div>
+        <div class="muted">سيظهر تقدّمك للمعلم بعد قبول طلبك.</div>
+      </div>
+      <div class="note">يمكنك الاستمرار في الحفظ بمفردك دون أي حلقة؛ الحلقات اختيارية.</div>
+      <button class="btn primary">الانضمام برمز</button>
+    </div>
+  </section>
+
+  <!-- S2 -->
+  <section class="screen" data-role="student">
+    <div class="cap"><b>S2 · الانضمام برمز</b><span>طالب</span></div>
+    <div class="body">
+      <label class="muted" for="jc">رمز الحلقة (١٢ حرفًا)</label>
+      <input id="jc" class="code" value="K7QM-4RTX-9HCE" aria-describedby="jch">
+      <div id="jch" class="muted">تُقبل الشرطات والأحرف الصغيرة والأرقام العربية.</div>
+      <div class="card">
+        <h4>حلقة الفجر — جزء عمّ</h4>
+        <div class="muted">المعلمون: أ. معلم تجريبي، أ. معلم مساعد</div>
+      </div>
+      <div class="warnbox">
+        <b>ما الذي سيراه معلمو هذه الحلقة؟</b>
+        <ul>
+          <li>خطتك، والصفحات المحفوظة، وأيام الإنجاز، وجلساتك مع تقييمك الذاتي (معلَّم بأنه ذاتي).</li>
+          <li>اسمك المعروض فقط — لا بريدك ولا حلقاتك الأخرى.</li>
+          <li>لا يستطيع المعلم تعديل تقدّمك.</li>
+          <li>يتوقف الوصول فور مغادرتك الحلقة.</li>
+        </ul>
+      </div>
+      <div class="row"><button class="btn primary">أوافق وأنضم</button><button class="btn">إلغاء</button></div>
+      <div class="err">مثال خطأ: انتهت صلاحية الرمز. اطلب رمزًا جديدًا من المعلم.</div>
+    </div>
+  </section>
+
+  <!-- S3 -->
+  <section class="screen" data-role="student">
+    <div class="cap"><b>S3 · بطاقة الحلقة</b><span>طالب</span></div>
+    <div class="body">
+      <h3>حلقة الفجر — جزء عمّ</h3>
+      <h4>التكليفات</h4>
+      <div class="card"><div class="row sp"><span>حفظ: النبأ ١–٢٠</span><span class="muted">حتى ١٤ ديسمبر</span></div></div>
+      <div class="card"><div class="row sp"><span>مراجعة: صفحات ٥٨٢–٥٨٥</span><span class="muted">حتى ١٢ ديسمبر</span></div></div>
+      <h4>التقييمات</h4>
+      <div class="card">
+        <div class="row sp"><span class="pill teacher">تقييم المعلم (بعد التسميع)</span><span class="muted">٧ ديسمبر · حضوري</span></div>
+        <div>النبأ ١–٤٠ · <b>جيد</b> — أخطاء حفظ ١، تجويد ٢، تردد ٠</div>
+      </div>
+      <div class="card">
+        <div class="row sp"><span class="pill self">تقييم ذاتي من الطالب</span><span class="muted">٩ ديسمبر</span></div>
+        <div>صفحة ٥٨٣ · فيه تردد</div>
+      </div>
+      <button class="btn danger">مغادرة الحلقة</button>
+      <div class="muted">عند المغادرة يتوقف وصول المعلمين فورًا، وتبقى تقييماتك السابقة متاحة لك.</div>
+    </div>
+  </section>
+
+  <!-- T1 -->
+  <section class="screen" data-role="teacher">
+    <div class="cap"><b>T1 · حلقاتي</b><span>معلم معتمد</span></div>
+    <div class="body">
+      <div class="row sp"><h3>حلقاتي</h3><button class="btn primary">إنشاء حلقة</button></div>
+      <div class="card">
+        <div class="row sp"><h4>حلقة الفجر — جزء عمّ</h4><span class="muted">مالك</span></div>
+        <div class="row"><span class="pill">١٢ طالبًا نشطًا</span><span class="pill pending">٢ بانتظار الموافقة</span><span class="pill bad">٣ متأخرون</span></div>
+      </div>
+      <div class="card">
+        <div class="row sp"><h4>حلقة البقرة — متقدم</h4><span class="muted">معلم مشارك</span></div>
+        <div class="row"><span class="pill">٨ طلاب</span><span class="pill teacher">أنجز اليوم ٧٥٪</span></div>
+      </div>
+      <div class="muted">زر «إنشاء حلقة» يظهر فقط لمن يملك صلاحية المعلم المعتمدة (يمنحها المشرف).</div>
+    </div>
+  </section>
+
+  <!-- T2 -->
+  <section class="screen" data-role="teacher">
+    <div class="cap"><b>T2 · لوحة الحلقة</b><span>معلم</span></div>
+    <div class="body">
+      <h3>حلقة الفجر — جزء عمّ</h3>
+      <table>
+        <thead><tr><th>الطالب</th><th>اليوم</th><th>المتتالية</th><th>مراجعات متأخرة</th><th>آخر تقييم معلم</th></tr></thead>
+        <tbody>
+          <tr><td>طالب ١</td><td>✓</td><td>١٢</td><td>٠</td><td>جيد</td></tr>
+          <tr><td>طالب ٢</td><td>–</td><td>٠</td><td>٤</td><td>يحتاج متابعة</td></tr>
+          <tr><td>طالب ٣</td><td>✓</td><td>٥</td><td>١</td><td>—</td></tr>
+        </tbody>
+      </table>
+      <div class="muted">أعمدة «اليوم» و«المتتالية» مبنية على إنجاز الطالب الذاتي.</div>
+      <h4>طلبات الانضمام</h4>
+      <div class="card row sp"><span>طالب ٤ · ١٠ ديسمبر</span><span class="row"><button class="btn primary">قبول</button><button class="btn">رفض</button></span></div>
+      <h4>رموز الانضمام</h4>
+      <div class="card">
+        <div class="code">K7QM-4RTX-9HCE</div>
+        <div class="row sp muted"><span>ينتهي ١٧ ديسمبر · ٤ / ٤٠ استخدامًا</span><span class="row"><button class="btn">نسخ</button><button class="btn danger">إلغاء الرمز</button></span></div>
+      </div>
+      <button class="btn">إنشاء رمز جديد (حتى ١٤ يومًا)</button>
+    </div>
+  </section>
+
+  <!-- T3 -->
+  <section class="screen" data-role="teacher">
+    <div class="cap"><b>T3 · تسجيل تقييم</b><span>معلم</span></div>
+    <div class="body">
+      <h3>تسجيل تقييم بعد التسميع</h3>
+      <select aria-label="الطالب"><option>طالب ١</option><option>طالب ٣</option></select>
+      <div class="row"><select aria-label="السورة"><option>٧٨ — النبأ</option></select><input aria-label="من آية" value="١" style="width:70px"><input aria-label="إلى آية" value="٤٠" style="width:70px"></div>
+      <div class="counter"><span>أخطاء حفظ</span><button class="btn">−</button><b>١</b><button class="btn">+</button></div>
+      <div class="counter"><span>أخطاء تجويد</span><button class="btn">−</button><b>٢</b><button class="btn">+</button></div>
+      <div class="counter"><span>تردد</span><button class="btn">−</button><b>٠</b><button class="btn">+</button></div>
+      <div class="row"><span class="pill">ممتاز</span><span class="pill teacher">جيد</span><span class="pill">يحتاج متابعة</span><span class="pill">إعادة</span></div>
+      <div class="row"><span class="pill teacher">حضوري</span><span class="pill">مكالمة</span></div>
+      <input aria-label="ملاحظة" placeholder="ملاحظة (اختياري، حتى ١٠٠٠ حرف)">
+      <button class="btn primary">حفظ التقييم</button>
+      <div class="muted">تقييم بشري فقط، دون تصحيح آلي. يمكن تعديله خلال ٢٤ ساعة، وبعدها يُسجَّل التصحيح تقييمًا جديدًا.</div>
+    </div>
+  </section>
+
+  <!-- T4 -->
+  <section class="screen" data-role="teacher">
+    <div class="cap"><b>T4 · تكليف</b><span>معلم</span></div>
+    <div class="body">
+      <h3>تكليف جديد</h3>
+      <div class="row"><span class="pill teacher">حفظ</span><span class="pill">مراجعة</span><span class="pill">اختبار</span></div>
+      <div class="row"><span class="pill teacher">بالصفحات</span><span class="pill">بالسورة والآيات</span></div>
+      <div class="row"><input aria-label="من صفحة" value="٥٨٢"><input aria-label="إلى صفحة" value="٥٨٥"></div>
+      <div class="row"><span class="pill teacher">كل الحلقة</span><span class="pill">طلاب محددون</span></div>
+      <input aria-label="تاريخ الاستحقاق" value="2026-12-14" dir="ltr">
+      <button class="btn primary">إرسال التكليف</button>
+      <div class="err">مثال تحقق: نطاق الآيات غير صحيح (١–٤٠).</div>
+    </div>
+  </section>
+
+  <!-- A1 -->
+  <section class="screen" data-role="admin">
+    <div class="cap"><b>A1 · إدارة الحلقات</b><span>مشرف</span></div>
+    <div class="body">
+      <div class="row sp"><h3>الحلقات</h3><button class="btn primary">حلقة جديدة لمعلم</button></div>
+      <table>
+        <thead><tr><th>الحلقة</th><th>المعلمون</th><th>المنشئ</th><th>الحالة</th></tr></thead>
+        <tbody>
+          <tr><td>حلقة الفجر</td><td>٢</td><td>معلم</td><td>نشطة</td></tr>
+          <tr><td>حلقة البقرة</td><td>٢</td><td>مشرف</td><td>نشطة</td></tr>
+          <tr><td>حلقة ٢٠٢٥</td><td>١</td><td>مشرف</td><td>مؤرشفة</td></tr>
+        </tbody>
+      </table>
+      <h4>إعدادات الحلقة (مؤقتة وقابلة للتعديل)</h4>
+      <div class="card">
+        <div class="row sp"><span>وحدة الحفظ</span><select style="width:auto"><option>صفحة</option><option>نصف صفحة</option><option>نطاق آيات</option><option>أسطر</option></select></div>
+        <div class="row sp"><span>طريقة المراجعة</span><select style="width:auto"><option>متباعدة</option><option>دورية</option><option>يحددها المعلم</option></select></div>
+        <div class="row sp"><span>الانضمام</span><select style="width:auto"><option>برمز</option><option>برمز مع موافقة</option></select></div>
+        <div class="row sp"><span>قُصّر</span><span class="pill bad">غير مسموح حتى تفعيل موافقة ولي الأمر</span></div>
+      </div>
+      <div class="muted">المشرف يقرأ بيانات الطلاب للمتابعة فقط ولا يعدّلها. منح صلاحية المعلم يتم عبر سكربت الأدوار بعد موافقة بشرية.</div>
+    </div>
+  </section>
+</main>
+<footer>المصدر: docs/RAFIQ-06-Teacher-Circles-Design.md · العقود: packages/core/src/circles.ts · خطة الاختبار: docs/RAFIQ-06b-Authorization-Test-Plan.md</footer>
+<script>
+  const btns = document.querySelectorAll('nav button');
+  btns.forEach(b => b.addEventListener('click', () => {
+    btns.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    document.querySelectorAll('.screen').forEach(s => s.classList.toggle('hidden', b.dataset.f !== 'all' && s.dataset.role !== b.dataset.f));
+  }));
+</script>
+</body>
+</html>

@@ -8,3 +8,4 @@ export { compareAyahWithCharacterDiff, isWordMatchingUthmaniWord, splitWordIntoD
 export type { QuranCharComparisonResult, AlignedWordComparison, WordDiffStatus } from './quran/textDiff';
 export * from './memorization';
 export * from './studentData';
+export * from './circles';
