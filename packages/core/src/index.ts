@@ -15,3 +15,4 @@ export * from './tajweed';
 export * from './learnerSession';
 export * from './outbox';
 export * from './reminders';
+export * from './accountDeletion';

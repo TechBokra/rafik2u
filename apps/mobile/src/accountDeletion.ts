@@ -1,0 +1,39 @@
+/** React Native Firebase backend for the core account-deletion workflow (same contract as the web one). */
+import { deleteUser, EmailAuthProvider, reauthenticateWithCredential } from '@react-native-firebase/auth';
+import { collection, doc, getDocFromServer, getDocsFromServer, serverTimestamp, setDoc, writeBatch } from '@react-native-firebase/firestore';
+import type { DeletionBackend } from '@rafiq/core';
+import { clients } from './firebase';
+
+const SUBCOLLECTIONS = ['plan', 'pages', 'surahs', 'days', 'sessions'] as const;
+
+export function firebaseDeletionBackend(): DeletionBackend {
+  const { auth, db } = clients();
+  return {
+    currentUid: () => auth.currentUser?.uid ?? null,
+    async reauthenticate(password) {
+      const u = auth.currentUser;
+      if (!u?.email) throw new Error('no signed-in email user');
+      await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, password));
+    },
+    async writeTombstone(uid) {
+      try { await setDoc(doc(db, `users/${uid}`), { deletionRequestedAt: serverTimestamp() }); }
+      catch (e) {
+        const s = await getDocFromServer(doc(db, `users/${uid}`));
+        if (!(s.exists() && 'deletionRequestedAt' in (s.data() ?? {}))) throw e;
+      }
+    },
+    async listAccountDocs(uid) {
+      const out: string[] = [];
+      for (const c of SUBCOLLECTIONS) for (const d of (await getDocsFromServer(collection(db, `users/${uid}/${c}`))).docs) out.push(d.ref.path);
+      return out;
+    },
+    async deleteDocs(paths) {
+      for (let i = 0; i < paths.length; i += 400) {
+        const b = writeBatch(db);
+        for (const p of paths.slice(i, i + 400)) b.delete(doc(db, p));
+        await b.commit();
+      }
+    },
+    async deleteAuthUser() { if (!auth.currentUser) throw new Error('not signed in'); await deleteUser(auth.currentUser); },
+  };
+}

@@ -5,9 +5,10 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import {
   canPlayAudio, createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday, setAudioListenerAllowed,
-  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot, outboxRepo, type OutboxItem, SNAPCACHE_PREFIX,
+  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot, outboxRepo, type OutboxItem, SNAPCACHE_PREFIX, accountDeletion, type DeletionJournal, type DeletionStep,
 } from '@rafiq/core';
-import { browserKV, firestoreRepo, getFirebaseClients } from '@rafiq/web-shared';
+import { browserKV, firebaseDeletionBackend, firestoreRepo, getFirebaseClients } from '@rafiq/web-shared';
+import { cleanupAccountInBrowser } from './localCleanup';
 
 /**
  * Learner state for the web portal — same model as the Android app:
@@ -22,6 +23,8 @@ const PREFS_KEY = 'rafiq.prefs.v1';
 export type Account = { kind: 'guest' } | { kind: 'account'; uid: string; email: string | null; displayName: string | null };
 
 interface Store {
+  deleteAccount(password: string | undefined, onStep?: (s: DeletionStep) => void): Promise<void>;
+  pendingDeletion: DeletionJournal | null; deletedElsewhere: boolean;
   pendingSync: number; conflicts: OutboxItem[]; syncNow(): Promise<void>;
   retryConflict(id: string): Promise<void>; applyCompatible(id: string): Promise<{ applied: boolean; dropped: string[] }>; discardConflict(id: string): Promise<void>;
   ready: boolean; account: Account; canSync: boolean; repo: StudentRepo; uid: string;
@@ -53,6 +56,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const clients = useMemo(() => getFirebaseClients(), []);
   const { auth, db } = clients;
   const [outbox, setOutbox] = useState<{ uid: string; items: OutboxItem[] }>({ uid: '', items: [] });
+  const deletion = useMemo(() => accountDeletion(auth && db ? firebaseDeletionBackend(auth, db) : { currentUid: () => null } as never, kv, cleanupAccountInBrowser), [auth, db]);
+  const [pendingDeletion, setPendingDeletion] = useState<DeletionJournal | null>(null);
+  const [deletedElsewhere, setDeletedElsewhere] = useState(false);
+  useEffect(() => { void deletion.pending().then(p => setPendingDeletion(p[0] ?? null)); }, [deletion]);
   // v0.4.0: durable per-account outbox in this browser (offline sessions are never lost).
   const cloud = useMemo(() => (db ? outboxRepo(firestoreRepo(db), kv, { client: 'web', onChange: (uid, items) => setOutbox({ uid, items }) }) : null), [db]);
   const [account, setAccount] = useState<Account>({ kind: 'guest' });
@@ -81,7 +88,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try { const c = (await u.getIdTokenResult()).claims; setAudioListenerAllowed(c.tester === true || c.admin === true); } catch { setAudioListenerAllowed(false); }
       setCanListen(canPlayAudio());
       let name = u.displayName;
-      try { name = ((await getDoc(doc(db, 'users', u.uid))).data()?.displayName as string) ?? name; } catch { /* no profile yet */ }
+      try {
+        const prof = (await getDoc(doc(db, 'users', u.uid))).data();
+        if (prof && 'deletionRequestedAt' in prof && !(await deletion.journal(u.uid))) {
+          await cleanupAccountInBrowser(u.uid); setDeletedElsewhere(true); await fbSignOut(auth); return;
+        }
+        name = (prof?.displayName as string) ?? name;
+      } catch { /* no profile yet */ }
       setAccount({ kind: 'account', uid: u.uid, email: u.email, displayName: name });
       setAuthReady(true);
     });
@@ -104,7 +117,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [activeUid, syncNow]);
   const mine = outbox.uid === activeUid ? outbox.items : [];
   const need = () => { if (!auth || !db) throw new Error('unavailable'); return { auth, db }; };
+  const deleteAccount = useCallback(async (password: string | undefined, onStep?: (s: DeletionStep) => void) => {
+    const uid = pendingDeletion?.uid ?? (account.kind === 'account' ? account.uid : null);
+    if (!uid) throw new Error('not signed in');
+    try {
+      const j = await deletion.run(uid, password, onStep);
+      if (j.step === 'done') { await deletion.clear(uid); setPendingDeletion(null); setAccount({ kind: 'guest' }); }
+    } finally { const p = await deletion.pending(); setPendingDeletion(p[0] ?? null); }
+  }, [deletion, pendingDeletion, account]);
+
   const value: Store = {
+    deleteAccount, pendingDeletion, deletedElsewhere,
     pendingSync: mine.filter(x => x.status === 'pending').length, conflicts: mine.filter(x => x.status === 'conflict'), syncNow,
     async retryConflict(id) { if (cloud && activeUid) { await cloud.retry(activeUid, id); await syncNow(); } },
     async applyCompatible(id) { if (!cloud || !activeUid) return { applied: false, dropped: [] }; const r = await cloud.applyCompatible(activeUid, id); await syncNow(); return { applied: r.applied, dropped: r.dropped }; },

@@ -22,10 +22,10 @@ jobs:
           node-version: 22
       - working-directory: e2e
         run: npm ci --no-audit --no-fund
-      - name: Live offline outbox (real Firestore, network disabled in the SDK)
+      - name: Live outbox + account deletion (real Firestore and Auth, deployed dev rules)
         working-directory: e2e
         env:
-          E2E_PHASE: outbox
+          E2E_PHASE: branch
         run: npx vitest run --reporter=verbose
       - name: Summary
         if: always()

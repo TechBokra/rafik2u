@@ -59,6 +59,10 @@ export function usePlayer() { const c = useContext(Ctx); if (!c) throw new Error
  * reloading the page discards it. Each passage keeps at most one take; re-recording replaces it.
  */
 const takes = new Map<string, string>(); // tag → object URL (memory)
+/** Account deletion: drop every in-memory take recorded under this owner key. */
+export function clearTakesFor(owner: string) {
+  for (const [k, url] of [...takes]) if (k.startsWith(`${owner}|`)) { URL.revokeObjectURL(url); takes.delete(k); }
+}
 export function WebRecorder({ tag: unitTag, beforeRecord }: { tag: string; beforeRecord?: () => void }) {
   // Takes are kept in this tab's memory per data owner, so after switching accounts on a shared
   // computer one person's recording is never offered to the next.

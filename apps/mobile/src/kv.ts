@@ -22,3 +22,13 @@ export const fileKV: KeyValue = {
   },
   async remove(key) { try { const f = fileFor(key); if (f.exists) f.delete(); } catch { /* best effort */ } },
 };
+
+/** Remove every key starting with `prefix` (used by account deletion for archives and per-account copies). */
+export async function removeKeysWithPrefix(prefix: string): Promise<number> {
+  const safe = prefix.replace(/[^a-z0-9._-]/gi, '_');
+  let n = 0;
+  for (const it of dir().list()) {
+    if (it instanceof File && it.name.startsWith(safe) && it.name.endsWith('.json')) { try { it.delete(); n++; } catch { /* retried next run */ } }
+  }
+  return n;
+}

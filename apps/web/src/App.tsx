@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Brand, ensureQuran } from '@rafiq/web-shared';
 import { useStore } from './store';
 import { usePlayer } from './media';
-import { Account, Home, ImportOffer, More, Mushaf, Onboarding, Progress, Session, type Sub } from './screens';
+import { Account, DeleteAccountPage, Home, ImportOffer, More, Mushaf, Onboarding, Progress, Session, type Sub } from './screens';
 
 type Tab = 'today' | 'mushaf' | 'progress' | 'more';
 const TABS: { id: Tab; label: string }[] = [{ id: 'today', label: 'اليوم' }, { id: 'mushaf', label: 'المصحف' }, { id: 'progress', label: 'تقدّمي' }, { id: 'more', label: 'المزيد' }];
@@ -15,6 +15,9 @@ export function App() {
   const [inSession, setInSession] = useState(false);
   const [accountFirst, setAccountFirst] = useState(false);
   const [moreSub, setMoreSub] = useState<Sub>(null);
+  // Direct link used by the public account-deletion page: /#delete-account
+  const [route, setRoute] = useState(() => window.location.hash);
+  useEffect(() => { const on = () => setRoute(window.location.hash); window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on); }, []);
   useEffect(() => { void ensureQuran().then(() => setQuran(true)); }, []);
   const go = (t: Tab) => { setTab(t); setInSession(false); if (t === 'more') setMoreSub(null); window.scrollTo(0, 0); };
   const openPage = (p: number) => { st.setPrefs({ lastPage: p }); go('mushaf'); };
@@ -23,6 +26,7 @@ export function App() {
 
   let body: React.ReactNode;
   if (!loaded) body = <p className="rq-muted">جارٍ التحميل…</p>;
+  else if (route === '#delete-account') body = <DeleteAccountPage close={() => { window.location.hash = ''; }} />;
   else if (st.loadError) body = <div className="rq-stack"><p className="rq-error">{st.loadError}</p><button className="rq-btn" onClick={() => void st.reload()}>إعادة المحاولة</button></div>;
   else if (!hasPlan) body = accountFirst ? <><button className="rq-btn rq-btn--ghost" style={{ justifySelf: 'start' }} onClick={() => setAccountFirst(false)}>→ رجوع</button><Account /></> : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} />;
   else if (tab === 'mushaf') body = <Mushaf />;

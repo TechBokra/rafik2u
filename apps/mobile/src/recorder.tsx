@@ -40,6 +40,11 @@ export function setRecordingOwner(o: string) {
     for (const f of legacy) f.move(g);
   } catch { /* leave them; they stay unlisted rather than shown to the wrong owner */ }
 }
+/** Account deletion: remove every recording kept for this owner folder on the device. */
+export function deleteOwnerRecordings(o: string) {
+  const d = ownerDir(o);
+  if (d.exists) d.delete();
+}
 function recDir() { const d = ownerDir(owner); if (!d.exists) d.create({ intermediates: true }); return d; }
 const safe = (tag: string) => tag.replace(/[^0-9a-z-]/gi, '_');
 

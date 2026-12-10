@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
+  attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, DELETION_STEP_AR, buildDailyTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
   learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
   validatePlan, WEEKDAYS_AR, type AyahSegment, type MemorizationPlan, type Rating, type SessionInput,
 } from '@rafiq/core';
@@ -280,12 +280,13 @@ function Reciters() {
 }
 
 // ─────────────── More ───────────────
-export type Sub = null | 'sync' | 'account' | 'reciter' | 'goal' | 'inventory' | 'tajweed' | 'about';
+export type Sub = null | 'sync' | 'delete' | 'account' | 'reciter' | 'goal' | 'inventory' | 'tajweed' | 'about';
 export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   const st = useStore();
   const back = <button className="rq-btn rq-btn--ghost" style={{ justifySelf: 'start' }} onClick={() => setSub(null)}>→ رجوع</button>;
   if (sub === 'account') return <>{back}<Account /></>;
   if (sub === 'sync') return <>{back}<SyncPanel /></>;
+  if (sub === 'delete') return <>{back}<DeleteAccountPanel /></>;
   if (sub === 'reciter') return <>{back}<Card title="القارئ"><Reciters /></Card></>;
   if (sub === 'goal') return <>{back}<GoalEditor /></>;
   if (sub === 'inventory') return <>{back}<Inventory /></>;
@@ -297,6 +298,8 @@ export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
     ['reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`], ['goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ'],
     ['inventory', 'ما أحفظه من قبل', 'أضف سورًا تحفظها لتدخل في المراجعة'], ['tajweed', 'التجويد', 'قريبًا بعد مراجعة المعلمين'], ['about', 'عن رفيق', 'المصادر والحقوق والخصوصية'],
   ];
+  if (st.account.kind === 'account' || st.pendingDeletion)
+    items.push(['delete', 'حذف الحساب', st.pendingDeletion ? 'لم يكتمل حذف سابق — أكمله' : 'يحذف حسابك وكل بياناته نهائيًا']);
   if (st.account.kind === 'account' && (st.pendingSync > 0 || st.conflicts.length > 0))
     items.unshift(['sync', 'المزامنة', st.conflicts.length ? `${arNum(st.conflicts.length)} جلسة بانتظار قرارك` : `${arNum(st.pendingSync)} جلسة بانتظار الاتصال`]);
   return <Card><ul className="rq-list">{items.map(([id, t, s]) => <li key={String(id)} onClick={() => setSub(id)} style={{ cursor: 'pointer' }}><div><div className="rq-list__t">{t}</div><div className="rq-list__s">{s}</div></div><span>←</span></li>)}</ul></Card>;
@@ -416,5 +419,59 @@ function SyncPanel() {
         <button className="rq-btn rq-btn--ghost" disabled={busy} onClick={() => void run(() => st.discardConflict(x.sessionId), 'حُذفت الجلسة من هذا المتصفح.')}>تجاهل هذه الجلسة</button>
       </div></Card>)}
     {msg && <p className="rq-note">{msg}</p>}
+  </div>;
+}
+
+
+/** Public deletion route (#delete-account): sign in first, then the same verified, resumable deletion. */
+export function DeleteAccountPage({ close }: { close: () => void }) {
+  const st = useStore();
+  return <div className="rq-stack" data-testid="delete-page">
+    <button className="rq-btn rq-btn--ghost" style={{ justifySelf: 'start' }} onClick={close}>→ رجوع</button>
+    <h1>حذف حساب رفيق</h1>
+    {st.account.kind !== 'account' && !st.pendingDeletion
+      ? <><p>لحذف حسابك سجّل الدخول به أولًا؛ هذا يثبت أنه حسابك. إن نسيت كلمة المرور فاستعدها من نموذج الدخول.</p><Account /></>
+      : <DeleteAccountPanel />}
+  </div>;
+}
+
+/** v0.4.0 web: verified, resumable account deletion (same core workflow as Android). */
+function DeleteAccountPanel() {
+  const st = useStore();
+  const [pw, setPw] = useState(''); const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false); const [step, setStep] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const resuming = !!st.pendingDeletion; const authGone = st.pendingDeletion?.step === 'local';
+  const unsynced = st.pendingSync + st.conflicts.length;
+  const run = async () => {
+    setBusy(true); setMsg(null);
+    try { await st.deleteAccount(authGone ? undefined : pw, s => setStep(DELETION_STEP_AR[s])); setMsg({ ok: true, t: 'حُذف حسابك وكل بياناته. يمكنك متابعة استخدام رفيق دون حساب.' }); }
+    catch (e) {
+      const code = (e as { code?: string }).code;
+      setMsg({ ok: false, t: code === 'wrong-password' ? 'كلمة المرور غير صحيحة. لم يُحذف شيء.'
+        : code === 'wrong-account' || code === 'not-signed-in' ? 'سجّل الدخول إلى الحساب المراد حذفه ثم أكمل.'
+        : 'توقّف الحذف قبل أن يكتمل (ربما انقطع الاتصال). ما حُذف لن يعود، ويمكنك الإكمال الآن أو لاحقًا.' });
+    } finally { setBusy(false); }
+  };
+  if (msg?.ok) return <Card title="تم الحذف"><p data-testid="delete-done">{msg.t}</p></Card>;
+  return <div className="rq-stack" data-testid="delete-panel">
+    <Card title={resuming ? 'إكمال حذف الحساب' : 'حذف الحساب نهائيًا'}>
+      <p>سيُحذف نهائيًا ولا يمكن التراجع:</p>
+      <ul>
+        <li>خطتك، وتقدّمك في الصفحات والسور، وسجل جلساتك وأيامك على خوادم رفيق.</li>
+        <li>الحساب نفسه (البريد وكلمة المرور).</li>
+        <li>ما في هذا المتصفح لهذا الحساب: النسخة المحفوظة دون اتصال، والجلسات غير المرفوعة، والتسجيلات المؤقتة، وأي تقدّم نُقل إليه من وضع الضيف.</li>
+      </ul>
+      {unsynced > 0 && <p className="rq-error">لديك {arNum(unsynced)} جلسة لم تُرفع بعد، وستُحذف أيضًا.</p>}
+      <p className="rq-muted">تقدّمك في وضع الضيف في هذا المتصفح لا يتأثر.</p>
+    </Card>
+    {busy && step && <p className="rq-note">جارٍ: {step}…</p>}
+    {!authGone && <Card title="تأكيد هويتك">
+      <label className="rq-field">كلمة المرور<input data-testid="delete-password" type="password" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} /></label>
+      {!resuming && <label className="rq-field">اكتب «احذف» للتأكيد<input data-testid="delete-confirm" value={confirm} onChange={e => setConfirm(e.target.value)} /></label>}
+    </Card>}
+    {msg && <p className="rq-error" role="alert">{msg.t}</p>}
+    <button className="rq-btn rq-btn--primary" data-testid="delete-run" disabled={busy || (!authGone && !pw) || (!resuming && confirm.trim() !== 'احذف')} onClick={() => void run()}>
+      {busy ? 'جارٍ الحذف…' : resuming ? 'أكمل الحذف' : 'احذف حسابي نهائيًا'}</button>
   </div>;
 }

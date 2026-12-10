@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { doc, getDoc, setDoc } from '@react-native-firebase/firestore';
-import { AUDIO_HOST_CREDIT, learnerVisibleLessons, reciterById, TAJWEED_LESSONS } from '@rafiq/core';
+import { AUDIO_HOST_CREDIT, DELETION_STEP_AR, learnerVisibleLessons, reciterById, TAJWEED_LESSONS, type DeletionStep } from '@rafiq/core';
 import { sourcesInfo } from '@rafiq/quran-text';
 import { useAudioPlayer } from 'expo-audio';
 import { colors } from '../theme';
@@ -12,7 +12,7 @@ import { surahName } from '../quran';
 import { arNum, Back, Body, Btn, Card, Field, Muted, Notice, Pill, Row, Title, Toggle } from '../ui';
 import { GoalEditor, InventoryScreen, ReciterList } from './goal';
 
-export type Sub = null | 'sync' | 'settings' | 'reciter' | 'goal' | 'inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
+export type Sub = null | 'sync' | 'settings' | 'delete' | 'reciter' | 'goal' | 'inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
 
 /** The open sub-screen is kept by the Shell, so a reload (e.g. after signing in) returns to the same place. */
 export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
@@ -25,6 +25,7 @@ export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void
   if (sub === 'recordings') return <RecordingsScreen back={back} />;
   if (sub === 'sync') return <SyncScreen back={back} />;
   if (sub === 'settings') return <ListeningRemindersScreen back={back} />;
+  if (sub === 'delete') return <DeleteAccountScreen back={back} />;
   if (sub === 'tajweed') return <TajweedScreen back={back} />;
   if (sub === 'about') return <AboutScreen back={back} />;
   if (sub === 'testers') return <TesterTools back={back} />;
@@ -39,10 +40,13 @@ export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void
     {item('goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ')}
     {item('inventory', 'ما أحفظه من قبل', 'أضف سورًا تحفظها لتدخل في المراجعة')}
     {st.account.kind === 'account' && (st.pendingSync > 0 || st.conflicts.length > 0) && item('sync', 'المزامنة', st.conflicts.length ? `${arNum(st.conflicts.length)} جلسة بانتظار قرارك` : `${arNum(st.pendingSync)} جلسة بانتظار الاتصال`)}
+    {st.deletedElsewhere && <Notice>حُذف هذا الحساب من جهاز آخر، فحذفنا نسخه من هذا الجهاز وسجّلنا خروجك.</Notice>}
+    {st.pendingDeletion && <Notice tone="error">لم يكتمل حذف حسابك. افتح «حذف الحساب» لإكماله.</Notice>}
     {item('settings', 'الاستماع والتذكير', 'الاستماع مع قفل الشاشة، وتذكير يومي اختياري')}
     {item('recordings', 'تسجيلاتي', 'على هذا الجهاز فقط')}
     {item('tajweed', 'التجويد', 'دروس مبسّطة — قريبًا بعد مراجعة المعلمين')}
     {item('about', 'عن رفيق', 'المصادر والحقوق والخصوصية')}
+    {(st.account.kind === 'account' || st.pendingDeletion) && item('delete', 'حذف الحساب', st.pendingDeletion ? 'لم يكتمل حذف سابق — أكمله' : 'يحذف حسابك وكل بياناته نهائيًا')}
     {firebaseEnabled && item('testers', 'أدوات المختبرين', 'لفريق الاختبار فقط')}
   </Card>;
 }
@@ -249,5 +253,52 @@ function ListeningRemindersScreen({ back }: { back: () => void }) {
       <Muted>يصلك تذكير واحد في أيام الحفظ فقط، ولا يصل إن أتممت ورد اليوم. يعمل من هاتفك دون أي خادم.</Muted>
       {msg && <Notice tone="error">{msg}</Notice>}
     </Card>
+  </>;
+}
+
+
+/** v0.4.0: delete the account. Identity verified by password; resumable; explains exactly what is removed. */
+function DeleteAccountScreen({ back }: { back: () => void }) {
+  const st = useStore();
+  const [pw, setPw] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<DeletionStep | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const resuming = !!st.pendingDeletion;
+  const authGone = st.pendingDeletion?.step === 'local';
+  const unsynced = st.pendingSync + st.conflicts.length;
+  const run = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      await st.deleteAccount(authGone ? undefined : pw, s => setStep(s));
+      setMsg({ ok: true, t: 'حُذف حسابك وكل بياناته. يمكنك متابعة استخدام رفيق دون حساب.' });
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      setMsg({ ok: false, t: code === 'wrong-password' ? 'كلمة المرور غير صحيحة. لم يُحذف شيء.'
+        : code === 'wrong-account' || code === 'not-signed-in' ? 'سجّل الدخول إلى الحساب المراد حذفه ثم أكمل.'
+        : 'توقّف الحذف قبل أن يكتمل (ربما انقطع الاتصال). ما حُذف لن يعود، ويمكنك الإكمال الآن أو لاحقًا من هذه الشاشة.' });
+    } finally { setBusy(false); }
+  };
+  if (msg?.ok) return <><Back onPress={back} /><Card title="تم الحذف"><Body>{msg.t}</Body></Card></>;
+  return <>
+    <Back onPress={back} />
+    <Card title={resuming ? 'إكمال حذف الحساب' : 'حذف الحساب نهائيًا'}>
+      <Body>سيُحذف نهائيًا ولا يمكن التراجع:</Body>
+      <Muted>• خطتك، وتقدّمك في الصفحات والسور، وسجل جلساتك وأيامك على خوادم رفيق.</Muted>
+      <Muted>• الحساب نفسه (البريد وكلمة المرور).</Muted>
+      <Muted>• ما على هذا الجهاز لهذا الحساب: النسخة المحفوظة دون اتصال، وتسجيلاتك أثناء الدخول به، وأي تقدّم نُقل إليه من وضع الضيف.</Muted>
+      {unsynced > 0 && <Notice tone="error">لديك {arNum(unsynced)} جلسة لم تُرفع بعد، وستُحذف أيضًا.</Notice>}
+      <Muted>تقدّمك في وضع الضيف (دون حساب) على هذا الجهاز لا يتأثر.</Muted>
+    </Card>
+    {step && busy && <Notice>جارٍ: {DELETION_STEP_AR[step]}…</Notice>}
+    {!authGone && <Card title="تأكيد هويتك">
+      <Field testID="delete-password" label="كلمة المرور" secureTextEntry value={pw} onChangeText={setPw} autoCapitalize="none" />
+      {!resuming && <Field testID="delete-confirm" label="اكتب «احذف» للتأكيد" value={confirm} onChangeText={setConfirm} />}
+    </Card>}
+    {msg && <Notice tone="error">{msg.t}</Notice>}
+    <Btn testID="delete-run" kind="primary" title={busy ? 'جارٍ الحذف…' : resuming ? 'أكمل الحذف' : 'احذف حسابي نهائيًا'}
+      disabled={busy || (!authGone && !pw) || (!resuming && confirm.trim() !== 'احذف')} onPress={() => void run()} />
+    <Muted>لا يستطيع أحد غيرك حذف حسابك من التطبيق. إن تعذّر عليك الدخول فاطلب الحذف من صفحة الدعم في موقع رفيق.</Muted>
   </>;
 }

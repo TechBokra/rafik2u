@@ -8,12 +8,14 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from '@react-native-firebase/firestore';
 import {
   createLearnerSession, DEFAULT_REMINDER, DEFAULT_RECITER_ID, type ReminderPrefs, guardedRepo, localRepo, localToday,
-  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot, outboxRepo, type OutboxItem, SNAPCACHE_PREFIX,
+  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot, outboxRepo, type OutboxItem, SNAPCACHE_PREFIX, accountDeletion, type DeletionJournal, type DeletionStep,
 } from '@rafiq/core';
 import { syncReminders } from './reminders';
 import { clients, firebaseEnabled } from './firebase';
 import { fileKV } from './kv';
 import { firestoreRepo } from './repo';
+import { firebaseDeletionBackend } from './accountDeletion';
+import { cleanupAccountOnDevice } from './localCleanup';
 import { setRecordingOwner } from './recorder';
 
 export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean; backgroundPlay: boolean; reminder: ReminderPrefs }
@@ -24,6 +26,12 @@ export type Account = { kind: 'guest' } | { kind: 'account'; uid: string; email:
 export interface ImportResult { pages: number; surahs: number; plan: boolean }
 
 interface Store {
+  /** v0.4.0 account deletion. Requires the account password (identity verification). Resumable. */
+  deleteAccount(password: string | undefined, onStep?: (s: DeletionStep) => void): Promise<void>;
+  /** An unfinished deletion recorded on this device (resume it), if any. */
+  pendingDeletion: DeletionJournal | null;
+  /** Shown once when this account was deleted from another device. */
+  deletedElsewhere: boolean;
   /** v0.4.0 offline: sessions saved on this device and waiting to reach the account. */
   pendingSync: number;
   /** Sessions the account's current state no longer accepts; kept until the learner decides. */
@@ -66,6 +74,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(!firebaseEnabled);
   const [prefs, setPrefsState] = useState<Prefs | null>(null);
   const [outbox, setOutbox] = useState<{ uid: string; items: OutboxItem[] }>({ uid: '', items: [] });
+  const deletion = useMemo(() => accountDeletion(firebaseEnabled ? firebaseDeletionBackend() : { currentUid: () => null } as never, fileKV, cleanupAccountOnDevice), []);
+  const [pendingDeletion, setPendingDeletion] = useState<DeletionJournal | null>(null);
+  const [deletedElsewhere, setDeletedElsewhere] = useState(false);
+  useEffect(() => { void deletion.pending().then(p => setPendingDeletion(p[0] ?? null)); }, [deletion]);
   // v0.4.0: the account repo is wrapped by the durable per-account outbox (offline sessions are never lost).
   const cloud = useMemo(() => (firebaseEnabled
     ? outboxRepo(firestoreRepo(), fileKV, { client: 'android', onChange: (uid, items) => setOutbox({ uid, items }) })
@@ -98,7 +110,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return onIdTokenChanged(clients().auth, async u => {
       if (!u) { setAccount({ kind: 'guest' }); setAuthReady(true); return; }
       let name = u.displayName;
-      try { name = ((await getDoc(doc(clients().db, 'users', u.uid))).data()?.displayName as string) ?? name; } catch { /* no profile yet */ }
+      try {
+        const prof = (await getDoc(doc(clients().db, 'users', u.uid))).data();
+        // Account deleted (or being deleted) from another device: remove this device's copies and sign out,
+        // unless this device is itself running the deletion (its journal resumes it).
+        if (prof && 'deletionRequestedAt' in prof && !(await deletion.journal(u.uid))) {
+          await cleanupAccountOnDevice(u.uid); setDeletedElsewhere(true);
+          await fbSignOut(clients().auth); return;
+        }
+        name = (prof?.displayName as string) ?? name;
+      } catch { /* no profile yet */ }
       setAccount({ kind: 'account', uid: u.uid, email: u.email, displayName: name });
       setAuthReady(true);
     });
@@ -136,7 +157,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     void syncReminders(snap, prefs.reminder ?? DEFAULT_REMINDER, localToday());
   }, [snap, prefs?.reminder?.enabled, prefs?.reminder?.hour, prefs?.reminder?.minute]);
 
+  const deleteAccount = useCallback(async (password: string | undefined, onStep?: (s: DeletionStep) => void) => {
+    const uid = pendingDeletion?.uid ?? (account.kind === 'account' ? account.uid : null);
+    if (!uid) throw new Error('not signed in');
+    try {
+      const j = await deletion.run(uid, password, onStep);
+      if (j.step === 'done') { await deletion.clear(uid); setPendingDeletion(null); setAccount({ kind: 'guest' }); }
+    } finally {
+      const p = await deletion.pending(); setPendingDeletion(p[0] ?? null);
+    }
+  }, [deletion, pendingDeletion, account]);
+
   const value: Store = {
+    deleteAccount, pendingDeletion, deletedElsewhere,
     pendingSync: mine.filter(x => x.status === 'pending').length,
     conflicts: mine.filter(x => x.status === 'conflict'),
     syncNow,
