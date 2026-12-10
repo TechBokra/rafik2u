@@ -24,6 +24,8 @@ interface Store {
   repo: StudentRepo;
   uid: string;
   snap: StudentSnapshot | null;
+  /** True while the shown data still belongs to the previous source (guest ↔ account switch). Saving waits. */
+  stale: boolean;
   loadError: string | null;
   reload(): Promise<void>;
   prefs: Prefs;
@@ -44,6 +46,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(!firebaseEnabled);
   const [prefs, setPrefsState] = useState<Prefs | null>(null);
   const [snap, setSnap] = useState<StudentSnapshot | null>(null);
+  const [snapUid, setSnapUid] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastImport, setLastImport] = useState<ImportResult | null>(null);
   const cloud = useMemo(() => (firebaseEnabled ? firestoreRepo() : null), []);
@@ -86,12 +89,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [account, cloud]);
 
   const reload = useCallback(async () => {
-    try { setLoadError(null); setSnap(await repo.load(uid)); }
+    try { setLoadError(null); const x = await repo.load(uid); setSnap(x); setSnapUid(uid); }
     catch { setLoadError('تعذّر تحميل تقدّمك. تحقق من الاتصال ثم اسحب للتحديث.'); }
   }, [repo, uid]);
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
-  useEffect(() => { setSnap(null); void reload(); }, [reload]);
+  // Keep showing the current data while the new source loads, so open screens (e.g. the account screen
+  // right after sign-up) are not unmounted and the learner is not bounced back to a menu.
+  useEffect(() => { void reload(); }, [reload]);
 
   const setPrefs = useCallback(async (p: Partial<Prefs>) => {
     setPrefsState(prev => {
@@ -103,7 +108,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const value: Store = {
     ready: authReady && prefs !== null,
-    account, canSync: firebaseEnabled, repo, uid, snap, loadError, reload,
+    account, canSync: firebaseEnabled, repo, uid, snap, stale: snapUid !== uid, loadError, reload,
     prefs: prefs ?? DEFAULT_PREFS, setPrefs, lastImport,
     async signIn(email, password) { await signInWithEmailAndPassword(clients().auth, email.trim(), password); },
     async signUp(email, password, name) {

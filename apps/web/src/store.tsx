@@ -19,7 +19,9 @@ export type Account = { kind: 'guest' } | { kind: 'account'; uid: string; email:
 
 interface Store {
   ready: boolean; account: Account; canSync: boolean; repo: StudentRepo; uid: string;
-  snap: StudentSnapshot | null; loadError: string | null; reload(): Promise<void>;
+  snap: StudentSnapshot | null;
+  /** True while the shown data still belongs to the previous source (guest ↔ account switch). Saving waits. */
+  stale: boolean; loadError: string | null; reload(): Promise<void>;
   prefs: Prefs; setPrefs(p: Partial<Prefs>): void;
   lastImport: { pages: number; surahs: number; plan: boolean } | null;
   signIn(email: string, password: string): Promise<void>;
@@ -44,6 +46,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(!auth);
   const [prefs, setPrefsState] = useState<Prefs>(readPrefs);
   const [snap, setSnap] = useState<StudentSnapshot | null>(null);
+  const [snapUid, setSnapUid] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastImport, setLastImport] = useState<Store['lastImport']>(null);
   const repo: StudentRepo = account.kind === 'account' && cloud ? cloud : guestRepo;
@@ -62,11 +65,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [auth, db]);
 
   const reload = useCallback(async () => {
-    try { setLoadError(null); setSnap(await repo.load(uid)); }
+    try { setLoadError(null); const x = await repo.load(uid); setSnap(x); setSnapUid(uid); }
     catch { setLoadError('تعذّر تحميل تقدّمك. تحقق من الاتصال ثم أعد المحاولة.'); }
   }, [repo, uid]);
   const reloadRef = useRef(reload); reloadRef.current = reload;
-  useEffect(() => { setSnap(null); void reload(); }, [reload]);
+  // Keep showing the current data while the new source loads, so open screens (e.g. the account screen
+  // right after sign-up) are not unmounted and the learner is not bounced back to a menu.
+  useEffect(() => { void reload(); }, [reload]);
 
   useEffect(() => {
     if (account.kind !== 'account' || !cloud || importing.current) return;
@@ -85,7 +90,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const need = () => { if (!auth || !db) throw new Error('unavailable'); return { auth, db }; };
   const value: Store = {
-    ready: authReady, account, canSync: !!auth, repo, uid, snap, loadError, reload, prefs, lastImport,
+    ready: authReady, account, canSync: !!auth, repo, uid, snap, stale: snapUid !== uid, loadError, reload, prefs, lastImport,
     setPrefs: p => setPrefsState(prev => { const next = { ...prev, ...p }; try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* */ } return next; }),
     async signIn(email, password) { await signInWithEmailAndPassword(need().auth, email.trim(), password); },
     async signUp(email, password, name) {

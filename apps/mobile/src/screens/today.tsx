@@ -98,7 +98,7 @@ export function SessionScreen({ close }: { close: () => void }) {
   const unit = units[0];
 
   async function commit(input: Parameters<typeof st.repo.commitSession>[3]) {
-    if (busy) return false;
+    if (busy || st.stale) return false;
     const sid = pendingId ?? newSessionId();
     setPendingId(sid); setBusy(true); setMsg(null);
     try {
