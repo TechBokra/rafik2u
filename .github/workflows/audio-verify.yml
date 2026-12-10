@@ -3,7 +3,7 @@ name: Rafiq audio sources verification
 # and duration sanity. No credentials. Read-only HEAD/probe requests.
 on:
   push:
-    branches: [feature/phase5-learner, feature/foundation-completion]
+    branches: [feature/phase5-learner, feature/phase6-stabilization, feature/foundation-completion]
     paths: ['e2e/scripts/audio-verify.mjs', 'packages/core/src/audio.ts', '.github/workflows/audio-verify.yml']
   workflow_dispatch:
 permissions:
