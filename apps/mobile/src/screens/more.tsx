@@ -6,7 +6,7 @@ import { sourcesInfo } from '@rafiq/quran-text';
 import { useAudioPlayer } from 'expo-audio';
 import { colors } from '../theme';
 import { clients, firebaseEnabled, mode } from '../firebase';
-import { authErrorAr, useStore } from '../store';
+import { authErrorAr, googleEnabled, useStore } from '../store';
 import { deleteAllRecordings, deleteRecording, listRecordings, type RecordingInfo } from '../recorder';
 import { surahName } from '../quran';
 import { arNum, Back, Body, Btn, Card, Field, Muted, Notice, Pill, Row, Title, Toggle } from '../ui';
@@ -73,6 +73,7 @@ export function AccountScreen({ back }: { back: () => void }) {
       <Field testID="password" label="كلمة المرور" value={pw} onChangeText={setPw} secureTextEntry placeholder="٨ أحرف على الأقل" />
       <Btn testID="auth-submit" kind="primary" title={modeIn === 'in' ? 'دخول' : 'إنشاء حساب'} disabled={busy || !email || pw.length < (modeIn === 'up' ? 8 : 1)}
         onPress={() => void run(() => (modeIn === 'in' ? st.signIn(email, pw) : st.signUp(email, pw, name)))} />
+      {googleEnabled && <Btn testID="auth-google" title="المتابعة باستخدام Google" disabled={busy} onPress={() => void run(() => st.signInGoogle())} />}
       {modeIn === 'in' && <Btn kind="ghost" title="نسيت كلمة المرور" disabled={busy || !email} onPress={() => void run(() => st.resetPassword(email), 'أُرسل رابط الاستعادة إن كان الحساب موجودًا.')} />}
       {msg && <Notice tone={msg.ok ? 'ok' : 'error'}>{msg.t}</Notice>}
       <Muted>هذه نسخة تجريبية: استخدم بيانات اختبار فقط.</Muted>

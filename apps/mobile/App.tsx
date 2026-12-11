@@ -64,6 +64,8 @@ function Shell() {
   else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} />;
   else body = inSession ? <SessionScreen initialExtra={extraSession} onSaved={() => scroll.current?.scrollTo({ y: 0, animated: true })} close={() => setInSession(false)} /> : <TodayHome start={extra => { setExtraSession(!!extra); setInSession(true); }} />;
   const showTabs = loaded && !!st.snap?.plan;
+  // Screen transitions including completion of onboarding need a fresh scroll offset.
+  const scrollKey = showTabs ? `${st.uid}-${tab}-${inSession}-${moreSub ?? ''}` : `${st.uid}-onboarding-${accountFirst}`;
 
   return <SafeAreaView style={st_.root} edges={['top', 'left', 'right']}>
     <StatusBar style="dark" />
@@ -77,7 +79,7 @@ function Shell() {
     {player.state.status !== 'idle' && player.state.status !== 'ended' && tab !== 'mushaf' && !inSession && <Pressable onPress={player.toggle} style={st_.mini}>
       <Text style={{ color: colors.green, fontWeight: '700' }}>{player.state.status === 'playing' ? '❚❚' : '▶'}  {player.label}</Text>
     </Pressable>}
-    <ScrollView ref={scroll} key={`${tab}-${inSession}`} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled"
+    <ScrollView ref={scroll} key={scrollKey} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await st.reload(); setRefreshing(false); }} />}>
       {loaded && !st.loadError && <ImportOfferCard />}
       {body}

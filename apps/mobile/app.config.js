@@ -5,7 +5,9 @@ module.exports = () => {
   const mode = process.env.EXPO_PUBLIC_RAFIQ_FIREBASE_MODE || 'preview';
   if (!['preview', 'emulator', 'dev'].includes(mode)) throw new Error('Supported modes: preview, emulator, dev.');
   const connected = mode !== 'preview';
-  const pkg = 'com.techbokra.rafiq.dev';
+  const googleTest = process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_TEST === '1';
+  if (googleTest && mode !== 'dev') throw new Error('Google test variant requires dev Firebase.');
+  const pkg = googleTest ? 'com.techbokra.rafiq.dev.google' : 'com.techbokra.rafiq.dev';
   const googleFile = './google-services.json';
   if (connected) {
     const full = path.join(__dirname, googleFile);
@@ -22,8 +24,8 @@ module.exports = () => {
     }
   }
   return {
-    name: 'رفيق',
-    slug: 'rafiq-dev',
+    name: googleTest ? 'رفيق - اختبار Google' : 'رفيق',
+    slug: googleTest ? 'rafiq-dev-google' : 'rafiq-dev',
     // versionName from package.json; versionCode is a monotonically increasing CI build number.
     version: require('./package.json').version,
     orientation: 'portrait',
@@ -43,7 +45,8 @@ module.exports = () => {
       ['expo-localization', { supportedLocales: { android: ['ar'], ios: ['ar'] } }],
       // Amiri Quran (SIL OFL 1.1) embedded natively; family name on Android = file name.
       ['expo-font', { fonts: ['../../packages/quran-text/fonts/AmiriQuran-Regular.ttf'] }],
-      ...(connected ? ['@react-native-firebase/app', '@react-native-firebase/auth', './plugins/withKotlinMetadataCompat'] : [])
+      ...(connected ? ['@react-native-firebase/app', '@react-native-firebase/auth', './plugins/withKotlinMetadataCompat'] : []),
+      ...(googleTest ? ['@react-native-google-signin/google-signin'] : [])
     ],
     extra: { supportsRTL: true, forcesRTL: true, rafiqMode: mode }
   };

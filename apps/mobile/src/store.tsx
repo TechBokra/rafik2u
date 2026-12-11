@@ -1,14 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   createUserWithEmailAndPassword, onIdTokenChanged, sendPasswordResetEmail,
-  signInWithEmailAndPassword, signOut as fbSignOut,
+  signInWithEmailAndPassword, signInWithCredential, GoogleAuthProvider, signOut as fbSignOut,
 } from '@react-native-firebase/auth';
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from '@react-native-firebase/firestore';
+import { doc, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc } from '@react-native-firebase/firestore';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import {
   createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday,
   type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
 } from '@rafiq/core';
-import { clients, firebaseEnabled } from './firebase';
+import { clients, firebaseEnabled, mode } from './firebase';
 import { fileKV } from './kv';
 import { firestoreRepo } from './repo';
 import { setRecordingOwner } from './recorder';
@@ -16,6 +17,8 @@ import { setRecordingOwner } from './recorder';
 export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean }
 const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, continuous: false };
 const PREFS_KEY = 'rafiq.prefs.v1';
+const googleClientId = process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_WEB_CLIENT_ID;
+export const googleEnabled = mode === 'dev' && process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_TEST === '1' && !!googleClientId;
 
 export type Account = { kind: 'guest' } | { kind: 'account'; uid: string; email: string | null; displayName: string | null };
 export interface ImportResult { pages: number; surahs: number; plan: boolean }
@@ -41,6 +44,7 @@ interface Store {
   confirmImport(): Promise<void>;
   declineImport(): void;
   signIn(email: string, password: string): Promise<void>;
+  signInGoogle(): Promise<void>;
   signUp(email: string, password: string, name: string): Promise<void>;
   resetPassword(email: string): Promise<void>;
   saveName(name: string): Promise<void>;
@@ -84,6 +88,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!u) { setAccount({ kind: 'guest' }); setAuthReady(true); return; }
       let name = u.displayName;
       try { name = ((await getDoc(doc(clients().db, 'users', u.uid))).data()?.displayName as string) ?? name; } catch { /* no profile yet */ }
+      if (clients().auth.currentUser?.uid !== u.uid) return;
       setAccount({ kind: 'account', uid: u.uid, email: u.email, displayName: name });
       setAuthReady(true);
     });
@@ -106,6 +111,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     async confirmImport() { await session.confirmImport(); },
     declineImport() { session.declineImport(); },
     async signIn(email, password) { await signInWithEmailAndPassword(clients().auth, email.trim(), password); },
+    async signInGoogle() {
+      if (!googleEnabled || !googleClientId) throw new Error('Google sign-in unavailable');
+      const { auth, db } = clients();
+      if (auth.currentUser) throw new Error('Sign out first');
+      GoogleSignin.configure({ webClientId: googleClientId });
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      const result = await GoogleSignin.signIn();
+      if (result.type !== 'success') return;
+      const token = result.data.idToken;
+      if (!token) throw new Error('Missing Google identity token');
+      const cred = await signInWithCredential(auth, GoogleAuthProvider.credential(token));
+      const uid = cred.user.uid;
+      const ref = doc(db, 'users', uid);
+      await runTransaction(db, async tx => {
+        if (auth.currentUser?.uid !== uid) throw new Error('Account changed');
+        const snapshot = await tx.get(ref);
+        if (!snapshot.exists()) tx.set(ref, { displayName: (cred.user.displayName || 'متعلم').slice(0, 80), createdAt: serverTimestamp() });
+      });
+    },
     async signUp(email, password, name) {
       const cred = await createUserWithEmailAndPassword(clients().auth, email.trim(), password);
       await setDoc(doc(clients().db, 'users', cred.user.uid), { displayName: name.trim() || 'قارئ', createdAt: serverTimestamp() });
@@ -120,7 +144,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else await setDoc(ref, { displayName: name.trim(), createdAt: serverTimestamp() });
       setAccount({ ...account, displayName: name.trim() });
     },
-    async signOut() { if (firebaseEnabled) await fbSignOut(clients().auth); setAccount({ kind: 'guest' }); },
+    async signOut() { if (firebaseEnabled) await fbSignOut(clients().auth); if (googleEnabled) { try { await GoogleSignin.signOut(); } catch { /* Firebase session already ended */ } } setAccount({ kind: 'guest' }); },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

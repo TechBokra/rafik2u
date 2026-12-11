@@ -18,6 +18,11 @@
     "packageName": "com.techbokra.rafiq.dev",
     "appId": "1:309082429155:android:020b5ccea73aba705a57d6"
   },
+  "androidGoogleTest": {
+    "packageName": "com.techbokra.rafiq.dev.google",
+    "appId": "1:309082429155:android:ed6d49abfa55325f5a57d6",
+    "signerSha256": "3ffb6cd39535f23e5fbfe2d9bf0979c7ee5b8ba890081056b808e807394d5357"
+  },
   "ci": {
     "workloadIdentityProvider": "projects/309082429155/locations/global/workloadIdentityPools/github/providers/github-oidc",
     "serviceAccount": "rafiq-dev-deployer@rafiq-dev-techbokra.iam.gserviceaccount.com",
