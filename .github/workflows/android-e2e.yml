@@ -103,7 +103,7 @@ jobs:
         if: steps.src.outputs.skip != '1' && (always())
         run: |
           # Maestro's screenshot folder differs between versions: search the workspace and ~/.maestro.
-          mapfile -t shots < <(find "$GITHUB_WORKSPACE" "$HOME/.maestro" -name 'v3-*.png' 2>/dev/null | awk -F/ '!seen[$NF]++' | sort -t/ -k1)
+          mapfile -t shots < <(find "$GITHUB_WORKSPACE/e2e/android-artifacts" "$HOME/.maestro" -name 'v3-*.png' 2>/dev/null | awk -F/ '!seen[$NF]++' | sort -t/ -k1)
           echo "found ${#shots[@]} screenshots: ${shots[0]:-none}"
           mkdir -p e2e/android-artifacts && for f in "${shots[@]}"; do cp -f "$f" e2e/android-artifacts/ 2>/dev/null || true; done
           for f in "${shots[@]}"; do
