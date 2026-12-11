@@ -11,10 +11,10 @@ set -euo pipefail
 umask 077
 SIGNDIR="$HOME/.rafiq-dev-google-signing"
 apksigner sign --ks "$SIGNDIR/rafiq-google.p12" --ks-key-alias rafiq-google \
-  --ks-pass "file:$SIGNDIR/password" --key-pass "file:$SIGNDIR/password" \
+  --ks-pass "file:$SIGNDIR/password" \
   --out rafiq-google-signed.apk rafiq-google-INTERMEDIATE.apk
 apksigner verify --verbose --print-certs rafiq-google-signed.apk
-aapt2 dump badging rafiq-google-signed.apk | grep "package: name='com.techbokra.rafiq.dev.google'"
+aapt dump badging rafiq-google-signed.apk | grep "package: name='com.techbokra.rafiq.dev.google'"
 apksigner verify --print-certs rafiq-google-signed.apk | grep -i '3ffb6cd39535f23e5fbfe2d9bf0979c7ee5b8ba890081056b808e807394d5357'
 ```
 
@@ -23,3 +23,11 @@ Only after these checks, upload the signed APK to the new Firebase app `1:309082
 Before any public release: integrate Google re-authentication into the account deletion flow (currently the mobile deletion UI is on v0.4), confirm the Play signing plan and data safety/legal requirements; no teacher/circles or automatic assessment expansion.
 
 The 0.3.3 (121) live Android emulator caught an inherited scroll offset after onboarding (`start-today` was above the visible viewport). The new candidate remounts the scroll view on onboarding completion, account switch and More sub-screen changes. Keep the existing first-run automated assertion; do not mask the defect by scrolling in the test. Build 121 is not the accepted release.
+
+## Signed internal release evidence — 2026-12-11
+
+- CI source: `c1221ebc1ec0c5e7b74e21858b333838e5fa1606`, run 48777804851, intermediate SHA-256 `8c8236b55bc98d42c3d4dda745dd44bfc4cf5c70cf21296cfe534db5334f9054` verified in owner Cloud Shell.
+- The installed apksigner reads password files sequentially; when the PKCS12 key and store use the same password omit `--key-pass` (default), avoiding EOF. No secret was displayed or moved.
+- Signed APK: `Rafiq-0.3.3-Google-101.apk`, 77,739,581 bytes, package `com.techbokra.rafiq.dev.google`, version 0.3.3 (101), SHA-256 `5e73d648cae2f22538978126a78580e03edc4ef7c905607a15a75b9a8568e9c2`. v2/v3 verified, signer SHA-1 and SHA-256 match registered certificates.
+- App Distribution upload succeeded, confirmed in Firebase Console for Rafiq Google Sign-in Test, release 0.3.3 (101); no testers invited. Owner download verified byte-for-byte by SHA-256. Standard dev APK 0.3.3 (122) remains available unchanged.
+- Standard Android emulator integration run 48844818344 passed; physical Google sign-in on the signed variant remains pending. Do not represent it as a production release or completed device authentication test.
