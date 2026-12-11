@@ -3,6 +3,15 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.3.4 — Device feedback and stabilization (RAFIQ-14)
+- Partial memorization (Omar test 7): after confirming part of the ward, Rafiq now says exactly what was saved and what remains, e.g. «حُفظ: الناس ١–٣. المتبقي من ورد اليوم: الناس ٤–٥.» The confirm button names the range, and both the session and home cards are titled «المتبقي من ورد اليوم». On the emulator the scheduling was already correct (4–5 was offered after saving 1–3), but the screen did not say what had been saved or what remained.
+- Progress and review (test 10): the «التقدّم» tab (new icon) opens a screen titled «التقدّم والمراجعة». Ayah learners now see how many ayahs they have memorized instead of «٠ صفحات», plus a review card with «ابدأ المراجعة». Home has a «عرض التقدّم والمراجعة» button.
+- Moving guest progress into an account (test 12): the result is always stated in «المزيد ← الحساب»: already in the account, kept on the device (with «نقل إلى حسابي» to offer it again), linked to another account's unfinished transfer, or could not be checked (with retry). Dismissing the offer no longer hides it until the next sign-in.
+- Google sign-in (test 16): closing the account picker shows «أُلغي اختيار الحساب. لم يتغيّر شيء». The guest progress is untouched.
+- Guest progress storage: writes are now crash-safe (temporary file, backup, then replace) and recover from an interrupted write. Unreadable data is reported instead of appearing empty. Existing files are read unchanged.
+- Navigation (test 18): visited tabs stay loaded, so returning to a tab no longer rebuilds it; each tab keeps its scroll position.
+- Not in this build: v0.4 features (background playback, reminders, offline account saving, in-app account deletion), and the new free-memorization and assessment features (design only).
+
 ## 0.3.3 — Founder device feedback (RAFIQ-12)
 - Isolated audio occurrences; reject late status/error/finish callbacks, highlight only confirmed playback.
 - Clearer partial memorization and next-day revision; refresh the ward across midnight and app resume.
