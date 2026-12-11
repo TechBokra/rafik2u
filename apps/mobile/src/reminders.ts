@@ -2,7 +2,7 @@
  * Local daily reminders (v0.4.0): one-shot local notifications for the next study days, rebuilt from the
  * pure schedule in @rafiq/core. No push service, no server, nothing leaves the device. Off by default.
  */
-import { Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { isDayComplete, buildDailyTasks, reminderSlots, REMINDER_BODY_AR, REMINDER_TITLE_AR, type ReminderPrefs, type StudentSnapshot } from '@rafiq/core';
 
@@ -14,7 +14,14 @@ Notifications.setNotificationHandler({
 });
 
 export type ReminderPermission = 'granted' | 'denied' | 'undetermined';
+// Android 13+: ask the OS for POST_NOTIFICATIONS directly. On the emulator, after the learner blocked
+// notifications in Android Settings, expo-notifications still reported "granted" while the system had
+// revoked the permission — so reminders were re-scheduled. PermissionsAndroid reads the real state.
+const POST = 'android.permission.POST_NOTIFICATIONS' as const;
+const usesRuntimePermission = () => Platform.OS === 'android' && Number(Platform.Version) >= 33;
+
 export async function reminderPermission(): Promise<ReminderPermission> {
+  if (usesRuntimePermission()) return (await PermissionsAndroid.check(POST)) ? 'granted' : 'undetermined';
   const p = await Notifications.getPermissionsAsync();
   return p.granted ? 'granted' : p.canAskAgain ? 'undetermined' : 'denied';
 }
@@ -22,6 +29,10 @@ export async function reminderPermission(): Promise<ReminderPermission> {
 export async function requestReminderPermission(): Promise<ReminderPermission> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(CHANNEL, { name: 'تذكير الورد اليومي', importance: Notifications.AndroidImportance.DEFAULT, sound: null, vibrationPattern: [0, 200] });
+  }
+  if (usesRuntimePermission()) {
+    const r = await PermissionsAndroid.request(POST);
+    return r === PermissionsAndroid.RESULTS.GRANTED ? 'granted' : r === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN ? 'denied' : 'undetermined';
   }
   const p = await Notifications.requestPermissionsAsync();
   return p.granted ? 'granted' : p.canAskAgain ? 'undetermined' : 'denied';
