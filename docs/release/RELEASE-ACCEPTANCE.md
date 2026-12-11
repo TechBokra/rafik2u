@@ -8,7 +8,7 @@ Two different gates. **Emulator and CI results never count as physical-device ce
 | 1 | Unit and rules tests green (core 154, rules incl. deletion 8 + scripts 3) | CI `foundation checks` | ✅ |
 | 2 | Live tests against deployed dev rules: sync, concurrency, import, isolation, offline outbox, **account deletion** | `live-core` on v0.4 (rerun after rules propagation) | ✅ |
 | 3 | Browser microphone regression incl. denied permission | `web-preview` live-e2e (9/9) | ✅ |
-| 4 | Emulator: background playback, lock-screen controls, reminders, reboot, denied notifications | `android-preview` → `emulator-v04` | ⏳ re-running after script fixes |
+| 4 | Emulator: background playback, lock-screen controls, reminders, reboot, denied notifications | `android-preview` → `emulator-v04` (run 48755302350, 13/13) | ✅ emulator only |
 | 5 | **Omar's physical-device results** reviewed: offline days + sync, conflict resolution, account switching, app restarts, reminders, lock screen, account deletion | `RAFIQ-08-device-checklist-ar.md` filled by Omar | ☐ **blocking merge** |
 | 6 | No silent loss of progress: offline sessions stay until confirmed or explicitly resolved; original dates kept | unit + live outbox tests; Omar's check | ✅ tests / ☐ device |
 
