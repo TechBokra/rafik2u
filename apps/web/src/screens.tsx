@@ -311,7 +311,7 @@ export function Account() {
     <Msg m={msg} /><p className="rq-small">تقدّمك متزامن مع تطبيق أندرويد. التسجيلات الصوتية لا تُرفع أبدًا.</p>
   </Card>;
   return <Card title="احفظ تقدّمك في حساب">
-    <p>عند إنشاء حساب أو الدخول، يُنقل تقدّمك من هذا المتصفح إلى حسابك دون حذف شيء أو استبدال ما في حسابك.</p>
+    <p>عند إنشاء حساب أو الدخول، يمكنك اختيار نقل تقدّمك من هذا المتصفح إلى حسابك دون استبدال ما في حسابك.</p>
     <div className="rq-seg"><button aria-pressed={mode === 'up'} onClick={() => setMode('up')}>حساب جديد</button><button aria-pressed={mode === 'in'} onClick={() => setMode('in')}>لدي حساب</button></div>
     <form className="rq-form" onSubmit={e => { e.preventDefault(); void run(() => (mode === 'in' ? st.signIn(email, pw) : st.signUp(email, pw, name))); }}>
       {mode === 'up' && <label>اسمك<input value={name} onChange={e => setName(e.target.value)} maxLength={80} /></label>}
@@ -320,6 +320,7 @@ export function Account() {
       <button className="rq-btn rq-btn--primary" disabled={busy}>{mode === 'in' ? 'دخول' : 'إنشاء حساب'}</button>
       {mode === 'in' && <button type="button" className="rq-btn rq-btn--ghost" disabled={busy || !email} onClick={() => void run(() => st.resetPassword(email), 'أُرسل رابط الاستعادة إن كان الحساب موجودًا.')}>نسيت كلمة المرور</button>}
     </form>
+    <button type="button" className="rq-btn" disabled={busy} onClick={() => void run(() => st.signInWithGoogle())}>المتابعة باستخدام Google</button>
     <Msg m={msg} /><p className="rq-small">نسخة تجريبية: استخدم بيانات اختبار فقط.</p>
   </Card>;
 }
