@@ -3,7 +3,7 @@ name: Rafiq web previews (dev only)
 # deploys them to Firebase Hosting on the rafiq-dev* project. Never targets production.
 on:
   push:
-    branches: [feature/foundation-completion, feature/student-journey, feature/phase5-learner, feature/phase6-stabilization, feature/v0.3.2, feature/v0.4, feature/account-deletion-core]
+    branches: [feature/foundation-completion, feature/student-journey, feature/phase5-learner, feature/phase6-stabilization, feature/v0.3.2, feature/v0.4, feature/account-deletion-core, feature/google-signin-web]
     paths: ['apps/web/**', 'apps/admin/**', 'packages/**', 'firebase.json', 'firestore.rules', 'config/firebase-dev.json', '.github/workflows/web-preview.yml']
   workflow_dispatch:
     inputs:
