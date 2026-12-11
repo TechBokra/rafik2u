@@ -110,6 +110,8 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           MAESTRO_CLI_NO_ANALYTICS: '1'
+          # The baseline branch measures the unchanged app; the fix branch must also meet the RAFIQ-14 acceptance checks.
+          R14_EXPECT_FIX: ${{ github.ref == 'refs/heads/feature/rafiq-14-stabilization' && '1' || '0' }}
         with:
           api-level: 34
           arch: x86_64

@@ -25,7 +25,7 @@ export function pageSegments(page: number): AyahSegment[] {
 const segLabel = (x: AyahSegment) => `${surahName(x.surah)} ${arNum(x.from)}${x.to > x.from ? `–${arNum(x.to)}` : ''}`;
 
 // ─────────────── Home: today's journey ───────────────
-export function TodayHome({ start }: { start: (extra?: boolean) => void }) {
+export function TodayHome({ start, openProgress }: { start: (extra?: boolean) => void; openProgress: () => void }) {
   const st = useStore();
   const snap = st.snap!;
   const plan = snap.plan!;
@@ -61,7 +61,7 @@ export function TodayHome({ start }: { start: (extra?: boolean) => void }) {
       {canExtra && <Btn testID="start-extra" kind="default" title="حفظ إضافي اختياري" onPress={() => start(true)} />}
     </View>
 
-    {t.newAyahs.length > 0 && <Card title="الحفظ الجديد اليوم"><Body>{t.newAyahs.map(segLabel).join('، ')}</Body><Muted>حفظت اليوم {arNum(t.newAyahsDoneToday)} من هدف {arNum(t.newAyahTarget)} آية.</Muted></Card>}
+    {t.newAyahs.length > 0 && <Card title={t.newAyahsDoneToday > 0 ? 'المتبقي من ورد اليوم' : 'الحفظ الجديد اليوم'}><Body>{t.newAyahs.map(segLabel).join('، ')}</Body><Muted>حفظت اليوم {arNum(t.newAyahsDoneToday)} من هدف {arNum(t.newAyahTarget)} آية.</Muted></Card>}
     {t.surahReview.length > 0 && <Card title="ربط ومراجعة ما حفظته"><Body>{t.surahReview.map(x => x.segments.map(segLabel).join('، ')).join(' · ')}</Body></Card>}
     {ayahMode && cur && <Card title={`سورة ${surahName(cur)}`} aside={<Pill tone="green" label="تحفظها الآن" />}>
       <ProgressBar value={curDone / SURAH_AYAH_COUNTS[cur - 1]} />
@@ -70,6 +70,7 @@ export function TodayHome({ start }: { start: (extra?: boolean) => void }) {
     {t.surahsCompletedToday.length > 0 && <Notice tone="ok">ما شاء الله! أتممت اليوم: {t.surahsCompletedToday.map(n => `سورة ${surahName(n)}`).join('، ')}.{cur ? ` السورة التالية: ${surahName(cur)}.` : ''}</Notice>}
     {ayahMode && !cur && <Notice tone="ok">ما شاء الله! أتممت كل سور هدفك. اختر هدفًا جديدًا من «المزيد ← هدف الحفظ».</Notice>}
 
+    <Btn testID="home-open-progress" title="عرض التقدّم والمراجعة" onPress={openProgress} />
     <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
       <Stat value={`${arNum(sum.percent)}٪`} label={ayahMode ? `من الهدف (${arNum(sum.surahsDone)}/${arNum(sum.surahsTotal)} سورة)` : `من الهدف (${arNum(sum.goalDone)}/${arNum(sum.goalTotal)} صفحة)`} />
       <Stat value={arNum(sum.streak)} label="أيام متتالية" />
@@ -116,7 +117,10 @@ export function SessionScreen({ close, initialExtra = false, onSaved }: { close:
     try {
       const r = await st.repo.commitSession(st.uid, snap, today, input, sid);
       setPendingId(null);
-      setMsg({ ok: true, t: r.duplicate ? 'هذا محفوظ مسبقًا ولم يُكرَّر.' : r.writes!.day.completed ? 'أحسنت! أتممت ورد اليوم ✓' : 'أحسنت! حُفظ تقدّمك.' });
+      const saved = input.ayahs?.[0];
+      const left = saved && unit?.kind === 'ayahs' && saved.to < unit.seg.to ? { ...unit.seg, from: saved.to + 1 } : null;
+      setMsg({ ok: true, t: r.duplicate ? 'هذا محفوظ مسبقًا ولم يُكرَّر.' : r.writes!.day.completed ? 'أحسنت! أتممت ورد اليوم ✓'
+        : saved ? `أحسنت! حُفظ: ${segLabel(saved)}.${left ? ` المتبقي من ورد اليوم: ${segLabel(left)}.` : ''}` : 'أحسنت! حُفظ تقدّمك.' });
       await st.reload();
       onSaved?.();
       return true;
@@ -142,7 +146,7 @@ export function SessionScreen({ close, initialExtra = false, onSaved }: { close:
         <Passage surah={t.warmup.surah} from={t.warmup.from} to={t.warmup.to} size={22} playing={player.item} /></>}
     </Card>}
 
-    {unit ? <Card title={`${extraMode ? 'حفظ إضافي' : 'الجديد'}: ${title(unit)}`}>
+    {unit ? <Card title={`${extraMode ? 'حفظ إضافي' : t.newAyahsDoneToday > 0 && unit.kind === 'ayahs' ? 'المتبقي من ورد اليوم' : 'الجديد'}: ${title(unit)}`}>
       <Steps steps={STEPS} current={step} />
       {step === 0 && <>
         <Body>استمع إلى المقطع وتابع النص. كرّر الاستماع حتى تألف الآيات.</Body>
@@ -169,12 +173,14 @@ export function SessionScreen({ close, initialExtra = false, onSaved }: { close:
       {step === 3 && <>
         <Body>هل حفظت المقطع؟ هذا تقييمك الذاتي، وليس تقييم معلم.</Body>
         {unit.kind === 'ayahs' && unit.seg.to > unit.seg.from && <Row>
-          <Muted>اختر آخر آية حفظتها فعلًا:</Muted>
+          <Body bold>حفظت حتى الآية:</Body>
           {Array.from({ length: unit.seg.to - unit.seg.from + 1 }, (_, i) => unit.seg.from + i).map(a =>
             <Toggle key={a} testID={`confirm-up-to-${a}`} title={arNum(a)} selected={(upTo ?? unit.seg.to) === a} onPress={() => setUpTo(a)} />)}
         </Row>}
-        {unit.kind === 'ayahs' && <Notice>سيُحفظ: {segLabel({ ...unit.seg, to: upTo ?? unit.seg.to })}.{(upTo ?? unit.seg.to) < unit.seg.to ? ' ستبقى الآيات التالية في الحفظ الجديد.' : ''}</Notice>}
-        <Btn testID="confirm-memorized" kind="primary" disabled={busy} title={busy ? 'جارٍ الحفظ…' : 'نعم، حفظته ✓'} onPress={async () => {
+        {unit.kind === 'ayahs' && unit.seg.to > unit.seg.from && <Muted>إن لم تحفظ المقطع كله، اختر آخر آية حفظتها؛ تبقى الآيات بعدها في ورد اليوم.</Muted>}
+        {unit.kind === 'ayahs' && (upTo ?? unit.seg.to) < unit.seg.to && <Notice>سيُحفظ: {segLabel({ ...unit.seg, to: upTo! })}. ويبقى في ورد اليوم: {segLabel({ ...unit.seg, from: upTo! + 1 })}.</Notice>}
+        <Btn testID="confirm-memorized" kind="primary" disabled={busy}
+          title={busy ? 'جارٍ الحفظ…' : unit.kind === 'ayahs' ? `نعم، حفظت ${segLabel({ ...unit.seg, to: upTo ?? unit.seg.to })} ✓` : 'نعم، حفظته ✓'} onPress={async () => {
           const ok = await commit(unit.kind === 'ayahs'
             ? { extra: extraMode, memorized: [], ratings: {}, ayahs: [{ ...unit.seg, to: upTo ?? unit.seg.to }] }
             : { extra: extraMode, memorized: [unit.page], ratings: {} });

@@ -62,7 +62,8 @@ export function AccountScreen({ back }: { back: () => void }) {
         {msg && <Notice tone={msg.ok ? 'ok' : 'error'}>{msg.t}</Notice>}
         <Muted>تقدّمك متزامن مع بوابة الويب. التسجيلات الصوتية لا تُرفع أبدًا.</Muted>
         <Btn kind="ghost" title="تسجيل الخروج" onPress={() => void st.signOut()} />
-      </Card></>;
+      </Card>
+      <GuestProgressCard /></>;
   }
   return <><Back onPress={back} />
     <Card title="احفظ تقدّمك في حساب">
@@ -73,7 +74,9 @@ export function AccountScreen({ back }: { back: () => void }) {
       <Field testID="password" label="كلمة المرور" value={pw} onChangeText={setPw} secureTextEntry placeholder="٨ أحرف على الأقل" />
       <Btn testID="auth-submit" kind="primary" title={modeIn === 'in' ? 'دخول' : 'إنشاء حساب'} disabled={busy || !email || pw.length < (modeIn === 'up' ? 8 : 1)}
         onPress={() => void run(() => (modeIn === 'in' ? st.signIn(email, pw) : st.signUp(email, pw, name)))} />
-      {googleEnabled && <Btn testID="auth-google" title="المتابعة باستخدام Google" disabled={busy} onPress={() => void run(() => st.signInGoogle())} />}
+      {googleEnabled && <Btn testID="auth-google" title="المتابعة باستخدام Google" disabled={busy} onPress={() => void run(async () => {
+        if ((await st.signInGoogle()) === 'cancelled') setMsg({ ok: true, t: 'أُلغي اختيار الحساب. لم يتغيّر شيء، وتقدّمك على الجهاز كما هو.' });
+      })} />}
       {modeIn === 'in' && <Btn kind="ghost" title="نسيت كلمة المرور" disabled={busy || !email} onPress={() => void run(() => st.resetPassword(email), 'أُرسل رابط الاستعادة إن كان الحساب موجودًا.')} />}
       {msg && <Notice tone={msg.ok ? 'ok' : 'error'}>{msg.t}</Notice>}
       <Muted>هذه نسخة تجريبية: استخدم بيانات اختبار فقط.</Muted>
@@ -165,6 +168,29 @@ function TesterTools({ back }: { back: () => void }) {
 const isolate = (x: string) => `\u2068${x}\u2069`;
 
 /** Asked once per sign-in when this device holds guest progress that the account does not have yet. Nothing moves without “نقل”. */
+/**
+ * RAFIQ-14 C: a permanent place in «المزيد ← الحساب» for this device's guest progress, so the transfer can
+ * always be found again (after dismissing it, or when the check failed) and its outcome is always stated.
+ */
+export function GuestProgressCard() {
+  const st = useStore();
+  const [busy, setBusy] = useState(false);
+  const g = st.guestStatus;
+  if (st.account.kind !== 'account' || !g || g.kind === 'offer') return null;   // the offer itself is shown by ImportOfferCard
+  const again = async () => { setBusy(true); try { await st.checkGuestProgress(); } catch { /* status shows check-failed */ } finally { setBusy(false); } };
+  const text = {
+    declined: 'تقدّم وضع الضيف ما زال على هذا الجهاز ولم يُنقل إلى حسابك.',
+    'already-in-account': 'تقدّم وضع الضيف على هذا الجهاز موجود في حسابك بالفعل، فلا حاجة إلى نقله.',
+    'claimed-by-other': 'تقدّم وضع الضيف على هذا الجهاز مرتبط بنقل لم يكتمل إلى حساب آخر، فلا يُعرض لهذا الحساب.',
+    'check-failed': 'تعذّر التحقق من تقدّم وضع الضيف على هذا الجهاز (ربما لا يوجد اتصال). لم يتغيّر شيء.',
+  }[g.kind];
+  return <Card title="تقدّم وضع الضيف على هذا الجهاز">
+    <Body>{text}</Body>
+    {(g.kind === 'declined' || g.kind === 'check-failed') && <Btn testID="guest-progress-again" kind="primary" disabled={busy}
+      title={busy ? 'جارٍ التحقق…' : g.kind === 'declined' ? 'نقل إلى حسابي' : 'إعادة المحاولة'} onPress={() => void again()} />}
+  </Card>;
+}
+
 export function ImportOfferCard() {
   const st = useStore();
   const [err, setErr] = useState<string | null>(null);

@@ -56,7 +56,19 @@ export interface LearnerState {
   lastImport: { pages: number; surahs: number; plan: boolean } | null;
   /** True once the guest's progress has been archived after an import on this device during this session. */
   guestArchived: boolean;
+  /**
+   * RAFIQ-14: what happened to this device's guest progress for the signed-in account, so the screen never
+   * stays silent (Omar could not find the transfer offer). null = no guest progress on this device.
+   */
+  guestStatus: GuestStatus | null;
 }
+
+export type GuestStatus =
+  | { kind: 'offer'; uid: string }                 // see importOffer
+  | { kind: 'declined'; uid: string }              // kept on the device; can be offered again from the account screen
+  | { kind: 'already-in-account'; uid: string }    // everything on the device is already in this account
+  | { kind: 'claimed-by-other'; uid: string }      // an unfinished transfer belongs to another account: never offered here
+  | { kind: 'check-failed'; uid: string };         // the check could not run (e.g. offline): retry
 
 export class OwnerChangedError extends Error { constructor() { super('The signed-in account changed; nothing was saved.'); } }
 
@@ -68,7 +80,7 @@ export interface LearnerSessionDeps {
 }
 
 export function createLearnerSession(deps: LearnerSessionDeps) {
-  let state: LearnerState = { owner: { kind: 'guest' }, epoch: 0, snap: null, loadError: null, importOffer: null, importing: false, lastImport: null, guestArchived: false };
+  let state: LearnerState = { owner: { kind: 'guest' }, epoch: 0, snap: null, loadError: null, importOffer: null, importing: false, lastImport: null, guestArchived: false, guestStatus: null };
   let snapOwner: string | null = null;
   let inFlight = false;
   const set = (p: Partial<LearnerState>) => { state = { ...state, ...p }; deps.onChange?.(state); };
@@ -91,18 +103,28 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
   async function computeOffer(): Promise<void> {
     const { owner, epoch } = state;
     if (owner.kind !== 'account' || !deps.cloud) return;
-    if (!(await deps.guest.hasData())) return;
-    const journal = await deps.guest.importState();
-    if (journal && journal.to !== owner.uid) return;            // claimed by another account: never offered here
-    const [local, cloud] = await Promise.all([deps.guest.load('guest'), deps.cloud.load(owner.uid)]);
-    if (!same(epoch)) return;
+    const uid = owner.uid;
+    try {
+      if (!(await deps.guest.hasData())) { if (same(epoch)) set({ guestStatus: null }); return; }
+      const journal = await deps.guest.importState();
+      if (journal && journal.to !== uid) { if (same(epoch)) set({ guestStatus: { kind: 'claimed-by-other', uid } }); return; }
+      const [local, cloud] = await Promise.all([deps.guest.load('guest'), deps.cloud.load(uid)]);
+      if (!same(epoch)) return;
+      await offerFrom(local, cloud, journal, uid);
+    } catch (e) {
+      if (same(epoch)) set({ guestStatus: { kind: 'check-failed', uid } });
+      throw e;
+    }
+  }
+
+  async function offerFrom(local: StudentSnapshot, cloud: StudentSnapshot, journal: Awaited<ReturnType<GuestRepo['importState']>>, uid: string): Promise<void> {
     const im = buildImport(local, cloud, deps.today());
     const localPages = Object.keys(local.progress).length, localSurahs = Object.keys(local.surahs).length;
     const resume = journal?.phase === 'started';
-    if (!resume && !im.pages.length && !im.surahs.length && !im.plan) return; // nothing new to add
-    set({
+    if (!resume && !im.pages.length && !im.surahs.length && !im.plan) { set({ importOffer: null, guestStatus: { kind: 'already-in-account', uid } }); return; }
+    set({ guestStatus: { kind: 'offer', uid },
       importOffer: {
-        uid: owner.uid, resume,
+        uid, resume,
         pagesToAdd: im.pages.length, pagesAlreadyInAccount: localPages - im.pages.length,
         surahsToAdd: im.surahs.length, surahsAlreadyInAccount: localSurahs - im.surahs.length,
         planWillBeAdded: !!im.plan, accountHasPlan: !!cloud.plan,
@@ -140,7 +162,7 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
     async setOwner(next: Owner): Promise<void> {
       if (ownerKey(next) === ownerKey(state.owner)) return;
       snapOwner = null;
-      set({ owner: next, epoch: state.epoch + 1, snap: null, loadError: null, importOffer: null, importing: false, lastImport: null });
+      set({ owner: next, epoch: state.epoch + 1, snap: null, loadError: null, importOffer: null, importing: false, lastImport: null, guestStatus: null });
       await load();
       await computeOffer().catch(() => undefined);
     },
@@ -189,7 +211,7 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
         const r = await deps.cloud.importLocal(offer.uid, local, deps.today());
         await deps.guest.setImportState({ to: offer.uid, phase: 'committed', hash: guestDataHash(local), at: deps.today() });
         const fin = await finalize();
-        if (same(epoch)) { set({ importOffer: null, lastImport: r, guestArchived: fin === 'reset' }); await load(); }
+        if (same(epoch)) { set({ importOffer: null, lastImport: r, guestArchived: fin === 'reset', guestStatus: null }); await load(); }
         return r;
       } finally {
         inFlight = false;
@@ -207,8 +229,13 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
       if (j?.phase === 'started') await deps.guest.setImportState(null);
       await computeOffer().catch(() => undefined);
     },
-    /** Keep the guest progress on this device only (asked again next time an account signs in). */
-    declineImport(): void { set({ importOffer: null }); },
+    /** Keep the guest progress on this device only. It can be offered again with `checkGuestProgress`. */
+    declineImport(): void {
+      const o = state.owner;
+      set({ importOffer: null, guestStatus: o.kind === 'account' ? { kind: 'declined', uid: o.uid } : null });
+    },
+    /** Look again for guest progress to transfer (account screen button, or retry after 'check-failed'). */
+    async checkGuestProgress(): Promise<void> { await computeOffer(); },
   };
   return api;
 }
