@@ -56,7 +56,7 @@ A2=$(alarms); alarmdump 2-after-reboot
 [ "${A2:-0}" -gt "${A0:-0}" ] && rec "Reminders restored after reboot" PASS "$A2 alarm entries (baseline $A0)" || rec "Reminders restored after reboot" FAIL "$A2 alarm entries (baseline $A0)"
 if flow 12-after-reboot; then rec "App restart: plan and settings persist" PASS "flow 12"; else rec "App restart: plan and settings persist" FAIL "flow 12 (see log)"; fi
 # 7) The learner blocks notifications in Android Settings → the app explains, and reminders are cancelled.
-# (A shell `pm revoke` is not used: the notification service did not reflect it and the app still saw "granted".)
+# Maestro grants all permissions on launchApp by default, so flow 13 launches with notifications denied.
 adb shell am start -a android.settings.APP_NOTIFICATION_SETTINGS --es android.provider.extra.APP_PACKAGE "$PKG" >/dev/null 2>&1; sleep 3
 flow 13a-block-in-settings || true
 adb shell input keyevent KEYCODE_HOME

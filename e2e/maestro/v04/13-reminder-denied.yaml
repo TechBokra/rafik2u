@@ -1,7 +1,9 @@
 # v0.4.0 — notifications refused: the app explains how to allow them; nothing is scheduled.
 appId: com.techbokra.rafiq.dev
 ---
-- launchApp: { stopApp: true }
+- launchApp:
+    stopApp: true
+    permissions: { notifications: deny }   # Maestro grants every permission on launch unless told otherwise
 - extendedWaitUntil: { visible: { id: "nav-more" }, timeout: 60000 }
 - tapOn: { id: "nav-more" }
 - tapOn: { id: "more-settings" }
