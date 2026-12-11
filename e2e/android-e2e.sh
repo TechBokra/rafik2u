@@ -14,4 +14,5 @@ maestro test --env E2E_EMAIL="$E2E_EMAIL" --env E2E_PASSWORD="$E2E_PASSWORD" --t
 E2E_PHASE=android-check npx vitest run --reporter=verbose && cp results.json "$OUT/results-android-check.json"
 maestro test --env E2E_EMAIL="$E2E_EMAIL" --env E2E_PASSWORD="$E2E_PASSWORD" --test-output-dir "$OUT/flow2" maestro/02-after-web-change.yaml
 E2E_PHASE=android-check-2 npx vitest run --reporter=verbose && cp results.json "$OUT/results-android-check-2.json"
+maestro test --test-output-dir "$OUT/flow3" maestro/03-partial-extra.yaml
 FLOW_OK=1
