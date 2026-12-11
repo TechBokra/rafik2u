@@ -26,6 +26,7 @@ const MIN_RECORDING_MS = 800;
 // Recordings are kept per data owner (device guest or one account), so on a shared device one person's
 // recordings are never listed or played under another account. Folder: rafiq-recordings/<owner>/.
 let owner = 'guest';
+let permissionDeniedThisRun = false;
 const ownerDir = (o: string) => new Directory(Paths.document, 'rafiq-recordings', o.replace(/[^a-zA-Z0-9_-]/g, '_'));
 export function setRecordingOwner(o: string) {
   owner = o;
@@ -109,13 +110,13 @@ export function RecordPanel({ tag, onRecorded, beforeRecord }: { tag: string; on
       beforeRecord?.();
       try { player.pause(); } catch { /* nothing playing */ }
       let perm = await getRecordingPermissionsAsync();
-      if (!perm.granted) perm = await requestRecordingPermissionsAsync();
+      if (!perm.granted && !permissionDeniedThisRun && perm.canAskAgain) perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) {
-        setMsg(perm.canAskAgain
-          ? { tone: 'error', t: 'يحتاج التسجيل إذن الميكروفون. اضغط «سجّل» مرة أخرى واختر «السماح».' }
-          : { tone: 'error', t: 'إذن الميكروفون مرفوض. افتح إعدادات التطبيق واسمح بالميكروفون.', settings: true });
+        permissionDeniedThisRun = true;
+        setMsg({ tone: 'error', t: 'إذن الميكروفون غير متاح. افتح إعدادات التطبيق واسمح بالميكروفون إن أردت التسجيل.', settings: true });
         return;
       }
+      permissionDeniedThisRun = false;
       // Fix (1): after the permission dialog the app may not be active yet — wait instead of giving up.
       if (!(await waitUntilActive())) { setMsg({ tone: 'error', t: 'لم يبدأ التسجيل. اضغط «سجّل» مرة أخرى.' }); return; }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });

@@ -45,13 +45,17 @@ export function firestoreRepo(db: Firestore, client: 'web' = 'web'): CloudRepo {
     },
     async commitSession(uid, snap, today, input, sessionId): Promise<CommitResult> {
       if (!snap.plan) throw new Error('No plan');
-      const plan = snap.plan;
       const touchedSurahs = [...new Set([...(input.ayahs ?? []).map(x => x.surah), ...Object.keys(input.surahRatings ?? {}).map(Number)])];
       return runTransaction(db, async tx => {
         // 1. Idempotency: a retried submission finds its own session and stops.
         if ((await tx.get(doc(db, paths.sessions(uid), sessionId))).exists()) return { writes: null, duplicate: true };
         // 2. Fresh state for everything this session can touch (protects against stale snapshots / other devices).
         const daySnap = await tx.get(doc(db, paths.day(uid, today)));
+        const plan = planFromDoc((await tx.get(doc(db, paths.plan(uid)))).data() as Record<string, unknown> | undefined);
+        if (!plan) throw new Error('not today: no current plan');
+        const previous = daySnap.exists() ? daySnap.data() as DayDoc : undefined;
+        if (previous?.lastSessionId !== snap.days.find(d => d.date === today)?.lastSessionId) throw new Error('not today: progress changed on another device');
+        if (input.extra && previous?.completed === false) throw new Error('not today: complete the assigned ward first');
         const fresh: Record<number, PageProgress> = { ...snap.progress };
         const touchedPages = new Set([...input.memorized, ...Object.keys(input.ratings).map(Number)]);
         // Ayah work can complete pages: read every page those segments touch.

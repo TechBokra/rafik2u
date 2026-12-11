@@ -13,38 +13,49 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const audio = useRef<HTMLAudioElement | null>(null);
   const [state, dispatch] = useReducer(queueReducer, undefined, initialQueue);
   const [label, setLabel] = useState('');
-  const loaded = useRef<{ index: number; url: string } | null>(null);
+  const { canListen } = useStore();
+  useEffect(() => { if (!canListen) { audio.current?.pause(); dispatch({ type: 'stop' }); } }, [canListen]);
   const timer = useRef<number | null>(null);
 
   useEffect(() => {
-    const a = new Audio(); a.preload = 'auto'; audio.current = a;
-    const onPlaying = () => { if (timer.current) clearTimeout(timer.current); dispatch({ type: 'started' }); };
-    const onEnded = () => dispatch({ type: 'finished' });
-    const onError = () => dispatch({ type: 'failed', message: navigator.onLine ? 'media error' : 'offline' });
-    a.addEventListener('playing', onPlaying); a.addEventListener('ended', onEnded); a.addEventListener('error', onError);
     const onHide = () => { if (document.hidden) dispatch({ type: 'interrupted' }); };
     document.addEventListener('visibilitychange', onHide);
-    return () => { a.pause(); a.removeEventListener('playing', onPlaying); a.removeEventListener('ended', onEnded); a.removeEventListener('error', onError); document.removeEventListener('visibilitychange', onHide); };
+    return () => document.removeEventListener('visibilitychange', onHide);
   }, []);
 
+  // One HTMLAudioElement per queue occurrence. Late events and promises from a retired
+  // element cannot alter the current ayah, including repeated files with the same URL.
   useEffect(() => {
-    const a = audio.current, it = currentItem(state);
-    if (!a || state.status !== 'loading' || !it) return;
-    const was = loaded.current;
-    if (state.retries > 0 || !was || was.url !== it.url) { a.src = it.url; a.load(); }
-    else if (!(was.index === state.index && a.currentTime > 0 && !a.ended)) a.currentTime = 0;
-    loaded.current = { index: state.index, url: it.url };
-    a.play().catch(e => { if ((e as DOMException).name !== 'AbortError') dispatch({ type: 'failed', message: String(e) }); });
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => dispatch({ type: 'failed', message: 'timeout' }), 20000);
-    return () => { if (timer.current) clearTimeout(timer.current); };
-  }, [state.status, state.index, state.retries]);
+    const it = currentItem(state);
+    if (state.status !== 'loading' || !it) return;
+    const generation = state.generation;
+    const a = new Audio(); a.preload = 'auto'; audio.current = a;
+    const started = () => dispatch({ type: 'started', generation });
+    const ended = () => dispatch({ type: 'finished', generation });
+    const failed = () => dispatch({ type: 'failed', generation, message: navigator.onLine ? 'media error' : 'offline' });
+    a.addEventListener('playing', started); a.addEventListener('ended', ended); a.addEventListener('error', failed);
+    a.src = it.url;
+    return () => {
+      audio.current = null;
+      a.removeEventListener('playing', started); a.removeEventListener('ended', ended); a.removeEventListener('error', failed);
+      a.pause(); a.removeAttribute('src'); a.load();
+    };
+  }, [state.generation]);
 
-  useEffect(() => { if (['paused', 'idle', 'ended', 'error'].includes(state.status)) audio.current?.pause(); }, [state.status]);
+  useEffect(() => {
+    const a = audio.current;
+    if (state.status === 'loading' && a) {
+      const generation = state.generation;
+      timer.current = window.setTimeout(() => dispatch({ type: 'failed', generation, message: 'timeout' }), 20000);
+      a.play().catch(e => { if (audio.current === a && (e as DOMException).name !== 'AbortError') dispatch({ type: 'failed', generation, message: String(e) }); });
+      return () => { if (timer.current) clearTimeout(timer.current); };
+    }
+    if (['paused', 'idle', 'ended', 'error'].includes(state.status)) a?.pause();
+  }, [state.status, state.generation]);
 
   const api: PlayerApi = {
-    state, item: currentItem(state), label,
-    play: useCallback((items: PlayItem[], l: string) => { setLabel(l); loaded.current = null; dispatch({ type: 'load', items }); }, []),
+    state, item: state.status === 'playing' ? currentItem(state) : null, label,
+    play: useCallback((items: PlayItem[], l: string) => { setLabel(l); audio.current?.pause(); dispatch({ type: 'load', items }); }, []),
     toggle: () => dispatch(state.status === 'playing' || state.status === 'loading' ? { type: 'pause' } : { type: 'play' }),
     stop: () => dispatch({ type: 'stop' }),
     retry: () => dispatch({ type: 'retry' }),

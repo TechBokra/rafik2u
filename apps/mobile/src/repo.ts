@@ -45,7 +45,6 @@ export function firestoreRepo(): CloudRepo {
     },
     async commitSession(uid, snap, today, input, sessionId) {
       if (!snap.plan) throw new Error('No plan');
-      const plan = snap.plan;
       const { db } = clients();
       const touchedPages = new Set([...input.memorized, ...Object.keys(input.ratings).map(Number)]);
       for (const x of input.ayahs ?? []) for (let a = x.from; a <= x.to; a++) touchedPages.add(pageOfId(ayahIdOf(x.surah, a)));
@@ -53,6 +52,11 @@ export function firestoreRepo(): CloudRepo {
       return runTransaction(db, async tx => {
         if ((await tx.get(doc(db, paths.sessions(uid), sessionId))).exists()) return { writes: null, duplicate: true };
         const daySnap = await tx.get(doc(db, paths.day(uid, today)));
+        const plan = planFromDoc((await tx.get(doc(db, paths.plan(uid)))).data() as Record<string, unknown> | undefined);
+        if (!plan) throw new Error('not today: no current plan');
+        const previous = daySnap.exists() ? daySnap.data() as DayDoc : undefined;
+        if (previous?.lastSessionId !== snap.days.find(d => d.date === today)?.lastSessionId) throw new Error('not today: progress changed on another device');
+        if (input.extra && previous?.completed === false) throw new Error('not today: complete the assigned ward first');
         const fresh: Record<number, PageProgress> = { ...snap.progress };
         for (const p of touchedPages) {
           const ps = await tx.get(doc(db, paths.page(uid, p)));

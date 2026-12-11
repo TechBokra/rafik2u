@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { localToday } from '@rafiq/core';
 import { Brand, ensureQuran } from '@rafiq/web-shared';
 import { useStore } from './store';
 import { usePlayer } from './media';
@@ -13,6 +14,20 @@ export function App() {
   const [quran, setQuran] = useState(false);
   const [tab, setTab] = useState<Tab>('today');
   const [inSession, setInSession] = useState(false);
+  const [extraSession, setExtraSession] = useState(false);
+  const [day, setDay] = useState(localToday);
+  const lastDay = useRef(day);
+  useEffect(() => {
+    const refresh = () => setDay(localToday());
+    const timer = window.setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('focus', refresh); };
+  }, []);
+  useEffect(() => {
+    if (day === lastDay.current) return;
+    lastDay.current = day; setInSession(false); player.stop(); window.scrollTo(0, 0); void st.reload();
+  }, [day]);
   const [accountFirst, setAccountFirst] = useState(false);
   const [moreSub, setMoreSub] = useState<Sub>(null);
   useEffect(() => { void ensureQuran().then(() => setQuran(true)); }, []);
@@ -28,7 +43,7 @@ export function App() {
   else if (tab === 'mushaf') body = <Mushaf />;
   else if (tab === 'progress') body = <Progress openPage={openPage} />;
   else if (tab === 'more') body = <More sub={moreSub} setSub={setMoreSub} />;
-  else body = inSession ? <Session close={() => setInSession(false)} /> : <Home start={() => setInSession(true)} />;
+  else body = inSession ? <Session initialExtra={extraSession} close={() => setInSession(false)} /> : <Home start={extra => { setExtraSession(!!extra); setInSession(true); window.scrollTo(0, 0); }} />;
 
   return <div className="rq-app">
     <header className="rq-top"><div className="rq-top__inner">

@@ -58,8 +58,10 @@ export function Onboarding({ haveAccount }: { haveAccount?: () => void }) {
     {step === 2 && <>
       <Title sub="ابدأ بقليل تداوم عليه">كم تحفظ كل يوم؟</Title>
       <AmountPicker plan={plan} set={set} />
-      <Body bold>أيام الحفظ</Body>
+      <Body bold>أيام الحفظ ({arNum(plan.studyDays.length)} من ٧)</Body>
       <DaysPicker plan={plan} set={set} />
+      <Btn small kind="ghost" title="كل أيام الأسبوع" onPress={() => set({ studyDays: [0, 1, 2, 3, 4, 5, 6] })} />
+      <Notice>اختيارك الحالي: {plan.unit === 'ayah' ? `${arNum(plan.newAyahsPerDay)} آيات` : `${arNum(plan.newPagesPerDay)} صفحة`} في أيام الحفظ.</Notice>
       {validatePlan(plan).map(e => <Notice key={e} tone="error">{e}</Notice>)}
       <Row><Btn small title="→ رجوع" onPress={() => setStep(1)} /><Btn testID="ob-next" kind="primary" title="التالي" disabled={validatePlan(plan).length > 0} onPress={() => setStep(3)} /></Row>
     </>}

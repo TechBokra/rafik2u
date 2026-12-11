@@ -13,7 +13,7 @@
  * Recordings and guest data never reach Firestore unless the guest signs in (then only progress is imported).
  */
 import {
-  buildDailyTasks, isDayComplete, memorizePage, pageCompleteByAyahs, reviewPage, reviewSurah, segmentSize,
+  buildDailyTasks, buildExtraMemorizationTasks, isDayComplete, memorizePage, pageCompleteByAyahs, reviewPage, reviewSurah, segmentSize,
   type AyahSegment, type DailyTasks, type MemorizationPlan, type PageProgress, type Rating, type SurahProgress,
 } from './memorization';
 import { ayahIdOf, pageOfId, SURAH_AYAH_COUNTS } from './quranIndex';
@@ -57,6 +57,8 @@ export type PageWrite = PageProgress & { lastSessionId: string | null; updatedAt
 export type SurahWrite = SurahProgress & { lastSessionId: string | null; updatedAt: Server };
 
 export interface SessionInput {
+  /** Explicit opt-in; validated against fresh progress after the assigned ward is completed. */
+  extra?: boolean;
   /** Pages from today's newPages the student confirms as memorized (page mode). */
   memorized: number[];
   /** Self-ratings for review pages (recent + far). */
@@ -96,7 +98,9 @@ export function buildSessionWrites(
   if (!isValidSessionId(sessionId)) throw new Error('Invalid session id');
   const tasks: DailyTasks = buildDailyTasks(plan, progress, today, surahs);
   const reviewable = new Set([...tasks.recentReview, ...tasks.farReview]);
-  const allowedNew = new Set(tasks.newPages);
+  if (input.extra && (Object.keys(input.ratings).length || Object.keys(input.surahRatings ?? {}).length)) throw new Error('Extra memorization must be saved separately from review');
+  const offeredNew = input.extra ? buildExtraMemorizationTasks(plan, progress, today, surahs) : tasks;
+  const allowedNew = new Set(offeredNew.newPages);
   const memorizedIn = [...new Set(input.memorized)];
   for (const p of memorizedIn) if (!allowedNew.has(p)) throw new Error(`Page ${p} is not a new page for today`);
   const ratingEntries = Object.entries(input.ratings).map(([k, v]) => [Number(k), v] as const);
@@ -107,7 +111,7 @@ export function buildSessionWrites(
 
   const segs: AyahSegment[] = [];
   for (const x of input.ayahs ?? []) {
-    const offered = tasks.newAyahs.find(o => o.surah === x.surah);
+    const offered = offeredNew.newAyahs.find(o => o.surah === x.surah);
     if (!offered || x.from !== offered.from || x.to < x.from || x.to > offered.to) throw new Error(`Ayahs ${x.surah}:${x.from}-${x.to} are not today's new ayahs`);
     if (segs.some(o => o.surah === x.surah)) throw new Error('Duplicate surah segment');
     segs.push({ surah: x.surah, from: x.from, to: x.to });

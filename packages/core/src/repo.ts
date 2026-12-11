@@ -8,7 +8,7 @@
 import { inventoryPages, type MemorizationPlan, type PageProgress, type SurahProgress } from './memorization';
 import { buildSessionWrites, type SessionInput, type SessionWrites } from './studentData';
 
-export interface DayDoc { date: string; newDone: number; reviewDone: number; newAyahsDone?: number; completed: boolean }
+export interface DayDoc { date: string; newDone: number; reviewDone: number; newAyahsDone?: number; completed: boolean; lastSessionId?: string }
 export interface SessionDoc { id: string; date: string; newPages: number[]; newAyahs?: { surah: number; from: number; to: number }[]; ratings: Record<string, string>; surahRatings?: Record<string, string>; client: string }
 export interface StudentSnapshot {
   plan: MemorizationPlan | null;

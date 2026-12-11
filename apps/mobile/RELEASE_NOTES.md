@@ -3,6 +3,13 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.3.3 — Founder device feedback (RAFIQ-12)
+- Isolated audio occurrences; reject late status/error/finish callbacks, highlight only confirmed playback.
+- Clearer partial memorization and next-day revision; refresh the ward across midnight and app resume.
+- Optional extra practice after completing the ward, without changing the saved daily target.
+- Avoid repeated microphone permission requests after denial; explicit Settings recovery.
+- Keep account/guest progress, existing app identity and signing unchanged. No Android Google login claim yet.
+
 ## 0.3.2 — تثبيت إضافي (development)
 - Review of ayahs: when a fully reviewed page sits between memorized ayahs of the same surah, the surah review now lists the exact ranges (e.g. «البقرة ١–٥، البقرة ١٧–٢٤») and never repeats the ayahs of that page.
 - Moving device progress into an account is now resumable and safe: if the connection drops, nothing is lost, the progress is never offered to a different account, and the next sign-in to the same account offers «إكمال النقل». If you keep practising without an account while a move is running, that new work is kept.
