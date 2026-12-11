@@ -7,7 +7,7 @@ import {
   canPlayAudio, createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday, setAudioListenerAllowed,
   type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
 } from '@rafiq/core';
-import { browserKV, firestoreRepo, getFirebaseClients } from '@rafiq/web-shared';
+import { browserKV, firestoreRepo, getFirebaseClients, GOOGLE_ERRORS_AR, signInGoogle } from '@rafiq/web-shared';
 
 /**
  * Learner state for the web portal — same model as the Android app:
@@ -34,6 +34,7 @@ interface Store {
   /** Owner key for data kept only in this tab (e.g. recordings): 'guest' or 'u:<uid>'. */
   ownerKey: string;
   signIn(email: string, password: string): Promise<void>;
+  signInWithGoogle(): Promise<void>;
   signUp(email: string, password: string, name: string): Promise<void>;
   resetPassword(email: string): Promise<void>;
   saveName(name: string): Promise<void>;
@@ -74,10 +75,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!auth || !db) return;
     return onIdTokenChanged(auth, async u => {
       if (!u) { setAudioListenerAllowed(false); setCanListen(canPlayAudio()); setAccount({ kind: 'guest' }); setAuthReady(true); return; }
-      try { const c = (await u.getIdTokenResult()).claims; setAudioListenerAllowed(c.tester === true || c.admin === true); } catch { setAudioListenerAllowed(false); }
-      setCanListen(canPlayAudio());
+      let allowed = false;
+      try { const c = (await u.getIdTokenResult()).claims; allowed = c.tester === true || c.admin === true; } catch { /* deny */ }
       let name = u.displayName;
       try { name = ((await getDoc(doc(db, 'users', u.uid))).data()?.displayName as string) ?? name; } catch { /* no profile yet */ }
+      if (auth.currentUser?.uid !== u.uid) return;
+      setAudioListenerAllowed(allowed); setCanListen(canPlayAudio());
       setAccount({ kind: 'account', uid: u.uid, email: u.email, displayName: name });
       setAuthReady(true);
     });
@@ -93,6 +96,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     ownerKey: ownerUid === null ? 'none' : ownerUid === 'guest' ? 'guest' : `u:${ownerUid}`,
     setPrefs: p => setPrefsState(prev => { const next = { ...prev, ...p }; try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* */ } return next; }),
     async signIn(email, password) { await signInWithEmailAndPassword(need().auth, email.trim(), password); },
+    async signInWithGoogle() { const { auth: a, db: d } = need(); await signInGoogle(a, d); },
     async signUp(email, password, name) {
       const { auth: a, db: d } = need();
       const cred = await createUserWithEmailAndPassword(a, email.trim(), password);
@@ -116,6 +120,7 @@ export function useStore() { const c = useContext(Ctx); if (!c) throw new Error(
 export function errorAr(err: unknown): string {
   const code = (err as { code?: string })?.code ?? '';
   const map: Record<string, string> = {
+    ...GOOGLE_ERRORS_AR,
     'auth/invalid-credential': 'البريد أو كلمة المرور غير صحيحة.', 'auth/wrong-password': 'البريد أو كلمة المرور غير صحيحة.',
     'auth/user-not-found': 'البريد أو كلمة المرور غير صحيحة.', 'auth/email-already-in-use': 'هذا البريد مسجّل مسبقًا. جرّب تسجيل الدخول.',
     'auth/weak-password': 'كلمة المرور ضعيفة (٨ أحرف على الأقل).', 'auth/invalid-email': 'صيغة البريد غير صحيحة.',
