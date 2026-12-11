@@ -1,0 +1,7 @@
+# v0.4.0 — the learner turns Rafiq's notifications off in Android Settings (the script opens the app's notification page).
+appId: com.android.settings
+---
+- extendedWaitUntil: { visible: { id: ".*switch_widget.*" }, timeout: 15000 }
+- takeScreenshot: v4-13a-settings-before
+- tapOn: { id: ".*switch_widget.*", index: 0 }
+- takeScreenshot: v4-13a-settings-after
