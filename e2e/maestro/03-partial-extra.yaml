@@ -27,7 +27,7 @@ appId: com.techbokra.rafiq.dev
 - tapOn: { id: "confirm-up-to-3" }
 - scrollUntilVisible: { element: { id: "confirm-memorized" } }
 - tapOn: { id: "confirm-memorized" }
-- extendedWaitUntil: { visible: "ممتاز.*", timeout: 30000 }
+- extendedWaitUntil: { visible: "أحسنت! حُفظ تقدّمك.", timeout: 30000 }
 - takeScreenshot: v3-18-partial-saved
 - assertNotVisible: { id: "continue-extra" }
 - repeat:
@@ -51,7 +51,7 @@ appId: com.techbokra.rafiq.dev
       - tapOn: { id: "step-next" }
 - scrollUntilVisible: { element: { id: "confirm-memorized" } }
 - tapOn: { id: "confirm-memorized" }
-- extendedWaitUntil: { visible: "ممتاز.*", timeout: 30000 }
+- extendedWaitUntil: { visible: "أحسنت! حُفظ تقدّمك.", timeout: 30000 }
 - takeScreenshot: v3-20-extra-saved
 - scrollUntilVisible:
     element: { id: "back" }
