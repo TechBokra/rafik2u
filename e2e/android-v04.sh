@@ -65,7 +65,7 @@ sleep 2; A3=$(alarms); alarmdump 3-denied
 # Diagnostics in the job log (CI artifacts are not always retrievable).
 { echo "::group::diagnostics: alarms and JS log"; for f in "$OUT"/alarms-*.txt; do echo "== $(basename "$f") ($(wc -l < "$f") lines)"; head -12 "$f"; done
   echo "== notifications policy"; adb shell dumpsys notification | tr -d '\r' | grep -m5 -i "$PKG"
-  echo "== ReactNativeJS (last 40)"; adb logcat -d -s ReactNativeJS:V | tail -40; echo "::endgroup::"; } || true
+  echo "== ReactNativeJS (last 40)"; adb logcat -d -s ReactNativeJS:V | grep -E "reminders|Error|Warn|rejection" | tail -40; echo "::endgroup::"; } || true
 [ "${A3:-0}" -lt "${A2:-0}" ] && [ "${A3:-0}" -le "${A0:-0}" ] && rec "Reminders cancelled without permission" PASS "$A2 → $A3 alarm entries (baseline $A0)" || rec "Reminders cancelled without permission" FAIL "$A2 → $A3 alarm entries (baseline $A0)"
 
 cat "$RES"

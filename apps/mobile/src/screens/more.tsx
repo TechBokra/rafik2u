@@ -241,10 +241,18 @@ function ListeningRemindersScreen({ back }: { back: () => void }) {
       <Row><Toggle testID="reminder-toggle" title={r.enabled ? 'التذكير مفعّل' : 'التذكير متوقف'} selected={r.enabled} onPress={async () => {
         setMsg(null);
         if (r.enabled) { await setReminder({ enabled: false }); return; }
-        const { requestReminderPermission } = await import('../reminders');
-        const p = await requestReminderPermission();
-        if (p === 'granted') await setReminder({ enabled: true });
-        else setMsg('لم يُسمح بالإشعارات. يمكنك السماح بها من إعدادات الهاتف ← التطبيقات ← رفيق ← الإشعارات، ثم المحاولة مجددًا.');
+        const denied = 'لم يُسمح بالإشعارات. يمكنك السماح بها من إعدادات الهاتف ← التطبيقات ← رفيق ← الإشعارات، ثم المحاولة مجددًا.';
+        try {
+          const { requestReminderPermission } = await import('../reminders');
+          const p = await requestReminderPermission();
+          console.log(`[reminders] permission request → ${p}`);
+          if (p === 'granted') await setReminder({ enabled: true });
+          else setMsg(denied);
+        } catch (e) {
+          // Never fail silently: without permission the reminder stays off and the learner is told why.
+          console.warn('[reminders] permission request failed', String(e));
+          setMsg(denied);
+        }
       }} /></Row>
       {r.enabled && <Row>
         <Muted>الوقت:</Muted>
