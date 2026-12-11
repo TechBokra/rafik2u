@@ -1,6 +1,6 @@
 <section class="band"><div class="wrap">
 <h1>سياسة الخصوصية</h1>
-<p class="muted">آخر تحديث: <span class="blank">تاريخ النشر</span> · تنطبق على تطبيق رفيق لأندرويد وعلى نسخة الويب.</p>
+<p class="muted">آخر تحديث: {{effectiveDate}} · تنطبق على تطبيق رفيق لأندرويد وعلى نسخة الويب.</p>
 
 <div class="leaf note">
 <b>باختصار:</b> يمكنك استخدام رفيق دون حساب، فيبقى كل شيء على جهازك. إن أنشأت حسابًا نحفظ خطتك وتقدّمك لتتزامن بين أجهزتك.
@@ -13,7 +13,7 @@
 
 <div class="leaf">
 <h2>من نحن</h2>
-<p>رفيق مبادرة مجانية غير ربحية تطوّرها وتشغّلها <b>Tech Bokra</b> (<span class="blank">الاسم القانوني والعنوان</span>)، وهي المسؤولة عن البيانات الموصوفة هنا. للتواصل في شؤون الخصوصية: <span class="blank">بريد الخصوصية المعتمد</span>.</p>
+<p>رفيق مبادرة تعليمية مجانية ذات أثر مجتمعي، انطلقت من فكرة الأستاذ عمر، وتطوّرها وتدعمها <b>Tech Bokra</b> ({{legalName}}، {{address}})، وهي المسؤولة عن البيانات الموصوفة هنا. للتواصل في شؤون الخصوصية: {{privacyEmail}}.</p>
 </div>
 
 <div class="leaf">
@@ -34,7 +34,7 @@
 <tbody>
 <tr><td>البريد الإلكتروني وكلمة المرور</td><td>تسجيل الدخول واستعادة كلمة المرور</td><td>خدمة Firebase Authentication. كلمة المرور لا نراها، وتحفظها Google بصيغة مشفّرة غير قابلة للاسترجاع.</td></tr>
 <tr><td>الاسم الظاهر (إن أدخلته) وتاريخ إنشاء الحساب</td><td>عرضه داخل التطبيق</td><td>Cloud Firestore</td></tr>
-<tr><td>خطة الحفظ، والصفحات والسور المحفوظة، ومواعيد المراجعة، وسجل الجلسات (التاريخ، والآيات، وتقييمك لنفسك، ونوع الجهاز: أندرويد أو ويب)</td><td>مزامنة تقدّمك بين أجهزتك</td><td>Cloud Firestore، في منطقة <span class="blank">منطقة الخوادم للإصدار العام</span></td></tr>
+<tr><td>خطة الحفظ، والصفحات والسور المحفوظة، ومواعيد المراجعة، وسجل الجلسات (التاريخ، والآيات، وتقييمك لنفسك، ونوع الجهاز: أندرويد أو ويب)</td><td>مزامنة تقدّمك بين أجهزتك</td><td>Cloud Firestore، في منطقة {{serverRegion}}</td></tr>
 </tbody></table></div>
 <p>لا يطّلع على بيانات حسابك غيرك. قواعد الحماية في قاعدة البيانات ترفض أي وصول من حساب آخر.</p>
 <p>تنقل حسابك تقدّمك المحلي إليه <b>فقط إذا وافقت صراحةً</b>، ولا يُستبدل ما في حسابك أبدًا.</p>
@@ -80,14 +80,24 @@
 
 <div class="leaf">
 <h2>٧. مدة الاحتفاظ وحذف الحساب</h2>
-<p>نحتفظ ببيانات الحساب ما دام الحساب قائمًا.</p>
-<p>يمكنك طلب حذف حسابك وكل بياناته من <a href="support.html">صفحة الدعم</a>، وننفّذ الطلب خلال <span class="blank">المدة المعتمدة، مثلًا ٣٠ يومًا</span>. سنضيف قبل الإصدار العام زرًا لحذف الحساب من داخل التطبيق.</p>
+<p>نحتفظ ببيانات الحساب ما دام الحساب قائمًا. يمكنك حذف حسابك وكل بياناته بنفسك في أي وقت:</p>
+<ul>
+<li><b>من التطبيق:</b> «المزيد ← حذف الحساب».</li>
+<li><b>من الويب.</b></li>
+<li><b>بطلب موثَّق بالبريد</b> إن تعذّر عليك الدخول.</li>
+</ul>
+<p>التفاصيل في <a href="delete-account.html">صفحة حذف الحساب</a>.</p>
+<p>عند الحذف:</p>
+<ul>
+<li>تُحذف خطتك وتقدّمك وسجل جلساتك وحسابك نفسه فورًا.</li>
+<li>يبقى أثر تقني مؤقت لا يحمل اسمًا ولا بريدًا: تاريخ طلب الحذف مرتبطًا بمعرّف الحساب. هو يمنع أي جهاز آخر من إعادة إنشاء البيانات، ويُزال خلال {{deletionDays}}.</li>
+</ul>
 </div>
 
 <div class="leaf">
 <h2>٨. حقوقك</h2>
 <p>لك أن تطلب نسخة من بياناتك، أو تصحيحها، أو حذفها، وفق القوانين المعمول بها، ومنها قانون حماية البيانات الشخصية المصري رقم ١٥١ لسنة ٢٠٢٠.</p>
-<p>للحسابات: <span class="blank">الحد الأدنى للعمر أو اشتراط موافقة وليّ الأمر — قرار المالك بعد مراجعة قانونية</span>. استخدام رفيق دون حساب لا يتطلب أي بيانات شخصية.</p>
+<p>للحسابات: {{minAge}}. استخدام رفيق دون حساب لا يتطلب أي بيانات شخصية.</p>
 </div>
 
 <div class="leaf">
@@ -104,8 +114,8 @@
 <li><b>Recitation audio</b> is streamed directly from the hosts listed on the Sources page, which see your IP address.</li>
 <li><b>We do not use:</b> analytics, advertising, tracking, location or data sales.</li>
 <li><b>Reminders</b> are local notifications.</li>
-<li><b>Account deletion:</b> request it via the Support page.</li>
-<li><b>Controller:</b> Tech Bokra.</li>
+<li><b>Account deletion:</b> in the app (More → Delete account), on the web, or by a verified email request. Details are on the Delete account page.</li>
+<li><b>About Rafiq:</b> a free educational social-impact initiative originating from Omar's idea, developed and supported by Tech Bokra.</li>
 </ul>
 </div>
 </div></section>
