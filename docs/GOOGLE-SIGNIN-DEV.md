@@ -2,9 +2,10 @@
 
 Google sign-in was enabled for the development Firebase project. Password sign-in remains available. The web learner and admin portals use the same Firebase Google popup helper. New profiles are created transactionally only if missing; existing profiles, deletion tombstones, and progress are never replaced. Admin and tester permissions remain server-granted custom claims. No individual tester identities are committed to the public repository.
 
-## Acceptance before integration/deployment
+## Acceptance for development deployment (not production)
 
-- Build and typecheck both portals; verify existing email/password sign-in and guest workflows.
+- Build and typecheck both portals before merging to the integration branch. CI run 48769604392 succeeded.
+- Verify existing email/password sign-in and guest workflows after dev deployment, before accepting this feature.
 - Test Google sign-in with an existing Gmail/password learner: confirm the original Firebase UID, memorization progress, and no duplicate profile. Test a new Google learner, sign-out, selecting another Google account, cancellation and pop-up blocking.
 - Confirm authorized domains for both Hosting sites. Test a learner cannot access admin and the authorized admin can sign in with the original server claim.
 - Confirm the explicit guest import still asks for permission and account switching cannot see previous-account data. Tester-only audio gate must remain unchanged.
