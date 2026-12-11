@@ -11,9 +11,13 @@ RES="$OUT/v04-results.md"; echo "| Check | Result | Evidence |" > "$RES"; echo "
 FAILS=0
 rec() { echo "| $1 | $2 | $3 |" >> "$RES"; [ "$2" = PASS ] || FAILS=$((FAILS+1)); echo "[$2] $1 — $3"; }
 flow() { maestro test --test-output-dir "$OUT/$1" "maestro/v04/$1.yaml" > "$OUT/$1.log" 2>&1; }
-mstate() { adb shell dumpsys media_session | tr -d '\r' | awk -v p="$PKG" '$0 ~ "package="p {f=1} f && /PlaybackState \{state=/ {match($0,/state=[0-9]+/); print substr($0,RSTART+6,RLENGTH-6); exit}'; }
+mstate() { adb shell dumpsys media_session | tr -d '\r' | awk -v p="$PKG" '$0 ~ "package="p {f=1} f && /PlaybackState \{state=/ {s=$0; sub(/.*PlaybackState \{state=/,"",s); match(s,/[0-9]+/); print substr(s,RSTART,RLENGTH); exit}'; }
+# Android 14 prints state=PLAYING(3); older releases print state=3 — both yield the number.
 mtitle() { adb shell dumpsys media_session | tr -d '\r' | awk -v p="$PKG" '$0 ~ "package="p {f=1} f && /description=/ {print; exit}' | sed 's/^ *//' | cut -c1-120; }
 alarms() { adb shell dumpsys alarm | tr -d '\r' | grep -c "$PKG" || true; }
+# The package also owns unrelated alarms (WorkManager etc.), so reminders are judged against a baseline taken
+# with reminders off; every dump is kept as evidence.
+alarmdump() { adb shell dumpsys alarm | tr -d '\r' | grep -A3 "$PKG" > "$OUT/alarms-$1.txt" || true; }
 fg() { adb shell dumpsys activity services "$PKG" | tr -d '\r' | grep -m1 -oE "isForeground=(true|false)" || echo "isForeground=?"; }
 
 adb install -r "$APK" >/dev/null && rec "Install preview APK" PASS "$(basename "$APK")"
@@ -38,23 +42,26 @@ adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 2
 adb exec-out screencap -p > "$OUT/v4-10b-after-lock.png" 2>/dev/null || true
 adb shell cmd media_session dispatch pause >/dev/null 2>&1
 
-# 5) Reminders on → alarms scheduled
+# 5) Reminders on → alarms scheduled (judged against the baseline with reminders off)
+A0=$(alarms); alarmdump 0-baseline
 if flow 11-reminder-on; then rec "Reminder enabled with permission" PASS "flow 11"; else rec "Reminder enabled with permission" FAIL "flow 11 (see log)"; fi
-sleep 3; A1=$(alarms)
-[ "${A1:-0}" -gt 0 ] && rec "Local reminders scheduled (AlarmManager)" PASS "$A1 alarm entries for $PKG" || rec "Local reminders scheduled" FAIL "0 alarm entries"
+sleep 3; A1=$(alarms); alarmdump 1-enabled
+[ "${A1:-0}" -gt "${A0:-0}" ] && rec "Local reminders scheduled (AlarmManager)" PASS "$A0 → $A1 alarm entries for $PKG" || rec "Local reminders scheduled" FAIL "$A0 → $A1 alarm entries (no increase)"
 # 6) Reboot → reminders restored, app state persists
 adb reboot; adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 3; done; sleep 25
 adb shell wm dismiss-keyguard >/dev/null 2>&1; adb shell input keyevent KEYCODE_WAKEUP
-A2=$(alarms)
-[ "${A2:-0}" -gt 0 ] && rec "Reminders restored after reboot" PASS "$A2 alarm entries" || rec "Reminders restored after reboot" FAIL "0 alarm entries"
+A2=$(alarms); alarmdump 2-after-reboot
+[ "${A2:-0}" -gt "${A0:-0}" ] && rec "Reminders restored after reboot" PASS "$A2 alarm entries (baseline $A0)" || rec "Reminders restored after reboot" FAIL "$A2 alarm entries (baseline $A0)"
 if flow 12-after-reboot; then rec "App restart: plan and settings persist" PASS "flow 12"; else rec "App restart: plan and settings persist" FAIL "flow 12 (see log)"; fi
-# 7) Notifications refused → guidance, nothing scheduled
-adb shell pm revoke "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
-adb shell pm clear-permission-flags "$PKG" android.permission.POST_NOTIFICATIONS user-set user-fixed >/dev/null 2>&1
-if flow 13-reminder-denied; then rec "Notifications denied → guidance shown" PASS "flow 13"; else rec "Notifications denied → guidance shown" FAIL "flow 13 (see log)"; fi
-sleep 2; A3=$(alarms)
-[ "${A3:-0}" -eq 0 ] && rec "No reminders scheduled without permission" PASS "0 alarm entries" || rec "No reminders scheduled without permission" FAIL "$A3 alarm entries"
+# 7) Notifications refused permanently ("Don't ask again") → guidance shown, reminders cancelled.
+# user-fixed makes the request return "denied" without a dialog, so the check does not depend on dialog wording.
+adb shell pm revoke "$PKG" android.permission.POST_NOTIFICATIONS 2>&1 | tee -a "$OUT/permission.txt"
+adb shell pm set-permission-flags "$PKG" android.permission.POST_NOTIFICATIONS user-set user-fixed 2>&1 | tee -a "$OUT/permission.txt"
+PERM=$(adb shell dumpsys package "$PKG" | tr -d '\r' | grep -m1 "POST_NOTIFICATIONS: granted" | sed 's/^ *//'); echo "$PERM" >> "$OUT/permission.txt"
+if flow 13-reminder-denied; then rec "Notifications denied → guidance shown" PASS "flow 13; $PERM"; else rec "Notifications denied → guidance shown" FAIL "flow 13 (see log); $PERM"; fi
+sleep 2; A3=$(alarms); alarmdump 3-denied
+[ "${A3:-0}" -lt "${A2:-0}" ] && [ "${A3:-0}" -le "${A0:-0}" ] && rec "Reminders cancelled without permission" PASS "$A2 → $A3 alarm entries (baseline $A0)" || rec "Reminders cancelled without permission" FAIL "$A2 → $A3 alarm entries (baseline $A0)"
 
 cat "$RES"
 for f in "$OUT"/*.log; do echo "::group::$(basename "$f")"; tail -30 "$f"; echo "::endgroup::"; done
