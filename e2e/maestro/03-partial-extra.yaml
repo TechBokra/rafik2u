@@ -51,7 +51,7 @@ appId: com.techbokra.rafiq.dev
       - tapOn: { id: "step-next" }
 - scrollUntilVisible: { element: { id: "confirm-memorized" } }
 - tapOn: { id: "confirm-memorized" }
-- extendedWaitUntil: { visible: "أحسنت! حُفظ تقدّمك.", timeout: 30000 }
+- extendedWaitUntil: { visible: "أتممت الحفظ الجديد لهذا اليوم ✓", timeout: 30000 }
 - takeScreenshot: v3-20-extra-saved
 - scrollUntilVisible:
     element: { id: "back" }
