@@ -14,7 +14,7 @@ appId: com.techbokra.rafiq.dev
 - extendedWaitUntil: { visible: { id: "start-today" }, timeout: 30000 }
 - tapOn: { id: "start-today" }
 - extendedWaitUntil: { visible: { id: "listen-play" }, timeout: 20000 }
-- tapOn: { id: "repeat-5" }
+- tapOn: { id: "repeat-10" }
 - tapOn: { id: "listen-play" }
 - extendedWaitUntil: { visible: ".*التكرار.*", timeout: 45000 }
 - takeScreenshot: v4-10-listening

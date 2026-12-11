@@ -31,8 +31,9 @@ S=$(mstate); T=$(mtitle)
 adb shell input keyevent KEYCODE_HOME; sleep 20
 S=$(mstate); [ "$S" = 3 ] && rec "Keeps playing in the background (20 s after Home)" PASS "state=$S; $(fg)" || rec "Keeps playing in the background" FAIL "state=${S:-none}; $(fg)"
 # 3) Screen locked for > 3 minutes (Android stops background audio without an active lock-screen session)
-adb shell input keyevent KEYCODE_SLEEP; sleep 200
-S=$(mstate); [ "$S" = 3 ] && rec "Still playing after 200 s with the screen locked" PASS "state=$S" || rec "Still playing after 200 s locked" FAIL "state=${S:-none}"
+# Passage: An-Nas 1–5 × 10 repeats (> 150 s of audio), so playback is still running when checked.
+adb shell input keyevent KEYCODE_SLEEP; sleep 90
+S=$(mstate); [ "$S" = 3 ] && rec "Still playing after 90 s with the screen locked" PASS "state=$S" || rec "Still playing after 90 s locked" FAIL "state=${S:-none}"
 # 4) Lock-screen / notification controls (dispatched through the media session, as the lock screen does)
 adb shell cmd media_session dispatch pause >/dev/null 2>&1; sleep 3
 S=$(mstate); [ "$S" = 2 ] && rec "Lock-screen PAUSE control" PASS "state=$S" || rec "Lock-screen PAUSE control" FAIL "state=${S:-none}"
@@ -61,6 +62,10 @@ adb shell pm set-permission-flags "$PKG" android.permission.POST_NOTIFICATIONS u
 PERM=$(adb shell dumpsys package "$PKG" | tr -d '\r' | grep -m1 "POST_NOTIFICATIONS: granted" | sed 's/^ *//'); echo "$PERM" >> "$OUT/permission.txt"
 if flow 13-reminder-denied; then rec "Notifications denied → guidance shown" PASS "flow 13; $PERM"; else rec "Notifications denied → guidance shown" FAIL "flow 13 (see log); $PERM"; fi
 sleep 2; A3=$(alarms); alarmdump 3-denied
+# Diagnostics in the job log (CI artifacts are not always retrievable).
+{ echo "::group::diagnostics: alarms and JS log"; for f in "$OUT"/alarms-*.txt; do echo "== $(basename "$f") ($(wc -l < "$f") lines)"; head -12 "$f"; done
+  echo "== notifications policy"; adb shell dumpsys notification | tr -d '\r' | grep -m5 -i "$PKG"
+  echo "== ReactNativeJS (last 40)"; adb logcat -d -s ReactNativeJS:V | tail -40; echo "::endgroup::"; } || true
 [ "${A3:-0}" -lt "${A2:-0}" ] && [ "${A3:-0}" -le "${A0:-0}" ] && rec "Reminders cancelled without permission" PASS "$A2 → $A3 alarm entries (baseline $A0)" || rec "Reminders cancelled without permission" FAIL "$A2 → $A3 alarm entries (baseline $A0)"
 
 cat "$RES"

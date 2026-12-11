@@ -10,5 +10,5 @@ appId: com.techbokra.rafiq.dev
 - tapOn: { id: "reminder-toggle" }
 - tapOn: { text: "Don’t allow", optional: true }
 - tapOn: { text: "Don't allow", optional: true }
-- extendedWaitUntil: { visible: ".*لم يُسمح بالإشعارات.*", timeout: 15000 }
+- scrollUntilVisible: { element: { text: ".*لم يُسمح بالإشعارات.*" }, timeout: 20000 }
 - takeScreenshot: v4-13-reminder-denied
