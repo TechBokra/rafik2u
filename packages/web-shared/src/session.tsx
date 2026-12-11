@@ -7,6 +7,7 @@ import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firest
 import { rolesFromClaims } from '@rafiq/core';
 import type { AuthIdentity, FirebaseMode, Role } from '@rafiq/shared-types';
 import { getFirebaseClients } from './firebase';
+import { GOOGLE_ERRORS_AR, signInGoogle } from './googleAuth';
 import { browserKV, firestoreRepo, localRepo, type StudentRepo } from './studentRepo';
 import type { Firestore } from 'firebase/firestore';
 
@@ -19,6 +20,7 @@ export interface Session {
   /** True when the signed-in identity is a local, offline demo persona (not authenticated). */
   isDemoPersona: boolean;
   signIn(email: string, password: string): Promise<void>;
+  signInWithGoogle(): Promise<void>;
   signUp(email: string, password: string, displayName: string): Promise<void>;
   resetPassword(email: string): Promise<void>;
   saveDisplayName(name: string): Promise<void>;
@@ -57,6 +59,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         const snap = await getDoc(doc(db, 'users', fbUser.uid));
         displayName = (snap.data()?.displayName as string | undefined) ?? displayName;
       } catch { /* profile not created yet */ }
+      if (auth.currentUser?.uid !== fbUser.uid) return;
       setUser({ uid: fbUser.uid, email: fbUser.email, displayName, roles: rolesFromClaims(token.claims) });
       setReady(true);
     });
@@ -80,6 +83,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const { auth } = requireBackend();
       await signInWithEmailAndPassword(auth, email.trim(), password);
     },
+    async signInWithGoogle() { const { auth, db } = requireBackend(); await signInGoogle(auth, db); },
     async signUp(email, password, displayName) {
       const { auth, db } = requireBackend();
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
@@ -124,6 +128,7 @@ export function useSession(): Session {
 export function authErrorAr(err: unknown): string {
   const code = (err as { code?: string })?.code ?? '';
   const map: Record<string, string> = {
+    ...GOOGLE_ERRORS_AR,
     'auth/invalid-credential': 'البريد أو كلمة المرور غير صحيحة.',
     'auth/email-already-in-use': 'هذا البريد مسجّل مسبقًا.',
     'auth/weak-password': 'كلمة المرور ضعيفة (٨ أحرف على الأقل).',
