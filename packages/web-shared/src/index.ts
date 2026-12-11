@@ -2,6 +2,7 @@ import { toCssVariables } from '@rafiq/design-tokens';
 import './styles.css';
 
 export * from './firebase';
+export * from './googleAuth';
 export * from './session';
 export * from './ui';
 export * from './studentRepo';
