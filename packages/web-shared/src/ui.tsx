@@ -78,6 +78,7 @@ export function AuthPanel({ personas, heading }: { personas: Role[]; heading: st
         <label>كلمة المرور<input type="password" dir="ltr" minLength={8} value={password} onChange={e => setPassword(e.target.value)} required /></label>
         <button className="rq-btn rq-btn--primary" disabled={busy}>{tab === 'in' ? 'دخول' : 'إنشاء حساب اختبار'}</button>
         {tab === 'in' && <button type="button" className="rq-btn rq-btn--ghost" disabled={busy || !email} onClick={() => void run(() => s.resetPassword(email), 'أُرسل رابط الاستعادة (راجع واجهة المحاكي إن كنت تستخدمه).')}>نسيت كلمة المرور</button>}
+        <button type="button" className="rq-btn" disabled={busy} onClick={() => void run(() => s.signInWithGoogle())}>الدخول باستخدام Google</button>
         <p className="rq-muted rq-small">الحسابات الجديدة تكون «طالب». صلاحيات المعلم والمشرف تُمنح من الخادم فقط بعد موافقة بشرية.</p>
       </form>}
       {msg && <p className="rq-msg" role="alert">{msg}</p>}
