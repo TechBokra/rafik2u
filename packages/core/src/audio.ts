@@ -170,38 +170,40 @@ export function surahPlaylist(r: Reciter, surah: number, opts: { repeatEach?: nu
 // ───────────────────────── queue state machine (no I/O) ─────────────────────────
 
 export type QueueStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error' | 'ended';
-export interface QueueState { items: PlayItem[]; index: number; status: QueueStatus; retries: number; error: string | null; continueToNextSurah: boolean }
+export interface QueueState { /** Unique playback occurrence; callbacks from a retired occurrence cannot advance the queue. */ generation: number; items: PlayItem[]; index: number; status: QueueStatus; retries: number; error: string | null; continueToNextSurah: boolean }
 export type QueueEvent =
   | { type: 'load'; items: PlayItem[]; continueToNextSurah?: boolean }
   | { type: 'play' } | { type: 'pause' } | { type: 'stop' }
-  | { type: 'started' }                 // the platform player reports actual playback
-  | { type: 'finished' }                // current file ended
-  | { type: 'failed'; message: string } // network / decode error on the current file
+  | { type: 'started'; generation?: number }                 // the platform player reports actual playback
+  | { type: 'finished'; generation?: number }                // current file ended
+  | { type: 'failed'; message: string; generation?: number } // network / decode error on the current file
   | { type: 'retry' }
   | { type: 'jump'; index: number }
   | { type: 'interrupted' };            // app backgrounded, call, audio focus lost
 
 export const MAX_AUTO_RETRIES = 1;
-export const initialQueue = (): QueueState => ({ items: [], index: 0, status: 'idle', retries: 0, error: null, continueToNextSurah: false });
+export const initialQueue = (): QueueState => ({ generation: 0, items: [], index: 0, status: 'idle', retries: 0, error: null, continueToNextSurah: false });
 
 export function queueReducer(s: QueueState, e: QueueEvent): QueueState {
+  if ('generation' in e && e.generation !== undefined && e.generation !== s.generation) return s;
   switch (e.type) {
-    case 'load': return { ...initialQueue(), items: e.items, status: e.items.length ? 'loading' : 'idle', continueToNextSurah: !!e.continueToNextSurah };
-    case 'play': return s.items.length ? { ...s, status: s.status === 'ended' ? 'loading' : 'loading', index: s.status === 'ended' ? 0 : s.index, error: null } : s;
-    case 'started': return s.status === 'loading' || s.status === 'paused' ? { ...s, status: 'playing', retries: 0, error: null } : s;
+    case 'load': return { ...initialQueue(), generation: s.generation + 1, items: e.items, status: e.items.length ? 'loading' : 'idle', continueToNextSurah: !!e.continueToNextSurah };
+    case 'play': return s.items.length && ['paused', 'ended', 'idle'].includes(s.status) ? { ...s, status: 'loading', generation: s.status === 'paused' ? s.generation : s.generation + 1, index: s.status === 'ended' ? 0 : s.index, error: null } : s;
+    case 'started': return s.status === 'loading' ? { ...s, status: 'playing', error: null } : s;
     case 'pause': return s.status === 'playing' || s.status === 'loading' ? { ...s, status: 'paused' } : s;
     case 'interrupted': return s.status === 'playing' || s.status === 'loading' ? { ...s, status: 'paused' } : s;
-    case 'stop': return { ...s, status: 'idle', index: 0, retries: 0, error: null };
+    case 'stop': return { ...s, generation: s.generation + 1, status: 'idle', index: 0, retries: 0, error: null };
     case 'finished': {
       if (s.status !== 'playing') return s;
       const next = s.index + 1;
-      return next < s.items.length ? { ...s, index: next, status: 'loading', retries: 0 } : { ...s, status: 'ended' };
+      return next < s.items.length ? { ...s, generation: s.generation + 1, index: next, status: 'loading', retries: 0 } : { ...s, status: 'ended' };
     }
     case 'failed':
       // One silent retry (brief network blips), then stop and tell the learner — never skip an ayah silently.
-      return s.retries < MAX_AUTO_RETRIES ? { ...s, status: 'loading', retries: s.retries + 1 } : { ...s, status: 'error', error: e.message };
-    case 'retry': return s.status === 'error' ? { ...s, status: 'loading', retries: 0, error: null } : s;
-    case 'jump': return e.index >= 0 && e.index < s.items.length ? { ...s, index: e.index, status: 'loading', retries: 0, error: null } : s;
+      if (s.status !== 'loading' && s.status !== 'playing') return s;
+      return s.retries < MAX_AUTO_RETRIES ? { ...s, generation: s.generation + 1, status: 'loading', retries: s.retries + 1 } : { ...s, status: 'error', error: e.message };
+    case 'retry': return s.status === 'error' ? { ...s, generation: s.generation + 1, status: 'loading', retries: 0, error: null } : s;
+    case 'jump': return e.index >= 0 && e.index < s.items.length ? { ...s, generation: s.generation + 1, index: e.index, status: 'loading', retries: 0, error: null } : s;
   }
 }
 

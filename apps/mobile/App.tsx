@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { configureAudioRelease } from '@rafiq/core';
+import { configureAudioRelease, localToday } from '@rafiq/core';
 import { loadQuran, type QuranData } from '@rafiq/quran-text';
 import quranData from '@rafiq/quran-text/data';
 import { colors } from './src/theme';
@@ -32,6 +32,21 @@ function Shell() {
   const player = usePlayer();
   const [tab, setTab] = useState<Tab>('today');
   const [inSession, setInSession] = useState(false);
+  const [extraSession, setExtraSession] = useState(false);
+  const scroll = useRef<ScrollView>(null);
+  const [day, setDay] = useState(localToday);
+  const lastDay = useRef(day);
+  useEffect(() => {
+    const refresh = () => setDay(localToday());
+    const timer = setInterval(refresh, 30000);
+    const sub = AppState.addEventListener('change', x => { if (x === 'active') refresh(); });
+    return () => { clearInterval(timer); sub.remove(); };
+  }, []);
+  useEffect(() => {
+    if (day === lastDay.current) return;
+    lastDay.current = day; setInSession(false); player.stop(); scroll.current?.scrollTo({ y: 0, animated: false });
+    void st.reload();
+  }, [day]);
   const [accountFirst, setAccountFirst] = useState(false);
   const [moreSub, setMoreSub] = useState<Sub>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -47,7 +62,7 @@ function Shell() {
   else if (tab === 'mushaf') body = <MushafScreen />;
   else if (tab === 'progress') body = <ProgressScreen openPage={openPage} />;
   else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} />;
-  else body = inSession ? <SessionScreen close={() => setInSession(false)} /> : <TodayHome start={() => setInSession(true)} />;
+  else body = inSession ? <SessionScreen initialExtra={extraSession} onSaved={() => scroll.current?.scrollTo({ y: 0, animated: true })} close={() => setInSession(false)} /> : <TodayHome start={extra => { setExtraSession(!!extra); setInSession(true); }} />;
   const showTabs = loaded && !!st.snap?.plan;
 
   return <SafeAreaView style={st_.root} edges={['top', 'left', 'right']}>
@@ -62,7 +77,7 @@ function Shell() {
     {player.state.status !== 'idle' && player.state.status !== 'ended' && tab !== 'mushaf' && !inSession && <Pressable onPress={player.toggle} style={st_.mini}>
       <Text style={{ color: colors.green, fontWeight: '700' }}>{player.state.status === 'playing' ? '❚❚' : '▶'}  {player.label}</Text>
     </Pressable>}
-    <ScrollView key={`${tab}-${inSession}`} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled"
+    <ScrollView ref={scroll} key={`${tab}-${inSession}`} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await st.reload(); setRefreshing(false); }} />}>
       {loaded && !st.loadError && <ImportOfferCard />}
       {body}

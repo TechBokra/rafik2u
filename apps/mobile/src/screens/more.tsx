@@ -66,7 +66,7 @@ export function AccountScreen({ back }: { back: () => void }) {
   }
   return <><Back onPress={back} />
     <Card title="احفظ تقدّمك في حساب">
-      <Body>عند إنشاء حساب أو الدخول، يُنقل تقدّمك من هذا الجهاز إلى حسابك دون أن يُحذف شيء أو يُستبدل ما في حسابك.</Body>
+      <Body>عند إنشاء حساب أو الدخول، سيعرض رفيق تقدّم الضيف المتاح للنقل. أنت تختار «نقل إلى حسابي» أو «احتفظ به على الجهاز فقط»، دون استبدال ما في حسابك.</Body>
       <Row><Toggle testID="tab-signup" title="حساب جديد" selected={modeIn === 'up'} onPress={() => setModeIn('up')} /><Toggle testID="tab-signin" title="لدي حساب" selected={modeIn === 'in'} onPress={() => setModeIn('in')} /></Row>
       {modeIn === 'up' && <Field testID="name" label="اسمك" value={name} onChangeText={setName} maxLength={80} />}
       <Field testID="email" label="البريد" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />

@@ -331,6 +331,23 @@ export function buildDailyTasks(plan: MemorizationPlan, progress: Record<number,
   };
 }
 
+/** Explicit optional extra practice after completing the assigned ward; the saved goal is unchanged. */
+export function buildExtraMemorizationTasks(plan: MemorizationPlan, progress: Record<number, PageProgress>, today: string, surahs: Record<number, SurahProgress> = {}): Pick<DailyTasks, 'newAyahs' | 'newPages'> {
+  const t = buildDailyTasks(plan, progress, today, surahs);
+  const none = { newAyahs: [], newPages: [] };
+  if (!isDayComplete(t)) return none;
+  if (plan.unit === 'ayah') {
+    const su = t.currentSurah;
+    const take = Math.min(5, 40 - t.newAyahsDoneToday);
+    if (!su || take <= 0) return none;
+    const done = effectiveSurahDone(su, surahs, progress);
+    return { newPages: [], newAyahs: [{ surah: su, from: done + 1, to: Math.min(SURAH_AYAH_COUNTS[su - 1], done + take) }] };
+  }
+  if (t.newDoneToday >= 10) return none;
+  const page = goalPagesInOrder(plan).find(p => !progress[p]);
+  return { newAyahs: [], newPages: page === undefined ? [] : [page] };
+}
+
 /** True when nothing is left for today (all of today's target done, or not a study day). */
 export function isDayComplete(t: DailyTasks): boolean {
   return t.isStudyDay && t.newPages.length === 0 && t.newAyahs.length === 0 && t.recentReview.length === 0 && t.farReview.length === 0 && t.surahReview.length === 0

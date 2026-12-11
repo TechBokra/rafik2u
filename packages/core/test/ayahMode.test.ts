@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import data from '../../quran-text/data/quran-hafs.json';
 import {
   PAGE_START_AYAH_ID, SURAH_AYAH_COUNTS, ayahIdOf, pageOfId, refOfId, surahsWithinPages,
-  buildDailyTasks, defaultPlan, effectiveSurahDone, goalSurahsInOrder, inventoryPages, isDayComplete, summarize, validatePlan,
+  buildDailyTasks, buildExtraMemorizationTasks, defaultPlan, effectiveSurahDone, goalSurahsInOrder, inventoryPages, isDayComplete, summarize, validatePlan,
   buildImport, buildSessionWrites, newSessionId, surahsFromDocs, planFromDoc,
   emptySnapshot, localRepo, memoryKV, parseGuest,
   type MemorizationPlan, type PageProgress, type SurahProgress,
@@ -175,5 +175,41 @@ describe('guest mode (local only) and import', () => {
     expect(buildImport(local, { plan: null, progress: {}, surahs: {} }, D).plan).toEqual(plan);
     // Future-dated or inconsistent local records are not imported.
     expect(buildImport({ plan, progress: { 1: p(1, '2027-01-01') }, surahs: {} }, { plan: null, progress: {}, surahs: {} }, D).pages).toEqual([]);
+  });
+});
+
+describe('optional extra ward after completion', () => {
+  it('offers nothing before completion; saves a contiguous extra passage without changing the plan', async () => {
+    const plan = ayahPlan();
+    expect(buildExtraMemorizationTasks(plan, {}, D)).toEqual({ newPages: [], newAyahs: [] });
+    const a = localRepo(memoryKV());
+    await a.savePlan('guest', plan);
+    await a.commitSession('guest', emptySnapshot(), D, { memorized: [], ratings: {}, ayahs: [{ surah: 114, from: 1, to: 3 }] }, sid());
+    let snap = await a.load('guest');
+    expect(buildDailyTasks(plan, snap.progress, D, snap.surahs).newAyahs).toEqual([{ surah: 114, from: 4, to: 5 }]);
+    expect(buildExtraMemorizationTasks(plan, snap.progress, D, snap.surahs).newAyahs).toEqual([]);
+    await a.commitSession('guest', snap, D, { memorized: [], ratings: {}, ayahs: [{ surah: 114, from: 4, to: 5 }] }, sid());
+    snap = await a.load('guest');
+    const extra = buildExtraMemorizationTasks(plan, snap.progress, D, snap.surahs);
+    expect(extra.newAyahs).toEqual([{ surah: 114, from: 6, to: 6 }]);
+    expect(() => buildSessionWrites(plan, snap.progress, D, { memorized: [], ratings: {}, ayahs: extra.newAyahs }, 'android', sid(), snap.days[0], snap.surahs)).toThrow();
+    await a.commitSession('guest', snap, D, { extra: true, memorized: [], ratings: {}, ayahs: extra.newAyahs }, sid());
+    snap = await a.load('guest');
+    expect(snap.surahs[114].done).toBe(6);
+    expect(snap.days[0]).toMatchObject({ completed: true, newAyahsDone: 6 });
+    expect(snap.plan?.newAyahsPerDay).toBe(5);
+    const tomorrow = buildDailyTasks(plan, snap.progress, '2026-12-11', snap.surahs);
+    expect(tomorrow.newAyahs[0]).toEqual({ surah: 113, from: 1, to: 5 });
+    expect(tomorrow.surahReview[0]).toMatchObject({ surah: 114, from: 1, to: 6, near: true });
+  });
+  it('page mode offers one extra page only after the ward, and never outside the scope', () => {
+    const plan = defaultPlan(D, { scope: { fromPage: 603, toPage: 604 }, studyDays: [0,1,2,3,4,5,6] });
+    const first = buildSessionWrites(plan, {}, D, { memorized: [604], ratings: {} }, 'web', sid());
+    const progress = { 604: first.pages[0] };
+    expect(buildDailyTasks(plan, progress, D).newPages).toEqual([]);
+    expect(buildExtraMemorizationTasks(plan, progress, D).newPages).toEqual([603]);
+    const extra = buildSessionWrites(plan, progress, D, { extra: true, memorized: [603], ratings: {} }, 'web', sid(), first.day);
+    expect(extra.day).toMatchObject({ completed: true, newDone: 2 });
+    expect(buildExtraMemorizationTasks(plan, { ...progress, 603: extra.pages[0] }, D).newPages).toEqual([]);
   });
 });

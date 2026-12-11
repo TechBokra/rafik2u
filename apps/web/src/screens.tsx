@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
+  attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildExtraMemorizationTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
   learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
   validatePlan, WEEKDAYS_AR, type AyahSegment, type MemorizationPlan, type Rating, type SessionInput,
 } from '@rafiq/core';
@@ -60,7 +60,7 @@ export function Listen({ surah, from, to, compact }: { surah: number; from: numb
 }
 
 // ─────────────── Home ───────────────
-export function Home({ start }: { start: () => void }) {
+export function Home({ start }: { start: (extra?: boolean) => void }) {
   const st = useStore(); const snap = st.snap!; const plan = snap.plan!; const today = localToday();
   const t = useMemo(() => buildDailyTasks(plan, snap.progress, today, snap.surahs), [plan, snap, today]);
   const sum = summarize(plan, snap.progress, snap.days.filter(d => d.completed).map(d => d.date), today, snap.surahs);
@@ -69,6 +69,7 @@ export function Home({ start }: { start: () => void }) {
   const newCount = ayahMode ? t.newAyahs.reduce((n, x) => n + x.to - x.from + 1, 0) : t.newPages.length;
   const cur = t.currentSurah; const curDone = cur ? effectiveSurahDone(cur, snap.surahs, snap.progress) : 0;
   const name = st.account.kind === 'account' ? st.account.displayName : null;
+  const extra = buildExtraMemorizationTasks(plan, snap.progress, today, snap.surahs);
   const doneSome = t.newAyahsDoneToday + t.newDoneToday + t.reviewDoneToday > 0;
   return <>
     <section className="rq-journey">
@@ -78,8 +79,11 @@ export function Home({ start }: { start: () => void }) {
       <p>{!t.started ? `تبدأ رحلتك يوم ${plan.startDate}.` : !t.isStudyDay ? 'اليوم يوم راحة في جدولك. يمكنك الاستماع والقراءة متى شئت.'
         : newCount === 0 && reviewCount === 0 && doneSome ? 'أتممت ورد اليوم. بارك الله فيك ✓'
         : `جديد: ${ayahMode ? `${arNum(newCount)} آيات` : `${arNum(newCount)} صفحة`} · مراجعة: ${arNum(reviewCount)}`}</p>
-      {t.isStudyDay && (newCount > 0 || reviewCount > 0) && <button className="rq-btn" onClick={start}>{doneSome ? 'أكمل ورد اليوم' : 'ابدأ ورد اليوم'}</button>}
+      {t.isStudyDay && (newCount > 0 || reviewCount > 0) && <button className="rq-btn" onClick={() => start()}>{doneSome ? 'أكمل ورد اليوم' : 'ابدأ ورد اليوم'}</button>}
+      {(extra.newAyahs.length > 0 || extra.newPages.length > 0) && <button className="rq-btn" onClick={() => start(true)}>حفظ إضافي اختياري</button>}
     </section>
+    {t.newAyahs.length > 0 && <Card title="الحفظ الجديد اليوم"><p>{t.newAyahs.map(segLabel).join('، ')}</p><p className="rq-small">حفظت اليوم {arNum(t.newAyahsDoneToday)} من هدف {arNum(t.newAyahTarget)} آية.</p></Card>}
+    {t.surahReview.length > 0 && <Card title="ربط ومراجعة ما حفظته"><p>{t.surahReview.map(x => x.segments.map(segLabel).join('، ')).join(' · ')}</p></Card>}
     {t.surahsCompletedToday.length > 0 && <p className="rq-success">ما شاء الله! أتممت اليوم: {t.surahsCompletedToday.map(n => `سورة ${surahName(n)}`).join('، ')}.{cur ? ` السورة التالية: ${surahName(cur)}.` : ''}</p>}
     <div className="rq-grid">
       {ayahMode && cur && <Card title={`سورة ${surahName(cur)}`} aside={<Pill tone="green">تحفظها الآن</Pill>}>
@@ -100,10 +104,13 @@ export function Home({ start }: { start: () => void }) {
 
 // ─────────────── Guided session ───────────────
 type Unit = { kind: 'ayahs'; seg: AyahSegment } | { kind: 'page'; page: number };
-export function Session({ close }: { close: () => void }) {
+export function Session({ close, initialExtra = false }: { close: () => void; initialExtra?: boolean }) {
   const st = useStore(); const player = usePlayer(); const snap = st.snap!; const plan = snap.plan!; const today = localToday();
   const t = useMemo(() => buildDailyTasks(plan, snap.progress, today, snap.surahs), [plan, snap, today]);
-  const units: Unit[] = plan.unit === 'ayah' ? t.newAyahs.map(seg => ({ kind: 'ayahs' as const, seg })) : t.newPages.map(page => ({ kind: 'page' as const, page }));
+  const [extraMode, setExtraMode] = useState(initialExtra);
+  const extra = buildExtraMemorizationTasks(plan, snap.progress, today, snap.surahs);
+  const offered = extraMode ? extra : t;
+  const units: Unit[] = plan.unit === 'ayah' ? offered.newAyahs.map(seg => ({ kind: 'ayahs' as const, seg })) : offered.newPages.map(page => ({ kind: 'page' as const, page }));
   const reviews = [...t.recentReview.map(p => ({ p, near: true })), ...t.farReview.map(p => ({ p, near: false }))];
   const [step, setStep] = useState(0); const [upTo, setUpTo] = useState<number | null>(null);
   const [ratings, setRatings] = useState<Record<number, Rating>>({});
@@ -120,7 +127,7 @@ export function Session({ close }: { close: () => void }) {
     try {
       const r = await st.repo.commitSession(st.uid, snap, today, input, sid); setPendingId(null);
       setMsg({ ok: true, t: r.duplicate ? 'هذا محفوظ مسبقًا ولم يُكرَّر.' : r.writes!.day.completed ? 'أحسنت! أتممت ورد اليوم ✓' : 'أحسنت! حُفظ تقدّمك.' });
-      await st.reload(); return true;
+      await st.reload(); window.scrollTo({ top: 0, behavior: 'smooth' }); return true;
     } catch (e) {
       const m = (e as Error)?.message ?? '';
       if (/not due|not a new page|not today|Nothing to save/.test(m)) { setPendingId(null); setMsg({ ok: false, t: 'تغيّر ورد اليوم (ربما من جهاز آخر). حدّثناه لك.' }); await st.reload(); }
@@ -135,7 +142,7 @@ export function Session({ close }: { close: () => void }) {
     {t.warmup && <Card title="ربط: ما حفظته من السورة" aside={<Pill>اختياري</Pill>}>
       <details><summary className="rq-small">عرض</summary><Listen surah={t.warmup.surah} from={t.warmup.from} to={t.warmup.to} compact /><Passage surah={t.warmup.surah} from={t.warmup.from} to={t.warmup.to} /></details>
     </Card>}
-    {unit ? <Card title={`الجديد: ${unit.kind === 'ayahs' ? segLabel(unit.seg) : `صفحة ${arNum(unit.page)} — ${pageLabel(unit.page)}`}`}>
+    {unit ? <Card title={`${extraMode ? 'حفظ إضافي' : 'الجديد'}: ${unit.kind === 'ayahs' ? segLabel(unit.seg) : `صفحة ${arNum(unit.page)} — ${pageLabel(unit.page)}`}`}>
       <div className="rq-steps">{steps.map((s, i) => <div key={s} className={i === step ? 'on' : i < step ? 'done' : ''}>{s}</div>)}</div>
       {step === 0 && <><p>استمع إلى المقطع وتابع النص. كرّر الاستماع حتى تألف الآيات.</p>
         {segsOf(unit).map(x => <div key={x.surah} className="rq-stack"><Listen {...x} /><Passage {...x} /></div>)}
@@ -148,11 +155,12 @@ export function Session({ close }: { close: () => void }) {
         {segsOf(unit).map(x => <Passage key={x.surah} {...x} hidden />)}
         <div className="rq-row"><button className="rq-btn" onClick={() => setStep(1)}>→ رجوع للنص</button><button className="rq-btn rq-btn--primary" onClick={() => setStep(3)}>التالي</button></div></>}
       {step === 3 && <><p>هل حفظت المقطع؟ هذا تقييمك الذاتي، وليس تقييم معلم.</p>
-        {unit.kind === 'ayahs' && unit.seg.to > unit.seg.from && <div className="rq-row"><span className="rq-small">حفظت حتى الآية:</span><div className="rq-seg">
+        {unit.kind === 'ayahs' && unit.seg.to > unit.seg.from && <div className="rq-row"><span className="rq-small">اختر آخر آية حفظتها فعلًا:</span><div className="rq-seg">
           {Array.from({ length: unit.seg.to - unit.seg.from + 1 }, (_, i) => unit.seg.from + i).map(a => <button key={a} aria-pressed={(upTo ?? unit.seg.to) === a} onClick={() => setUpTo(a)}>{arNum(a)}</button>)}</div></div>}
+        {unit.kind === 'ayahs' && <p className="rq-note">سيُحفظ: {segLabel({ ...unit.seg, to: upTo ?? unit.seg.to })}.{(upTo ?? unit.seg.to) < unit.seg.to ? ' ستبقى الآيات التالية في الحفظ الجديد.' : ''}</p>}
         <div className="rq-row">
           <button className="rq-btn rq-btn--primary" disabled={busy} onClick={async () => {
-            if (await commit(unit.kind === 'ayahs' ? { memorized: [], ratings: {}, ayahs: [{ ...unit.seg, to: upTo ?? unit.seg.to }] } : { memorized: [unit.page], ratings: {} })) { setStep(0); setUpTo(null); }
+            if (await commit(unit.kind === 'ayahs' ? { extra: extraMode, memorized: [], ratings: {}, ayahs: [{ ...unit.seg, to: upTo ?? unit.seg.to }] } : { extra: extraMode, memorized: [unit.page], ratings: {} })) { setStep(0); setUpTo(null); setExtraMode(false); player.stop(); }
           }}>{busy ? 'جارٍ الحفظ…' : 'نعم، حفظته ✓'}</button>
           <button className="rq-btn rq-btn--ghost" onClick={() => setStep(0)}>ليس بعد — أعد الاستماع</button>
         </div></>}
@@ -172,7 +180,7 @@ export function Session({ close }: { close: () => void }) {
       <button className="rq-btn rq-btn--primary" disabled={busy || !ratedCount} onClick={async () => { if (await commit({ memorized: [], ratings, surahRatings })) { setRatings({}); setSurahRatings({}); } }}>
         {busy ? 'جارٍ الحفظ…' : `حفظ المراجعة (${arNum(ratedCount)}/${arNum(reviewTotal)})`}</button>
     </Card>}
-    {!unit && !reviewTotal && <Card title="انتهى ورد اليوم"><p>بارك الله فيك. استمع إلى ما حفظته متى شئت من «المصحف».</p><button className="rq-btn rq-btn--primary" onClick={close}>العودة للرئيسية</button></Card>}
+    {!unit && !reviewTotal && <Card title="انتهى ورد اليوم"><p>بارك الله فيك. استمع إلى ما حفظته متى شئت من «المصحف».</p>{(extra.newAyahs.length > 0 || extra.newPages.length > 0) && <button className="rq-btn rq-btn--primary" onClick={() => { setExtraMode(true); setStep(0); setUpTo(null); window.scrollTo(0,0); }}>حفظ إضافي اختياري</button>}<button className="rq-btn" onClick={close}>العودة للرئيسية</button></Card>}
   </>;
 }
 

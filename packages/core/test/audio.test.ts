@@ -71,3 +71,37 @@ describe('queue state machine', () => {
     s = queueReducer(s, { type: 'stop' }); expect([s.status, s.index]).toEqual(['idle', 0]);
   });
 });
+
+describe('platform playback occurrence isolation', () => {
+  it('ignores old callbacks after changing range, same-file repetitions and retry', () => {
+    const items = buildPlaylist(r, { surah: 114, from: 1, to: 2, repeatEach: 2 });
+    let s = queueReducer(initialQueue(), { type: 'load', items });
+    const first = s.generation;
+    s = queueReducer(s, { type: 'started', generation: first });
+    s = queueReducer(s, { type: 'finished', generation: first });
+    expect(currentItem(s)).toMatchObject({ kind: 'ayah', ayah: 1, rep: 1 });
+    expect(queueReducer(s, { type: 'started', generation: first })).toBe(s);
+    const second = s.generation;
+    s = queueReducer(s, { type: 'started', generation: second });
+    expect(queueReducer(s, { type: 'finished', generation: first })).toBe(s);
+    s = queueReducer(s, { type: 'finished', generation: second });
+    expect(currentItem(s)).toMatchObject({ ayah: 1, rep: 2 });
+    const third = s.generation;
+    s = queueReducer(s, { type: 'failed', message: 'network', generation: third });
+    expect(queueReducer(s, { type: 'failed', message: 'late', generation: third })).toBe(s);
+    const retry = s.generation;
+    s = queueReducer(s, { type: 'started', generation: retry });
+    s = queueReducer(s, { type: 'failed', message: 'network', generation: retry });
+    expect(s.status).toBe('error');
+    s = queueReducer(s, { type: 'load', items: buildPlaylist(r, { surah: 113, from: 1, to: 2 }) });
+    expect(queueReducer(s, { type: 'finished', generation: retry })).toBe(s);
+  });
+  it('ignores a late start after pause or stop', () => {
+    let s = queueReducer(initialQueue(), { type: 'load', items: buildPlaylist(r, { surah: 114, from: 1, to: 1 }) });
+    const gen = s.generation;
+    s = queueReducer(s, { type: 'pause' });
+    expect(queueReducer(s, { type: 'started', generation: gen })).toBe(s);
+    s = queueReducer(s, { type: 'stop' });
+    expect(queueReducer(s, { type: 'failed', generation: gen, message: 'late' })).toBe(s);
+  });
+});

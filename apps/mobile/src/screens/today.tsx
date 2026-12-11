@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import {
-  buildDailyTasks, localToday, newSessionId, RATING_LABELS_AR, SURAH_AYAH_COUNTS, summarize,
+  buildDailyTasks, buildExtraMemorizationTasks, effectiveSurahDone, localToday, newSessionId, RATING_LABELS_AR, SURAH_AYAH_COUNTS, summarize,
   type AyahSegment, type Rating,
 } from '@rafiq/core';
 import { getPage, pageLabel } from '@rafiq/quran-text';
@@ -25,7 +25,7 @@ export function pageSegments(page: number): AyahSegment[] {
 const segLabel = (x: AyahSegment) => `${surahName(x.surah)} ${arNum(x.from)}${x.to > x.from ? `–${arNum(x.to)}` : ''}`;
 
 // ─────────────── Home: today's journey ───────────────
-export function TodayHome({ start }: { start: () => void }) {
+export function TodayHome({ start }: { start: (extra?: boolean) => void }) {
   const st = useStore();
   const snap = st.snap!;
   const plan = snap.plan!;
@@ -36,9 +36,11 @@ export function TodayHome({ start }: { start: () => void }) {
   const reviewCount = t.recentReview.length + t.farReview.length + t.surahReview.length;
   const newCount = ayahMode ? t.newAyahs.reduce((n, x) => n + x.to - x.from + 1, 0) : t.newPages.length;
   const doneToday = snap.days.find(d => d.date === today)?.completed;
+  const extra = buildExtraMemorizationTasks(plan, snap.progress, today, snap.surahs);
+  const canExtra = extra.newAyahs.length > 0 || extra.newPages.length > 0;
   const name = st.account.kind === 'account' ? st.account.displayName : null;
   const cur = t.currentSurah;
-  const curDone = cur ? Math.min(SURAH_AYAH_COUNTS[cur - 1], snap.surahs[cur]?.done ?? 0) : 0;
+  const curDone = cur ? effectiveSurahDone(cur, snap.surahs, snap.progress) : 0;
 
   return <>
     <View style={{ borderRadius: 22, padding: 20, gap: 10, backgroundColor: colors.green }}>
@@ -55,9 +57,12 @@ export function TodayHome({ start }: { start: () => void }) {
           : doneToday && newCount === 0 && reviewCount === 0 ? 'أتممت ورد اليوم. بارك الله فيك ✓'
           : `${ayahMode ? `جديد: ${arNum(newCount)} آيات` : `جديد: ${arNum(newCount)} صفحة`} · مراجعة: ${arNum(reviewCount)}`}
       </Text>
-      {t.isStudyDay && (newCount > 0 || reviewCount > 0) && <Btn testID="start-today" kind="default" title={doneToday === false || (t.newAyahsDoneToday + t.newDoneToday + t.reviewDoneToday) > 0 ? 'أكمل ورد اليوم' : 'ابدأ ورد اليوم'} onPress={start} />}
+      {t.isStudyDay && (newCount > 0 || reviewCount > 0) && <Btn testID="start-today" kind="default" title={doneToday === false || (t.newAyahsDoneToday + t.newDoneToday + t.reviewDoneToday) > 0 ? 'أكمل ورد اليوم' : 'ابدأ ورد اليوم'} onPress={() => start()} />}
+      {canExtra && <Btn testID="start-extra" kind="default" title="حفظ إضافي اختياري" onPress={() => start(true)} />}
     </View>
 
+    {t.newAyahs.length > 0 && <Card title="الحفظ الجديد اليوم"><Body>{t.newAyahs.map(segLabel).join('، ')}</Body><Muted>حفظت اليوم {arNum(t.newAyahsDoneToday)} من هدف {arNum(t.newAyahTarget)} آية.</Muted></Card>}
+    {t.surahReview.length > 0 && <Card title="ربط ومراجعة ما حفظته"><Body>{t.surahReview.map(x => x.segments.map(segLabel).join('، ')).join(' · ')}</Body></Card>}
     {ayahMode && cur && <Card title={`سورة ${surahName(cur)}`} aside={<Pill tone="green" label="تحفظها الآن" />}>
       <ProgressBar value={curDone / SURAH_AYAH_COUNTS[cur - 1]} />
       <Muted>حفظت {arNum(curDone)} من {arNum(SURAH_AYAH_COUNTS[cur - 1])} آية{t.nextSurah ? ` · بعدها: سورة ${surahName(t.nextSurah)}` : ''}</Muted>
@@ -77,16 +82,19 @@ export function TodayHome({ start }: { start: () => void }) {
 type Unit = { kind: 'ayahs'; seg: AyahSegment } | { kind: 'page'; page: number };
 const STEPS = ['استمع', 'احفظ', 'سمّع', 'أكّد'];
 
-export function SessionScreen({ close }: { close: () => void }) {
+export function SessionScreen({ close, initialExtra = false, onSaved }: { close: () => void; initialExtra?: boolean; onSaved?: () => void }) {
   const st = useStore();
   const player = usePlayer();
   const snap = st.snap!;
   const plan = snap.plan!;
   const today = localToday();
   const t = useMemo(() => buildDailyTasks(plan, snap.progress, today, snap.surahs), [plan, snap, today]);
-  const units: Unit[] = useMemo(() => plan.unit === 'ayah'
-    ? t.newAyahs.map(seg => ({ kind: 'ayahs' as const, seg }))
-    : t.newPages.map(page => ({ kind: 'page' as const, page })), [t, plan.unit]);
+  const [extraMode, setExtraMode] = useState(initialExtra);
+  const extra = buildExtraMemorizationTasks(plan, snap.progress, today, snap.surahs);
+  const offered = extraMode ? extra : t;
+  const units: Unit[] = plan.unit === 'ayah'
+    ? offered.newAyahs.map(seg => ({ kind: 'ayahs' as const, seg }))
+    : offered.newPages.map(page => ({ kind: 'page' as const, page }));
   const reviews = useMemo(() => [...t.recentReview.map(p => ({ p, near: true })), ...t.farReview.map(p => ({ p, near: false }))], [t]);
   const [step, setStep] = useState(0);
   const [upTo, setUpTo] = useState<number | null>(null);
@@ -110,6 +118,7 @@ export function SessionScreen({ close }: { close: () => void }) {
       setPendingId(null);
       setMsg({ ok: true, t: r.duplicate ? 'هذا محفوظ مسبقًا ولم يُكرَّر.' : r.writes!.day.completed ? 'أحسنت! أتممت ورد اليوم ✓' : 'أحسنت! حُفظ تقدّمك.' });
       await st.reload();
+      onSaved?.();
       return true;
     } catch (e) {
       const m = (e as Error)?.message ?? '';
@@ -133,7 +142,7 @@ export function SessionScreen({ close }: { close: () => void }) {
         <Passage surah={t.warmup.surah} from={t.warmup.from} to={t.warmup.to} size={22} playing={player.item} /></>}
     </Card>}
 
-    {unit ? <Card title={`الجديد: ${title(unit)}`}>
+    {unit ? <Card title={`${extraMode ? 'حفظ إضافي' : 'الجديد'}: ${title(unit)}`}>
       <Steps steps={STEPS} current={step} />
       {step === 0 && <>
         <Body>استمع إلى المقطع وتابع النص. كرّر الاستماع حتى تألف الآيات.</Body>
@@ -160,15 +169,16 @@ export function SessionScreen({ close }: { close: () => void }) {
       {step === 3 && <>
         <Body>هل حفظت المقطع؟ هذا تقييمك الذاتي، وليس تقييم معلم.</Body>
         {unit.kind === 'ayahs' && unit.seg.to > unit.seg.from && <Row>
-          <Muted>حفظت حتى الآية:</Muted>
+          <Muted>اختر آخر آية حفظتها فعلًا:</Muted>
           {Array.from({ length: unit.seg.to - unit.seg.from + 1 }, (_, i) => unit.seg.from + i).map(a =>
-            <Toggle key={a} title={arNum(a)} selected={(upTo ?? unit.seg.to) === a} onPress={() => setUpTo(a)} />)}
+            <Toggle key={a} testID={`confirm-up-to-${a}`} title={arNum(a)} selected={(upTo ?? unit.seg.to) === a} onPress={() => setUpTo(a)} />)}
         </Row>}
+        {unit.kind === 'ayahs' && <Notice>سيُحفظ: {segLabel({ ...unit.seg, to: upTo ?? unit.seg.to })}.{(upTo ?? unit.seg.to) < unit.seg.to ? ' ستبقى الآيات التالية في الحفظ الجديد.' : ''}</Notice>}
         <Btn testID="confirm-memorized" kind="primary" disabled={busy} title={busy ? 'جارٍ الحفظ…' : 'نعم، حفظته ✓'} onPress={async () => {
           const ok = await commit(unit.kind === 'ayahs'
-            ? { memorized: [], ratings: {}, ayahs: [{ ...unit.seg, to: upTo ?? unit.seg.to }] }
-            : { memorized: [unit.page], ratings: {} });
-          if (ok) { setStep(0); setUpTo(null); }
+            ? { extra: extraMode, memorized: [], ratings: {}, ayahs: [{ ...unit.seg, to: upTo ?? unit.seg.to }] }
+            : { extra: extraMode, memorized: [unit.page], ratings: {} });
+          if (ok) { setStep(0); setUpTo(null); setExtraMode(false); player.stop(); }
         }} />
         <Btn small kind="ghost" title="ليس بعد — أعد الاستماع" onPress={() => setStep(0)} />
       </>}
@@ -195,7 +205,8 @@ export function SessionScreen({ close }: { close: () => void }) {
 
     {!unit && reviewTotal === 0 && <Card title="انتهى ورد اليوم">
       <Body>بارك الله فيك. استمع إلى ما حفظته متى شئت من «المصحف».</Body>
-      <Btn kind="primary" title="العودة للرئيسية" onPress={close} />
+      {(extra.newAyahs.length > 0 || extra.newPages.length > 0) && <Btn testID="continue-extra" kind="primary" title="حفظ إضافي اختياري" onPress={() => { setExtraMode(true); setStep(0); setUpTo(null); onSaved?.(); }} />}
+      <Btn title="العودة للرئيسية" onPress={close} />
     </Card>}
   </>;
 }

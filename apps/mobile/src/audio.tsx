@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef } from 'react';
 import { AppState } from 'react-native';
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import {
   AUDIO_ERROR_AR, currentItem, initialQueue, queueReducer,
   type PlayItem, type QueueState,
@@ -28,52 +28,52 @@ interface PlayerApi {
 const Ctx = createContext<PlayerApi | null>(null);
 
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
-  const player = useAudioPlayer(null, { updateInterval: 250 });
-  const status = useAudioPlayerStatus(player);
+  const player = useRef<AudioPlayer | null>(null);
   const [state, dispatch] = useReducer(queueReducer, undefined, initialQueue);
   const label = useRef('');
-  const loaded = useRef<{ index: number; url: string } | null>(null);
-  const prevFinished = useRef(false);
   const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: false, interruptionMode: 'doNotMix', allowsRecording: false }).catch(() => undefined);
   }, []);
 
-  // Load / resume the current item whenever the queue asks for it.
+  // A separate native player per occurrence (including repetitions and retries). Stale events from
+  // a previous source cannot start or finish the next ayah. Release each retired player.
   useEffect(() => {
     const it = currentItem(state);
     if (state.status !== 'loading' || !it) return;
-    const was = loaded.current;
-    try {
-      if (state.retries > 0 || !was || was.url !== it.url) {
-        player.replace({ uri: it.url });                       // new file (or retry): load it
-        player.play();
-      } else if (was.index === state.index && player.currentTime > 0 && player.currentTime < (player.duration || Infinity) - 0.25) {
-        player.play();                                         // resume after a pause
-      } else {
-        void player.seekTo(0).then(() => player.play());       // same file again (repetition, or replay)
-      }
-      loaded.current = { index: state.index, url: it.url };
-    } catch (e) { dispatch({ type: 'failed', message: String(e) }); }
-    if (loadTimer.current) clearTimeout(loadTimer.current);
-    loadTimer.current = setTimeout(() => dispatch({ type: 'failed', message: 'timeout' }), 20000);
-    return () => { if (loadTimer.current) clearTimeout(loadTimer.current); };
-  }, [state.status, state.index, state.retries, player]);
-
-  // Translate player status into queue events.
-  useEffect(() => {
-    if (status.playing && state.status === 'loading') { if (loadTimer.current) clearTimeout(loadTimer.current); dispatch({ type: 'started' }); }
-    if (status.error && (state.status === 'loading' || state.status === 'playing')) dispatch({ type: 'failed', message: status.error });
-    if (status.didJustFinish && !prevFinished.current && state.status === 'playing') dispatch({ type: 'finished' });
-    prevFinished.current = status.didJustFinish;
-  }, [status.playing, status.error, status.didJustFinish, state.status]);
+    const generation = state.generation;
+    let p: AudioPlayer;
+    try { p = createAudioPlayer({ uri: it.url }, { updateInterval: 250 }); }
+    catch (e) { dispatch({ type: 'failed', message: String(e), generation }); return; }
+    player.current = p;
+    const sub = p.addListener('playbackStatusUpdate', status => {
+      if (player.current !== p) return;
+      if (status.playing) dispatch({ type: 'started', generation });
+      if (status.error) dispatch({ type: 'failed', message: status.error, generation });
+      else if (status.didJustFinish) dispatch({ type: 'finished', generation });
+    });
+    return () => {
+      player.current = null;
+      sub.remove();
+      try { p.pause(); } catch { /* released */ }
+      try { p.remove(); } catch { /* released */ }
+    };
+  }, [state.generation]);
 
   useEffect(() => {
-    if (state.status === 'paused' || state.status === 'idle' || state.status === 'ended' || state.status === 'error') {
-      try { player.pause(); } catch { /* player released */ }
+    const p = player.current;
+    if (state.status === 'loading' && p) {
+      const generation = state.generation;
+      if (loadTimer.current) clearTimeout(loadTimer.current);
+      loadTimer.current = setTimeout(() => dispatch({ type: 'failed', message: 'timeout', generation }), 20000);
+      try { p.play(); } catch (e) { dispatch({ type: 'failed', message: String(e), generation }); }
+      return () => { if (loadTimer.current) clearTimeout(loadTimer.current); };
     }
-  }, [state.status, player]);
+    if (['paused', 'idle', 'ended', 'error'].includes(state.status)) {
+      try { p?.pause(); } catch { /* released */ }
+    }
+  }, [state.status, state.generation]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', s => { if (s !== 'active') dispatch({ type: 'interrupted' }); });
@@ -81,8 +81,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const api: PlayerApi = {
-    state, item: currentItem(state), label: label.current,
-    play: useCallback((items: PlayItem[], l: string) => { label.current = l; loaded.current = null; dispatch({ type: 'load', items }); }, []),
+    state, item: state.status === 'playing' ? currentItem(state) : null, label: label.current,
+    play: useCallback((items: PlayItem[], l: string) => { label.current = l; try { player.current?.pause(); } catch { /* released */ } dispatch({ type: 'load', items }); }, []),
     toggle: () => dispatch(state.status === 'playing' || state.status === 'loading' ? { type: 'pause' } : { type: 'play' }),
     stop: () => dispatch({ type: 'stop' }),
     retry: () => dispatch({ type: 'retry' }),
