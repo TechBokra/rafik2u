@@ -136,6 +136,9 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Firestore can take up to a minute to apply newly deployed rules; tests that rely on them would race.
+      - name: Wait for deployed rules to propagate
+        run: sleep 60
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
