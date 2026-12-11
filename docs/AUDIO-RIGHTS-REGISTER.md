@@ -2,7 +2,7 @@
 
 **Purpose:** a single record of the permission status of every recitation Rafiq uses or might use. It must match `rights` in `packages/core/src/audio.ts`, which the production release gate enforces.
 **Rule:** a recitation moves to `approved` only with written permission (or a licence) on file for that exact recording, recording **who approved it, when, and the evidence reference**. Attribution, "free", or "non-commercial use" are not permission.
-**Status date:** 2026-12-10. **Nothing has been sent or accepted on Tech Bokra's behalf.**
+**Status date:** 2026-12-11. **Nothing has been sent or accepted on Tech Bokra's behalf.**
 
 ## 1. Current catalogue (all internal testing only)
 
@@ -31,21 +31,49 @@ These come from the QF Developer Terms and FAQ. They cover direct CDN streaming 
 
 The registration checklist is in `docs/QURAN-FOUNDATION-REGISTRATION.md`.
 
-## 3. Licensed alternatives, if Egyptian permissions cannot be established
+## 3. Licensed fallback — King Fahd Complex (priority 1, Phase 8)
+
+**Evidence on file (public, 2026-12-11):**
+- The Complex's page `qurancomplex.gov.sa/en/?p=3979` states that, with the approval of the Minister of Islamic Affairs, it offers the digital copies of the recitations on that page for free general use in computer apps, broadcasting, websites, and the public and private sectors, inside and outside Saudi Arabia. It adds a disclaimer of responsibility for technical errors from using the copies. It states no attribution or non-modification conditions and gives no request procedure.
+- The murattal listing `qurancomplex.gov.sa/en/category/moratal` offers ayah-by-ayah downloads for: Khalid Al-Muhanna (Hafs), Mohammed Ayyoub (Hafs), Ali Al-Huthify (Hafs, Qaloon, Shu'bah), Maher Al-Muaiqly (Hafs). All are murattal. **No teaching (muʿallim) edition is offered there.**
+
+**Proposed catalogue rows (not yet in `audio.ts`; status `published-general-permission` → owner decision):**
+
+| # | Candidate id | Recording | Host | Why | Status |
+|---|---|---|---|---|---|
+| K1 | `kfgqpc-ayyoub` | Mohammed Ayyoub — murattal, Hafs | Complex download (would need self-hosting or an approved host) | Slow, clear murattal — the closest to a teaching pace among the offered recordings | candidate — owner to approve |
+| K2 | `kfgqpc-huthify` | Ali Al-Huthify — murattal, Hafs | as above | Imam of al-Masjid an-Nabawi; per-ayah files | candidate — owner to approve |
+
+**Before marking any K-row `approved`:** (1) owner reads the source page and records the decision and date in §5; (2) send L5 (asks the Complex to confirm the scope covers a free app's per-ayah streaming and offline download, and any attribution wording); (3) decide hosting — the Complex offers downloads, not a streaming CDN, so serving needs Firebase Hosting/Storage within the free tier or another approved host (cost check required; no paid service without approval).
+
+**Teaching edition gap:** none of the licensed fallbacks provides a muʿallim edition. The preferred teaching editions (Al-Husary, Al-Minshawi with children) remain gated on L1/L2. Option: K1 with Rafiq's own repeat/slow controls as the interim teaching aid.
+
+## 4. Official contact channels (verification status)
+
+| Party | Channel found | Verified from | Status |
+|---|---|---|---|
+| King Fahd Complex | Website lists "Working Hours and Contact Information" and "Contact Us" pages, but no address was retrievable | qurancomplex.gov.sa | **Not verified** — owner to open the site's contact page and record the address |
+| Quran.Foundation | `info@quran.foundation` (general inquiries); developer status inquiries per the Connected Apps page | quran.foundation home page; api-docs.quran.foundation | **Verified (official site)** |
+| National Media Authority (Maspero) | Official site `maspero.eg`; it lists Sono Cairo among its companies | maspero.eg "about" page | Site verified; **no email/form recorded yet** |
+| Sono Cairo | Government-owned; under the NMA | NMA about page; encyclopaedic sources | **No direct channel verified** — route L1 through the NMA |
+| EveryAyah.com | Site not reachable from this environment | — | **Not verified** |
+| Heirs | — | — | Only if the producer says heirs must consent (L2) |
+
+## 5. Other licensed alternatives
 
 | Option | What it offers | Open points |
 |---|---|---|
-| **King Fahd Complex** recitations | The Complex states its murattal recordings are offered for free general use in apps | No formal licence text and no reciter list on the public page; confirm in writing (L5). The reciters are not Egyptian |
 | A **living reciter's own** permission (e.g. Alafasy, or a contemporary Egyptian qari) | Direct written permission is usually simpler than archival radio rights | Per-reciter letter (L6) |
-| **Commissioned recording** for teaching (e.g. a qualified Egyptian teacher records a murattal or teaching edition for Rafiq) | Full rights owned or licensed by Tech Bokra; can be designed for memorization | Cost and time — an owner decision; the no-paid-services rule applies |
+| **Commissioned recording** for teaching | Full rights owned or licensed by Tech Bokra; can be designed for memorization | Cost and time — an owner decision; the no-paid-services rule applies |
 
-## 4. Change log
+## 6. Change log
 
 | Date | Recording | Change | By | Evidence |
 |---|---|---|---|---|
 | 2026-12-10 | all | Register created; all `unverified` / `host-terms-pending` | Claude (prepared for owner) | — |
+| 2026-12-11 | K1, K2 | Added as candidates from the Complex's published free-use offer; **not approved** | Claude (prepared for owner) | qurancomplex.gov.sa/en/?p=3979; …/category/moratal |
 
-## 5. Draft letters (not sent)
+## 7. Draft letters (not sent)
 
 These are in `docs/drafts/rights-letters.md`. Each needs the owner's approval, the sender's name and contact details, and **must be sent by Tech Bokra, not by Claude**.
 
