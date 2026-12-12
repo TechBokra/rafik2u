@@ -27,7 +27,7 @@ appId: com.techbokra.rafiq.dev
 - tapOn: { id: "confirm-up-to-3" }
 - scrollUntilVisible: { element: { id: "confirm-memorized" } }
 - tapOn: { id: "confirm-memorized" }
-- extendedWaitUntil: { visible: "أحسنت! حُفظ تقدّمك.", timeout: 30000 }
+- extendedWaitUntil: { visible: ".*المتبقي من ورد اليوم: الناس ٤–٥.*", timeout: 30000 }   # RAFIQ-14: Omar test 7
 - takeScreenshot: v3-18-partial-saved
 - assertNotVisible: { id: "continue-extra" }
 - repeat:

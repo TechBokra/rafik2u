@@ -43,6 +43,9 @@ jobs:
             echo "DEPLOY_SA=$(jq -r .ci.serviceAccount "$C")"
             echo "RAFIQ_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))"
           } >> "$GITHUB_ENV"
+          # RAFIQ-14: Omar has build 101 installed; a lower or equal versionCode would not install over it.
+          VC=$((100 + GITHUB_RUN_NUMBER)); MIN_VERSION_CODE=102
+          if [ "$VC" -lt "$MIN_VERSION_CODE" ]; then echo "::error::versionCode $VC must be at least $MIN_VERSION_CODE (above installed build 101)"; exit 1; fi
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

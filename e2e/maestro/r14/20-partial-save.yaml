@@ -1,0 +1,32 @@
+# RAFIQ-14 A (Omar test 7): fresh guest, An-Nas 5 ayahs/day; confirm only 1–3 and stop right after the save,
+# so the script can record exactly what the learner sees at that moment.
+appId: com.techbokra.rafiq.dev
+---
+- launchApp:
+    clearState: true
+    permissions: { all: deny }
+- extendedWaitUntil: { visible: { id: "ob-next" }, timeout: 90000 }
+- tapOn: { id: "ob-next" }
+- tapOn: { id: "ob-next" }
+- scrollUntilVisible: { element: { id: "ob-next" } }
+- tapOn: { id: "ob-next" }
+- scrollUntilVisible: { element: { id: "ob-finish" } }
+- tapOn: { id: "ob-finish" }
+- extendedWaitUntil: { visible: { id: "start-today" }, timeout: 30000 }
+- takeScreenshot: r14-01-home-start
+- tapOn: { id: "start-today" }
+- repeat:
+    times: 3
+    commands:
+      - scrollUntilVisible: { element: { id: "step-next" }, timeout: 20000 }
+      - tapOn: { id: "step-next" }
+- scrollUntilVisible: { element: { id: "confirm-memorized" } }
+- takeScreenshot: r14-02-confirm-step
+- scrollUntilVisible: { element: { id: "confirm-up-to-3" } }
+- tapOn: { id: "confirm-up-to-3" }
+- takeScreenshot: r14-03-picked-3
+- scrollUntilVisible: { element: { id: "confirm-memorized" } }
+- tapOn: { id: "confirm-memorized" }
+- extendedWaitUntil: { visible: ".*حُفظ.*", timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: r14-04-after-partial-save

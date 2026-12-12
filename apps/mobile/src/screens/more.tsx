@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { doc, getDoc, setDoc } from '@react-native-firebase/firestore';
 import { AUDIO_HOST_CREDIT, learnerVisibleLessons, reciterById, TAJWEED_LESSONS } from '@rafiq/core';
@@ -62,7 +62,8 @@ export function AccountScreen({ back }: { back: () => void }) {
         {msg && <Notice tone={msg.ok ? 'ok' : 'error'}>{msg.t}</Notice>}
         <Muted>تقدّمك متزامن مع بوابة الويب. التسجيلات الصوتية لا تُرفع أبدًا.</Muted>
         <Btn kind="ghost" title="تسجيل الخروج" onPress={() => void st.signOut()} />
-      </Card></>;
+      </Card>
+      <GuestProgressCard /></>;
   }
   return <><Back onPress={back} />
     <Card title="احفظ تقدّمك في حساب">
@@ -73,7 +74,9 @@ export function AccountScreen({ back }: { back: () => void }) {
       <Field testID="password" label="كلمة المرور" value={pw} onChangeText={setPw} secureTextEntry placeholder="٨ أحرف على الأقل" />
       <Btn testID="auth-submit" kind="primary" title={modeIn === 'in' ? 'دخول' : 'إنشاء حساب'} disabled={busy || !email || pw.length < (modeIn === 'up' ? 8 : 1)}
         onPress={() => void run(() => (modeIn === 'in' ? st.signIn(email, pw) : st.signUp(email, pw, name)))} />
-      {googleEnabled && <Btn testID="auth-google" title="المتابعة باستخدام Google" disabled={busy} onPress={() => void run(() => st.signInGoogle())} />}
+      {googleEnabled && <Btn testID="auth-google" title="المتابعة باستخدام Google" disabled={busy} onPress={() => void run(async () => {
+        if ((await st.signInGoogle()) === 'cancelled') setMsg({ ok: true, t: 'أُلغي اختيار الحساب. لم يتغيّر شيء، وتقدّمك على الجهاز كما هو.' });
+      })} />}
       {modeIn === 'in' && <Btn kind="ghost" title="نسيت كلمة المرور" disabled={busy || !email} onPress={() => void run(() => st.resetPassword(email), 'أُرسل رابط الاستعادة إن كان الحساب موجودًا.')} />}
       {msg && <Notice tone={msg.ok ? 'ok' : 'error'}>{msg.t}</Notice>}
       <Muted>هذه نسخة تجريبية: استخدم بيانات اختبار فقط.</Muted>
@@ -165,6 +168,62 @@ function TesterTools({ back }: { back: () => void }) {
 const isolate = (x: string) => `\u2068${x}\u2069`;
 
 /** Asked once per sign-in when this device holds guest progress that the account does not have yet. Nothing moves without “نقل”. */
+/**
+ * RAFIQ-14 C: a permanent place in «المزيد ← الحساب» for this device's guest progress, so the transfer can
+ * always be found again (after dismissing it, or when the check failed) and its outcome is always stated.
+ */
+/** «الناس: على الجهاز ٥ آيات، في الحساب ٣» — device progress the account lacks (never transferred automatically). */
+const conflictLines = (surahs: { surah: number; deviceDone: number; accountDone: number }[], pages: number[]) => [
+  ...surahs.map(c => `${surahName(c.surah)}: على الجهاز ${arNum(c.deviceDone)} آية، وفي الحساب ${arNum(c.accountDone)}`),
+  ...(pages.length ? [`${arNum(pages.length)} صفحة لا يمكن نقلها`] : []),
+];
+
+export function GuestProgressCard() {
+  // All hooks run on every render, before any conditional return (RAFIQ-14 final review).
+  const st = useStore();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  // The archive confirmation belongs to one account, one status and one version of the guest data. It is stored
+  // with that key, so a change of account, status or data cancels it on the same render.
+  const [confirmFor, setConfirmFor] = useState<string | null>(null);
+  const g = st.guestStatus;
+  const accountUid = st.account.kind === 'account' ? st.uid : null;
+  const key = g && accountUid ? `${accountUid}|${g.uid}|${g.kind}|${'hash' in g ? g.hash : ''}` : null;
+  useEffect(() => { setProblem(null); }, [key]);
+  const confirmArchive = !!key && confirmFor === key;
+  if (!accountUid || !g || g.kind === 'offer') return null;   // the offer itself is shown by ImportOfferCard
+  const again = async () => { setBusy(true); try { await st.checkGuestProgress(); } catch { /* status shows check-failed */ } finally { setBusy(false); } };
+  const archive = async () => {
+    if (g.kind !== 'conflict' && g.kind !== 'already-in-account') return;
+    setBusy(true);
+    try { await st.archiveGuestCopy({ uid: g.uid, hash: g.hash }); }
+    catch { setProblem('تغيّر الحساب أو تقدّم الجهاز بعد عرض هذه البطاقة، فلم يُؤرشف شيء. راجع الحالة الحالية.'); }
+    finally { setBusy(false); setConfirmFor(null); }
+  };
+  if (g.kind === 'conflict') return <Card title="تقدّم وضع الضيف على هذا الجهاز">
+    <Body>على هذا الجهاز آيات محفوظة ليست في حسابك، ولا يمكن نقلها تلقائيًا لأن حسابك فيه تقدّم مختلف للسورة نفسها:</Body>
+    {conflictLines(g.surahs, g.pages).map(l => <Body key={l}>• {l}</Body>)}
+    <Muted>لم يُحذف شيء ولم يُستبدل شيء: يبقى تقدّم الجهاز محفوظًا هنا، ويبقى حسابك كما هو. يمكنك متابعة الحفظ في حسابك من حيث وصل.</Muted>
+    {problem && <Notice tone="error">{problem}</Notice>}
+    {!confirmArchive
+      ? <Btn testID="guest-archive" kind="ghost" title="الاحتفاظ بتقدّم الحساب فقط…" onPress={() => setConfirmFor(key)} />
+      : <><Notice>سيُنقل تقدّم الجهاز إلى أرشيف على هذا الجهاز ولن يُعرض مرة أخرى. حسابك لا يتغيّر. هل أنت متأكد؟</Notice>
+        <Row><Btn testID="guest-archive-confirm" kind="primary" disabled={busy} title="نعم، أرشِف نسخة الجهاز" onPress={() => void archive()} />
+          <Btn testID="guest-archive-cancel" kind="ghost" title="تراجع" onPress={() => setConfirmFor(null)} /></Row></>}
+  </Card>;
+  const text = {
+    declined: 'تقدّم وضع الضيف ما زال على هذا الجهاز ولم يُنقل إلى حسابك.',
+    'already-in-account': 'كل ما حُفظ في وضع الضيف على هذا الجهاز موجود في حسابك بالفعل (بالقدر نفسه أو أكثر)، فلا حاجة إلى نقله.',
+    'claimed-by-other': 'تقدّم وضع الضيف على هذا الجهاز مرتبط بنقل لم يكتمل إلى حساب آخر، فلا يُعرض لهذا الحساب.',
+    'check-failed': 'تعذّر التحقق من تقدّم وضع الضيف على هذا الجهاز (ربما لا يوجد اتصال). لم يتغيّر شيء.',
+  }[g.kind];
+  return <Card title="تقدّم وضع الضيف على هذا الجهاز">
+    <Body>{text}</Body>
+    {(g.kind === 'declined' || g.kind === 'check-failed') && <Btn testID="guest-progress-again" kind="primary" disabled={busy}
+      title={busy ? 'جارٍ التحقق…' : g.kind === 'declined' ? 'نقل إلى حسابي' : 'إعادة المحاولة'} onPress={() => void again()} />}
+  </Card>;
+}
+
 export function ImportOfferCard() {
   const st = useStore();
   const [err, setErr] = useState<string | null>(null);
@@ -177,7 +236,9 @@ export function ImportOfferCard() {
     <Body>على هذا الجهاز تقدّم سُجّل قبل الدخول: {parts.join(' و')}. هل تريد نقله إلى هذا الحساب{st.account.kind === 'account' && st.account.email ? ` (${isolate(st.account.email)})` : ''}؟</Body>
     {kept > 0 && <Muted>{arNum(kept)} عنصرًا موجودة في حسابك من قبل وستبقى كما هي دون استبدال.</Muted>}
     {o.accountHasPlan && <Muted>هدف الحفظ الموجود في حسابك يبقى كما هو.</Muted>}
-    <Muted>بعد النقل يُحفظ هذا التقدّم في الحساب ويُفرَّغ وضع الضيف على الجهاز، فلا يُعرض لحساب آخر.</Muted>
+    {o.surahConflicts.length + o.pageConflicts.length > 0
+      ? <Notice>لن يُنقل ما يلي لأن حسابك فيه تقدّم مختلف للسورة نفسها، وسيبقى محفوظًا على الجهاز: {conflictLines(o.surahConflicts, o.pageConflicts).join('؛ ')}.</Notice>
+      : <Muted>بعد النقل يُحفظ هذا التقدّم في الحساب ويُفرَّغ وضع الضيف على الجهاز، فلا يُعرض لحساب آخر.</Muted>}
     {err && <Notice tone="error">{err}</Notice>}
     <Row>
       <Btn testID="import-confirm" kind="primary" title={st.importing ? 'جارٍ النقل…' : o.resume ? 'إكمال النقل' : 'نقل إلى حسابي'} disabled={st.importing}

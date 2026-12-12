@@ -24,7 +24,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 type Tab = 'today' | 'mushaf' | 'progress' | 'more';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'today', label: 'اليوم', icon: '☀' }, { id: 'mushaf', label: 'المصحف', icon: '📖' },
-  { id: 'progress', label: 'تقدّمي', icon: '◔' }, { id: 'more', label: 'المزيد', icon: '☰' },
+  { id: 'progress', label: 'التقدّم', icon: '📈' }, { id: 'more', label: 'المزيد', icon: '☰' },
 ];
 
 function Shell() {
@@ -52,7 +52,14 @@ function Shell() {
   const [refreshing, setRefreshing] = useState(false);
   const loaded = st.ready && (st.snap !== null || st.loadError !== null);
   useEffect(() => { if (loaded) void SplashScreen.hideAsync().catch(() => undefined); }, [loaded]);
-  const go = (t: Tab) => { setTab(t); if (t !== 'today') setInSession(false); if (t === 'more') setMoreSub(null); };
+  // RAFIQ-14 E: time from a tab press to the second frame after the new screen commits (logcat: "[nav]").
+  const navT0 = useRef<{ to: string; t: number } | null>(null);
+  const mark = (to: string) => { navT0.current = { to, t: Date.now() }; };
+  useEffect(() => {
+    const n = navT0.current; if (!n) return; navT0.current = null;
+    requestAnimationFrame(() => requestAnimationFrame(() => console.log(`[nav] ${n.to} ${Date.now() - n.t} ms`)));
+  }, [tab, inSession, moreSub]);
+  const go = (t: Tab) => { mark(t); setTab(t); if (t !== 'today') setInSession(false); if (t === 'more') setMoreSub(null); };
   const openPage = (p: number) => { void st.setPrefs({ lastPage: p }); go('mushaf'); };
 
   let body: React.ReactNode;
@@ -60,9 +67,9 @@ function Shell() {
   else if (st.loadError) body = <Notice tone="error">{st.loadError}</Notice>;
   else if (!st.snap!.plan) body = accountFirst ? <AccountScreen back={() => setAccountFirst(false)} /> : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} />;
   else if (tab === 'mushaf') body = <MushafScreen />;
-  else if (tab === 'progress') body = <ProgressScreen openPage={openPage} />;
+  else if (tab === 'progress') body = <ProgressScreen openPage={openPage} startReview={() => { go('today'); mark('session'); setExtraSession(false); setInSession(true); }} />;
   else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} />;
-  else body = inSession ? <SessionScreen initialExtra={extraSession} onSaved={() => scroll.current?.scrollTo({ y: 0, animated: true })} close={() => setInSession(false)} /> : <TodayHome start={extra => { setExtraSession(!!extra); setInSession(true); }} />;
+  else body = inSession ? <SessionScreen initialExtra={extraSession} onSaved={() => scroll.current?.scrollTo({ y: 0, animated: true })} close={() => setInSession(false)} /> : <TodayHome openProgress={() => go('progress')} start={extra => { mark(extra ? 'session-extra' : 'session'); setExtraSession(!!extra); setInSession(true); }} />;
   const showTabs = loaded && !!st.snap?.plan;
   // Screen transitions including completion of onboarding need a fresh scroll offset.
   const scrollKey = showTabs ? `${st.uid}-${tab}-${inSession}-${moreSub ?? ''}` : `${st.uid}-onboarding-${accountFirst}`;

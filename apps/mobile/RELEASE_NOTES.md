@@ -3,6 +3,24 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.3.4 — Device feedback and stabilization (RAFIQ-14)
+- Partial memorization (Omar test 7): after confirming part of the ward, Rafiq now says exactly what was saved and what remains, e.g. «حُفظ: الناس ١–٣. المتبقي من ورد اليوم: الناس ٤–٥.» The confirm button names the range, and both the session and home cards are titled «المتبقي من ورد اليوم». On the emulator the scheduling was already correct (4–5 was offered after saving 1–3), but the screen did not say what had been saved or what remained.
+- Progress and review (test 10): the «التقدّم» tab (new icon) opens a screen titled «التقدّم والمراجعة». Ayah learners now see how many ayahs they have memorized instead of «٠ صفحات», plus a review card with «ابدأ المراجعة». Home has a «عرض التقدّم والمراجعة» button.
+- Moving guest progress into an account (test 12):
+  - Each surah on the device is compared with the account: missing in the account (transferred with your consent), the same, already further along in the account, or **further along on the device**.
+  - The last case is never called «موجود في حسابك». It is listed by name («الناس: على الجهاز ٥ آيات، وفي الحساب ٣»).
+  - Such progress is never overwritten in the account and never discarded. It stays on the device until you choose «الاحتفاظ بتقدّم الحساب فقط».
+  - After a transfer that could not carry everything, the guest space is no longer emptied.
+  - The status is always shown in «المزيد ← الحساب», and a dismissed offer can be brought back.
+- Google sign-in (test 16): closing the account picker shows «أُلغي اختيار الحساب. لم يتغيّر شيء». The guest progress is untouched.
+- Guest progress storage:
+  - Writes are crash-safe (temporary file, backup, then replace) and recover from an interrupted write.
+  - Reads and writes are queued, so they cannot interfere.
+  - Data that exists but cannot be read, or that comes from an incompatible version, is never treated as empty or overwritten; the app reports a loading problem instead.
+  - Existing files are read unchanged.
+- Navigation (test 18): not changed yet. On the test emulator a tab switch takes 33–83 ms, and an attempted change (keeping tabs loaded) did not make it faster, so it was withdrawn. The app now logs switch times so the slowness can be measured on a real phone.
+- Not in this build: v0.4 features (background playback, reminders, offline account saving, in-app account deletion), and the new free-memorization and assessment features (design only).
+
 ## 0.3.3 — Founder device feedback (RAFIQ-12)
 - Isolated audio occurrences; reject late status/error/finish callbacks, highlight only confirmed playback.
 - Clearer partial memorization and next-day revision; refresh the ward across midnight and app resume.

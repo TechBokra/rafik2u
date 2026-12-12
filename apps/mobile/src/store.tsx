@@ -7,7 +7,7 @@ import { doc, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc } from 
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import {
   createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday,
-  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
+  type GuestStatus, type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
 } from '@rafiq/core';
 import { clients, firebaseEnabled, mode } from './firebase';
 import { fileKV } from './kv';
@@ -43,8 +43,14 @@ interface Store {
   importing: boolean;
   confirmImport(): Promise<void>;
   declineImport(): void;
+  /** RAFIQ-14: what happened to this device's guest progress for the signed-in account (never silent). */
+  guestStatus: GuestStatus | null;
+  checkGuestProgress(): Promise<void>;
+  /** Explicit learner choice after a conflict / "already in account": archive the device's guest copy. */
+  archiveGuestCopy(confirmed: { uid: string; hash: string }): Promise<void>;
   signIn(email: string, password: string): Promise<void>;
-  signInGoogle(): Promise<void>;
+  /** 'cancelled' when the learner closes the Google account picker: nothing changes (guest data untouched). */
+  signInGoogle(): Promise<'signed-in' | 'cancelled'>;
   signUp(email: string, password: string, name: string): Promise<void>;
   resetPassword(email: string): Promise<void>;
   saveName(name: string): Promise<void>;
@@ -79,7 +85,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void fileKV.get(PREFS_KEY).then(raw => {
       try { setPrefsState({ ...DEFAULT_PREFS, ...(raw ? JSON.parse(raw) : {}) }); } catch { setPrefsState(DEFAULT_PREFS); }
-    });
+    }, () => setPrefsState(DEFAULT_PREFS));   // unreadable preferences fall back to defaults; progress is separate
   }, []);
 
   useEffect(() => {
@@ -110,6 +116,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     importOffer: ls?.importOffer && ls.importOffer.uid === uid ? ls.importOffer : null, importing: !!ls?.importing,
     async confirmImport() { await session.confirmImport(); },
     declineImport() { session.declineImport(); },
+    guestStatus: ls?.guestStatus && ls.guestStatus.uid === uid ? ls.guestStatus : null,
+    async checkGuestProgress() { await session.checkGuestProgress(); },
+    async archiveGuestCopy(confirmed) { await session.archiveGuestCopy(confirmed); },
     async signIn(email, password) { await signInWithEmailAndPassword(clients().auth, email.trim(), password); },
     async signInGoogle() {
       if (!googleEnabled || !googleClientId) throw new Error('Google sign-in unavailable');
@@ -118,7 +127,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       GoogleSignin.configure({ webClientId: googleClientId });
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
       const result = await GoogleSignin.signIn();
-      if (result.type !== 'success') return;
+      if (result.type !== 'success') return 'cancelled';
       const token = result.data.idToken;
       if (!token) throw new Error('Missing Google identity token');
       const cred = await signInWithCredential(auth, GoogleAuthProvider.credential(token));
@@ -129,6 +138,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const snapshot = await tx.get(ref);
         if (!snapshot.exists()) tx.set(ref, { displayName: (cred.user.displayName || 'متعلم').slice(0, 80), createdAt: serverTimestamp() });
       });
+      return 'signed-in';
     },
     async signUp(email, password, name) {
       const cred = await createUserWithEmailAndPassword(clients().auth, email.trim(), password);

@@ -17,7 +17,7 @@
  *    work done in the meantime is never lost; failed archive/reset steps are retried at start-up.
  */
 import type { SessionInput } from './studentData';
-import { buildImport } from './studentData';
+import { classifyImport, hasImportConflicts, hasTransferable, type SurahConflict } from './studentData';
 import type { MemorizationPlan } from './memorization';
 import type { CommitResult, StudentRepo, StudentSnapshot } from './repo';
 import type { localRepo } from './repo';
@@ -40,6 +40,16 @@ export interface ImportPreview {
   /** The local plan is used only when the account has none. */
   planWillBeAdded: boolean;
   accountHasPlan: boolean;
+  /** RAFIQ-14 review: the detail behind "already in account". */
+  pagesIdentical: number;
+  pagesCoveredByAccount: number;
+  surahsIdentical: number;
+  surahsCoveredByAccount: number;
+  /** Device progress the account lacks and the import cannot add; it is never transferred or discarded. */
+  surahConflicts: SurahConflict[];
+  pageConflicts: number[];
+  /** 'account-kept': both have a plan and they differ; the account's plan stays. */
+  planStatus: 'add' | 'identical' | 'account-kept' | 'none';
 }
 
 export type Owner = { kind: 'guest' } | { kind: 'account'; uid: string };
@@ -56,9 +66,25 @@ export interface LearnerState {
   lastImport: { pages: number; surahs: number; plan: boolean } | null;
   /** True once the guest's progress has been archived after an import on this device during this session. */
   guestArchived: boolean;
+  /**
+   * RAFIQ-14: what happened to this device's guest progress for the signed-in account, so the screen never
+   * stays silent (Omar could not find the transfer offer). null = no guest progress on this device.
+   */
+  guestStatus: GuestStatus | null;
 }
 
+export type GuestStatus =
+  | { kind: 'offer'; uid: string }                 // see importOffer
+  | { kind: 'declined'; uid: string }              // kept on the device; can be offered again from the account screen
+  | { kind: 'already-in-account'; uid: string; hash: string }    // every device record is identical to or covered by the account
+  | { kind: 'conflict'; uid: string; hash: string; surahs: SurahConflict[]; pages: number[] } // nothing transferable, but the device holds content the account lacks
+  // `hash` = fingerprint of the guest data this status describes; an archive is allowed only for exactly that data.
+  | { kind: 'claimed-by-other'; uid: string }      // an unfinished transfer belongs to another account: never offered here
+  | { kind: 'check-failed'; uid: string };         // the check could not run (e.g. offline): retry
+
 export class OwnerChangedError extends Error { constructor() { super('The signed-in account changed; nothing was saved.'); } }
+/** The guest data changed after the learner saw its status; nothing was archived and the status was refreshed. */
+export class GuestChangedError extends Error { constructor() { super('The guest progress changed; nothing was archived.'); this.name = 'GuestChangedError'; } }
 
 export interface LearnerSessionDeps {
   guest: GuestRepo;
@@ -68,7 +94,7 @@ export interface LearnerSessionDeps {
 }
 
 export function createLearnerSession(deps: LearnerSessionDeps) {
-  let state: LearnerState = { owner: { kind: 'guest' }, epoch: 0, snap: null, loadError: null, importOffer: null, importing: false, lastImport: null, guestArchived: false };
+  let state: LearnerState = { owner: { kind: 'guest' }, epoch: 0, snap: null, loadError: null, importOffer: null, importing: false, lastImport: null, guestArchived: false, guestStatus: null };
   let snapOwner: string | null = null;
   let inFlight = false;
   const set = (p: Partial<LearnerState>) => { state = { ...state, ...p }; deps.onChange?.(state); };
@@ -91,23 +117,43 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
   async function computeOffer(): Promise<void> {
     const { owner, epoch } = state;
     if (owner.kind !== 'account' || !deps.cloud) return;
-    if (!(await deps.guest.hasData())) return;
-    const journal = await deps.guest.importState();
-    if (journal && journal.to !== owner.uid) return;            // claimed by another account: never offered here
-    const [local, cloud] = await Promise.all([deps.guest.load('guest'), deps.cloud.load(owner.uid)]);
-    if (!same(epoch)) return;
-    const im = buildImport(local, cloud, deps.today());
-    const localPages = Object.keys(local.progress).length, localSurahs = Object.keys(local.surahs).length;
+    const uid = owner.uid;
+    try {
+      if (!(await deps.guest.hasData())) { if (same(epoch)) set({ guestStatus: null }); return; }
+      const journal = await deps.guest.importState();
+      if (journal && journal.to !== uid) { if (same(epoch)) set({ guestStatus: { kind: 'claimed-by-other', uid } }); return; }
+      const [local, cloud] = await Promise.all([deps.guest.load('guest'), deps.cloud.load(uid)]);
+      if (!same(epoch)) return;
+      await offerFrom(local, cloud, journal, uid);
+    } catch (e) {
+      if (same(epoch)) set({ guestStatus: { kind: 'check-failed', uid } });
+      throw e;
+    }
+  }
+
+  function previewOf(c: ReturnType<typeof classifyImport>, uid: string, resume: boolean, accountHasPlan: boolean): ImportPreview {
+    return {
+      uid, resume,
+      pagesToAdd: c.pages.transferable.length, pagesAlreadyInAccount: c.pages.identical.length + c.pages.covered.length,
+      surahsToAdd: c.surahs.transferable.length, surahsAlreadyInAccount: c.surahs.identical.length + c.surahs.covered.length,
+      planWillBeAdded: !!c.plan.plan, accountHasPlan,
+      pagesIdentical: c.pages.identical.length, pagesCoveredByAccount: c.pages.covered.length,
+      surahsIdentical: c.surahs.identical.length, surahsCoveredByAccount: c.surahs.covered.length,
+      surahConflicts: c.surahs.conflict, pageConflicts: c.pages.conflict, planStatus: c.planStatus,
+    };
+  }
+
+  async function offerFrom(local: StudentSnapshot, cloud: StudentSnapshot, journal: Awaited<ReturnType<GuestRepo['importState']>>, uid: string): Promise<void> {
+    const c = classifyImport(local, cloud, deps.today());
     const resume = journal?.phase === 'started';
-    if (!resume && !im.pages.length && !im.surahs.length && !im.plan) return; // nothing new to add
-    set({
-      importOffer: {
-        uid: owner.uid, resume,
-        pagesToAdd: im.pages.length, pagesAlreadyInAccount: localPages - im.pages.length,
-        surahsToAdd: im.surahs.length, surahsAlreadyInAccount: localSurahs - im.surahs.length,
-        planWillBeAdded: !!im.plan, accountHasPlan: !!cloud.plan,
-      },
-    });
+    if (resume || hasTransferable(c)) {
+      set({ guestStatus: { kind: 'offer', uid }, importOffer: previewOf(c, uid, resume, !!cloud.plan) });
+      return;
+    }
+    // Nothing to write. Say exactly why, and never call conflicting progress "already in the account".
+    set({ importOffer: null, guestStatus: hasImportConflicts(c)
+      ? { kind: 'conflict', uid, hash: guestDataHash(local), surahs: c.surahs.conflict, pages: c.pages.conflict }
+      : { kind: 'already-in-account', uid, hash: guestDataHash(local) } });
   }
 
   /** Finish a committed import: reset the guest space only if it is unchanged since the import. Retried safely. */
@@ -140,7 +186,7 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
     async setOwner(next: Owner): Promise<void> {
       if (ownerKey(next) === ownerKey(state.owner)) return;
       snapOwner = null;
-      set({ owner: next, epoch: state.epoch + 1, snap: null, loadError: null, importOffer: null, importing: false, lastImport: null });
+      set({ owner: next, epoch: state.epoch + 1, snap: null, loadError: null, importOffer: null, importing: false, lastImport: null, guestStatus: null });
       await load();
       await computeOffer().catch(() => undefined);
     },
@@ -187,9 +233,20 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
         if (!same(epoch)) throw new OwnerChangedError();       // nothing written yet: safe to abort
         await deps.guest.setImportState({ to: offer.uid, phase: 'started', hash: guestDataHash(local), at: deps.today() });
         const r = await deps.cloud.importLocal(offer.uid, local, deps.today());
+        // Re-check against the account as it is now. Anything the create-only import could not carry (device
+        // progress ahead of the account) keeps the guest data on the device: no archive, no reset.
+        const after = classifyImport(local, await deps.cloud.load(offer.uid), deps.today());
+        if (hasImportConflicts(after)) {
+          await deps.guest.setImportState({ to: offer.uid, phase: 'partial', hash: guestDataHash(local), at: deps.today() });
+          if (same(epoch)) {
+            set({ importOffer: null, lastImport: r, guestArchived: false, guestStatus: { kind: 'conflict', uid: offer.uid, hash: guestDataHash(local), surahs: after.surahs.conflict, pages: after.pages.conflict } });
+            await load();
+          }
+          return r;
+        }
         await deps.guest.setImportState({ to: offer.uid, phase: 'committed', hash: guestDataHash(local), at: deps.today() });
         const fin = await finalize();
-        if (same(epoch)) { set({ importOffer: null, lastImport: r, guestArchived: fin === 'reset' }); await load(); }
+        if (same(epoch)) { set({ importOffer: null, lastImport: r, guestArchived: fin === 'reset', guestStatus: null }); await load(); }
         return r;
       } finally {
         inFlight = false;
@@ -207,8 +264,33 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
       if (j?.phase === 'started') await deps.guest.setImportState(null);
       await computeOffer().catch(() => undefined);
     },
-    /** Keep the guest progress on this device only (asked again next time an account signs in). */
-    declineImport(): void { set({ importOffer: null }); },
+    /** Keep the guest progress on this device only. It can be offered again with `checkGuestProgress`. */
+    declineImport(): void {
+      const o = state.owner;
+      set({ importOffer: null, guestStatus: o.kind === 'account' ? { kind: 'declined', uid: o.uid } : null });
+    },
+    /** Look again for guest progress to transfer (account screen button, or retry after 'check-failed'). */
+    async checkGuestProgress(): Promise<void> { await computeOffer(); },
+    /**
+     * The learner's explicit choice after a conflict or "already in account": keep the account's progress and
+     * move this device's guest copy to a local archive (kept on the device, never offered again). Only for the
+     * account the status belongs to; never called automatically.
+     */
+    async archiveGuestCopy(confirmed: { uid: string; hash: string }): Promise<void> {
+      // Everything the decision depends on is captured before any await.
+      const { owner, epoch, guestStatus: g } = state;
+      if (owner.kind !== 'account' || !g || g.uid !== owner.uid || (g.kind !== 'conflict' && g.kind !== 'already-in-account')) throw new OwnerChangedError();
+      // A confirmation given for another account, or for guest data shown earlier, is stale.
+      if (confirmed.uid !== owner.uid || confirmed.hash !== g.hash) throw new OwnerChangedError();
+      // Compare-and-archive runs as one queued repo operation: it archives only if the guest data is still exactly
+      // what the learner confirmed; otherwise nothing is touched.
+      const r = await deps.guest.archiveAndResetIf(g.hash, owner.uid);
+      if (r === 'changed') {
+        if (same(epoch)) await computeOffer().catch(() => undefined);
+        throw new GuestChangedError();
+      }
+      if (same(epoch)) set({ guestStatus: null, importOffer: null });
+    },
   };
   return api;
 }
