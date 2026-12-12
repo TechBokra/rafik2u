@@ -312,7 +312,7 @@ export function Account() {
   if (!st.canSync) return <Card title="الحساب"><p className="rq-note">هذه المعاينة تعمل في المتصفح فقط دون مزامنة.</p></Card>;
   if (st.account.kind === 'account') return <Card title="حسابي">
     <p>{st.account.email}</p>
-    {st.lastImport && <p className="rq-success">نُقل تقدّمك من هذا المتصفح إلى حسابك: {arNum(st.lastImport.surahs)} سورة و{arNum(st.lastImport.pages)} صفحة{st.lastImport.plan ? ' وهدف الحفظ' : ''}. لم يُستبدل شيء كان في حسابك.</p>}
+    {st.lastImport && <p className="rq-success">نُقل تقدّمك من هذا المتصفح إلى حسابك: {arNum(st.lastImport.surahs)} سورة و{arNum(st.lastImport.pages)} صفحة{st.lastImport.plan ? ' وهدف الحفظ' : ''}{st.lastImport.inventoryAyahs ? ` و${arNum(st.lastImport.inventoryAyahs)} آية من المحفوظ المحدد` : ''}. لم يُستبدل شيء كان في حسابك.</p>}
     <label>اسمك<input value={name || st.account.displayName || ''} onChange={e => setName(e.target.value)} maxLength={80} /></label>
     <div className="rq-row"><button className="rq-btn" disabled={busy || !name.trim()} onClick={() => void run(() => st.saveName(name), 'تم حفظ الاسم.')}>حفظ الاسم</button>
       <button className="rq-btn rq-btn--ghost" onClick={() => void st.signOut()}>تسجيل الخروج</button></div>
@@ -385,7 +385,7 @@ export function ImportOffer() {
   const [err, setErr] = useState<string | null>(null);
   const o = st.importOffer;
   if (!o) return null;
-  const parts = [o.surahsToAdd ? `${arNum(o.surahsToAdd)} سورة` : '', o.pagesToAdd ? `${arNum(o.pagesToAdd)} صفحة` : '', o.planWillBeAdded ? 'هدف الحفظ' : ''].filter(Boolean);
+  const parts = [o.inventoryAyahsToAdd ? `${arNum(o.inventoryAyahsToAdd)} آية من المحفوظ المحدد` : '', o.surahsToAdd ? `${arNum(o.surahsToAdd)} سورة` : '', o.pagesToAdd ? `${arNum(o.pagesToAdd)} صفحة` : '', o.planWillBeAdded ? 'هدف الحفظ' : ''].filter(Boolean);
   const kept = o.surahsAlreadyInAccount + o.pagesAlreadyInAccount;
   return <section className="rq-card" data-testid="import-offer" aria-live="polite">
     <div className="rq-card__head"><h2>تقدّم محفوظ في هذا المتصفح</h2></div>
@@ -399,7 +399,7 @@ export function ImportOffer() {
     {err && <p className="rq-error">{err}</p>}
     <div className="rq-row">
       <button className="rq-btn rq-btn--primary" data-testid="import-confirm" disabled={st.importing}
-        onClick={async () => { setErr(null); try { await st.confirmImport(); } catch { setErr('لم يكتمل النقل. لم يتغيّر شيء في حسابك، ويمكنك المحاولة مجددًا.'); } }}>{st.importing ? 'جارٍ النقل…' : o.resume ? 'إكمال النقل' : 'نقل إلى حسابي'}</button>
+        onClick={async () => { setErr(null); try { await st.confirmImport(); } catch { setErr('لم يكتمل النقل. تقدّم الضيف لا يزال محفوظًا؛ قد تكون بعض العناصر نُقلت بالفعل. راجع العرض ثم حاول مجددًا.'); } }}>{st.importing ? 'جارٍ النقل…' : o.resume ? 'إكمال النقل' : 'نقل إلى حسابي'}</button>
       <button className="rq-btn rq-btn--ghost" data-testid="import-decline" disabled={st.importing} onClick={st.declineImport}>احتفظ به في هذا المتصفح فقط</button>
     </div>
   </section>;

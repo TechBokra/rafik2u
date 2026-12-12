@@ -1,1 +1,10 @@
-{"indexes":[],"fieldOverrides":[]}
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "bits",
+      "indexes": []
+    }
+  ]
+}

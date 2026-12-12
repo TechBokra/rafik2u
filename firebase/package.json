@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:rules": "node --test tests/firestore.test.mjs tests/student.test.mjs tests/ayah.test.mjs tests/grant-role.test.mjs tests/deletion.test.mjs tests/deletion-scripts.test.mjs",
+    "test:rules": "node --test tests/firestore.test.mjs tests/student.test.mjs tests/ayah.test.mjs tests/grant-role.test.mjs tests/deletion.test.mjs tests/deletion-scripts.test.mjs tests/inventory.test.mjs",
     "emulators": "firebase emulators:start --project demo-rafiq --config ../firebase.json",
     "verify": "firebase emulators:exec --only firestore,auth --project demo-rafiq --config ../firebase.json \"npm run test:rules\"",
     "grant-role": "node scripts/grant-role.mjs",

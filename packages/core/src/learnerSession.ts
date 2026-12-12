@@ -22,6 +22,12 @@ import type { MemorizationPlan } from './memorization';
 import type { CommitResult, StudentRepo, StudentSnapshot } from './repo';
 import type { localRepo } from './repo';
 import { guestDataHash } from './repo';
+import { decodeMemorizedInventory } from './memorizedInventory';
+import { countAyahRanges, subtractAyahRanges, type AyahIdRange } from './ayahRanges';
+
+const inventoryRanges = (snap: StudentSnapshot) => snap.memorizedInventory === undefined ? [] : decodeMemorizedInventory(snap.memorizedInventory);
+const missingInventory = (local: StudentSnapshot, cloud: StudentSnapshot) => subtractAyahRanges(inventoryRanges(local), inventoryRanges(cloud));
+export type InventoryImportResult = { pages: number; surahs: number; plan: boolean; inventoryAyahs?: number };
 
 export type GuestRepo = ReturnType<typeof localRepo>;
 export interface CloudRepo extends StudentRepo {
@@ -33,6 +39,9 @@ export interface ImportPreview {
   uid: string;
   /** A previous confirmed import into this account did not finish; confirming resumes it. */
   resume: boolean;
+  inventoryAyahsToAdd?: number;
+  /** Binds the displayed inventory to the explicit confirmation. */
+  inventoryHash?: string;
   pagesToAdd: number;
   pagesAlreadyInAccount: number;
   surahsToAdd: number;
@@ -63,7 +72,7 @@ export interface LearnerState {
   loadError: string | null;
   importOffer: ImportPreview | null;
   importing: boolean;
-  lastImport: { pages: number; surahs: number; plan: boolean } | null;
+  lastImport: InventoryImportResult | null;
   /** True once the guest's progress has been archived after an import on this device during this session. */
   guestArchived: boolean;
   /**
@@ -124,11 +133,11 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
       if (journal && journal.to !== uid) { if (same(epoch)) set({ guestStatus: { kind: 'claimed-by-other', uid } }); return; }
       const [local, cloud] = await Promise.all([deps.guest.load('guest'), deps.cloud.load(uid)]);
       if (!same(epoch)) return;
-      // 15B.1: until both cloud adapters support inventory, never offer/archive it as legacy progress.
-      if (local.memorizedInventory !== undefined) throw new Error('Memorized inventory transfer not enabled');
+      // Legacy/test adapters must fail closed rather than silently discard inventory.
+      if (local.memorizedInventory !== undefined && !deps.cloud.declareMemorized) throw new Error('Memorized inventory transfer not enabled');
       await offerFrom(local, cloud, journal, uid);
     } catch (e) {
-      if (same(epoch)) set({ guestStatus: { kind: 'check-failed', uid } });
+      if (same(epoch)) set({ importOffer: null, guestStatus: { kind: 'check-failed', uid } });
       throw e;
     }
   }
@@ -148,8 +157,10 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
   async function offerFrom(local: StudentSnapshot, cloud: StudentSnapshot, journal: Awaited<ReturnType<GuestRepo['importState']>>, uid: string): Promise<void> {
     const c = classifyImport(local, cloud, deps.today());
     const resume = journal?.phase === 'started';
-    if (resume || hasTransferable(c)) {
-      set({ guestStatus: { kind: 'offer', uid }, importOffer: previewOf(c, uid, resume, !!cloud.plan) });
+    const inventoryAyahsToAdd = countAyahRanges(missingInventory(local, cloud));
+    if (resume || hasTransferable(c) || inventoryAyahsToAdd > 0) {
+      const inventoryPreview = local.memorizedInventory === undefined ? {} : { inventoryAyahsToAdd, inventoryHash: guestDataHash(local) };
+      set({ guestStatus: { kind: 'offer', uid }, importOffer: { ...previewOf(c, uid, resume, !!cloud.plan), ...inventoryPreview } });
       return;
     }
     // Nothing to write. Say exactly why, and never call conflicting progress "already in the account".
@@ -217,12 +228,22 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
       return n;
     },
 
+    async declareMemorized(ranges: readonly AyahIdRange[]): Promise<number> {
+      const { owner, epoch } = state;
+      if (!api.snap) throw new OwnerChangedError();
+      const target = repoFor(owner);
+      if (!target.declareMemorized) throw new Error('Memorized inventory not supported');
+      const n = await target.declareMemorized(uidFor(owner), ranges);
+      if (same(epoch)) await load();
+      return n;
+    },
+
     /**
      * Explicit confirmation of the offered import (create-only), for the account the offer was made for.
      * Once the journal is written the import is bound to that account; switching accounts afterwards does
      * not redirect it. Failures leave the journal 'started' so the same account can resume.
      */
-    async confirmImport(): Promise<{ pages: number; surahs: number; plan: boolean }> {
+    async confirmImport(): Promise<InventoryImportResult> {
       const offer = state.importOffer; const { owner, epoch } = state;
       if (!offer || owner.kind !== 'account' || owner.uid !== offer.uid || !deps.cloud) throw new OwnerChangedError();
       if (inFlight) throw new Error('Import already running');
@@ -233,12 +254,24 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
         if (existing && existing.to !== offer.uid) throw new OwnerChangedError();
         const local = await deps.guest.load('guest');
         if (!same(epoch)) throw new OwnerChangedError();       // nothing written yet: safe to abort
-        if (local.memorizedInventory !== undefined) throw new Error('Memorized inventory transfer not enabled');
+        if (local.memorizedInventory !== undefined || offer.inventoryHash !== undefined) {
+          if (!deps.cloud.declareMemorized) throw new Error('Memorized inventory transfer not enabled');
+          if (offer.inventoryHash !== guestDataHash(local)) {
+            await computeOffer();
+            throw new GuestChangedError();
+          }
+        }
         await deps.guest.setImportState({ to: offer.uid, phase: 'started', hash: guestDataHash(local), at: deps.today() });
-        const r = await deps.cloud.importLocal(offer.uid, local, deps.today());
+        const legacy = await deps.cloud.importLocal(offer.uid, local, deps.today());
+        const r: InventoryImportResult = local.memorizedInventory === undefined ? legacy : {
+          ...legacy, inventoryAyahs: await deps.cloud.declareMemorized!(offer.uid, inventoryRanges(local)),
+        };
         // Re-check against the account as it is now. Anything the create-only import could not carry (device
         // progress ahead of the account) keeps the guest data on the device: no archive, no reset.
-        const after = classifyImport(local, await deps.cloud.load(offer.uid), deps.today());
+        const accountAfter = await deps.cloud.load(offer.uid);
+        // Incomplete union must never permit archive; started journal remains resumable.
+        if (missingInventory(local, accountAfter).length) throw new Error('Inventory import incomplete');
+        const after = classifyImport(local, accountAfter, deps.today());
         if (hasImportConflicts(after)) {
           await deps.guest.setImportState({ to: offer.uid, phase: 'partial', hash: guestDataHash(local), at: deps.today() });
           if (same(epoch)) {
@@ -310,6 +343,7 @@ export function guardedRepo(session: LearnerSession): StudentRepo {
     savePlan: async (uid, plan) => { check(uid); await session.savePlan(plan); },
     commitSession: async (uid, _snap, today, input, id) => { check(uid); return session.commitSession(input, id, today); },
     addInventory: async (uid, _snap, pages, today) => { check(uid); return session.addInventory(pages, today); },
+    declareMemorized: async (uid, ranges) => { check(uid); return session.declareMemorized(ranges); },
   };
 }
 export const uidOf = (o: Owner) => (o.kind === 'account' ? o.uid : 'guest');
