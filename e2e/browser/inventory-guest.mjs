@@ -53,6 +53,18 @@ try {
   await a.getByTestId('rec-status').filter({hasText:'حُذف التسجيل'}).waitFor();
   await a.screenshot({path:new globalThis.URL('inventory-practice.png',out).pathname,fullPage:true});
   console.log('PASS: hide/reveal, fake microphone record, playback and deletion');
+  await a.getByRole('button',{name:'اليوم',exact:true}).click();
+  await a.getByTestId('ward-activate').click();await a.getByTestId('ward-start-review').waitFor();
+  await a.getByTestId('ward-start-review').click();
+  await a.getByTestId('ward-rate-good').click();
+  await a.getByText('تم حفظ نتيجة المقطع. بارك الله فيك.').waitFor();
+  const exact=await a.evaluate(()=>JSON.parse(localStorage.getItem('rafiq.guest.v1')));
+  assert.equal(exact.v,3);assert.equal(exact.exactReceipts.length,1);
+  const reviewed=exact.exactLedger.reviewed.match(/.{5}/g);
+  assert.equal(reviewed.filter(x=>x!=='00000').length,5);
+  await a.reload();await a.getByTestId('ward-start-review').waitFor();
+  assert.match(await a.getByTestId('ward-counts').innerText(),/مراجعة: ١٠ آية/);
+  console.log('PASS: review-only daily ward, exact result persisted, reload excludes completed ayahs');
   const fresh=await browser.newContext({locale:'ar-EG'});
   const p=await fresh.newPage();await p.goto(URL);await p.getByTestId('ob-free').click();
   await p.getByRole('button',{name:'القرآن كاملًا',exact:true}).click();

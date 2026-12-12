@@ -5,11 +5,11 @@
  * Repositories must call applyExactSession against their fresh locked/transactional
  * snapshot and attach a unique session receipt before writing. No I/O here.
  */
-import { ayahRangeFromSurah, countAyahRanges, intersectAyahRanges, normalizeAyahRanges,
-  subtractAyahRanges, unionAyahRanges, type AyahIdRange } from './ayahRanges';
+import { ayahRangeFromPage, ayahRangeFromSurah, countAyahRanges, intersectAyahRanges, normalizeAyahRanges,
+  rangesToSurahSegments, subtractAyahRanges, unionAyahRanges, type AyahIdRange } from './ayahRanges';
 import { exactCoverage, exactNewAyahs, exactReviewWard, type ExactCoverageInput, type ExactReviewEvidence } from './exactWard';
-import { type Direction, type Rating } from './memorization';
-import { TOTAL_AYAH_IDS } from './quranIndex';
+import { type Direction, type Rating, type MemorizationPlan, goalPagesInOrder, goalSurahsInOrder, weekday } from './memorization';
+import { TOTAL_AYAH_IDS, SURAH_AYAH_COUNTS } from './quranIndex';
 
 const WIDTH = 4, RW = 5, DAY = 86400000;
 const ZERO = '0000', ZERO_R = '00000', MAX_DAY = Date.parse('2100-01-01T00:00:00Z') / DAY;
@@ -50,7 +50,7 @@ export function parseExactLedger(raw: unknown): ExactWardLedger {
     if(r!==ZERO_R){
       const d=r.slice(0,WIDTH),rating=r[WIDTH];
       codeDate(d);
-      if(!ratingOf[rating]|| (l!==ZERO && d<l)) throw new Error('Invalid exact review ledger');
+      if(!ratingOf[rating]) throw new Error('Invalid exact review ledger');
     }
   }
   return {version:1,learned:x.learned,reviewed:x.reviewed};
@@ -76,6 +76,8 @@ export interface ExactSessionPolicy {
   direction: Direction;
   /** Remaining daily work is recalculated from the ledger, not client screen state. */
   newAyahLimit:number;
+  orderedPages?: readonly number[];
+  newPageLimit?: number;
   reviewAyahLimit:number;
   studyDay:boolean;
 }
@@ -87,7 +89,15 @@ export function ledgerWard(snapshot:ExactCoverageInput,raw:unknown,today:string,
   // After activation legacy writes are frozen: exact ward owns ALL coverage.
   const reviewPool=subtractAyahRanges(all,state.learnedToday);
   const newQuota=Math.max(0,policy.newAyahLimit-countAyahRanges(state.learnedToday));
-  const newAyahs=policy.studyDay?exactNewAyahs(policy.scope,all,newQuota,policy.direction):[];
+  let newAyahs=policy.studyDay?exactNewAyahs(policy.scope,all,newQuota,policy.direction):[];
+  if(policy.studyDay&&policy.orderedPages!==undefined){
+    const limit=policy.newPageLimit??0;
+    if(!Number.isInteger(limit)||limit<0||limit>604)throw new RangeError('Invalid page limit');
+    const pages=[...new Set(policy.orderedPages)].map(page=>ayahRangeFromPage(page));
+    const touched=pages.filter(p=>countAyahRanges(intersectAyahRanges([p],state.learnedToday))>0);
+    const fresh=pages.filter(p=>!touched.includes(p)&&subtractAyahRanges([p],all).length>0).slice(0,Math.max(0,limit-touched.length));
+    newAyahs=[...touched,...fresh].flatMap(p=>rangesToSurahSegments(subtractAyahRanges(intersectAyahRanges([p],policy.scope),all)));
+  }
   const reviews=policy.studyDay?exactReviewWard(reviewPool,state.reviews,today,policy.reviewAyahLimit):[];
   return {newAyahs,reviews,all,learnedToday:countAyahRanges(state.learnedToday),
     reviewedToday:countAyahRanges(intersectAyahRanges(reviewPool,state.reviews.filter(e=>e.date===today).map(e=>e.range)))};
@@ -112,4 +122,43 @@ export function applyExactSession(snapshot:ExactCoverageInput,raw:unknown,today:
   const next:ExactWardLedger={version:1,learned:l.join(''),reviewed:r.join('')};
   const after=ledgerWard(snapshot,next,today,policy);
   return {ledger:next,learned:countAyahRanges(learned),reviewed:countAyahRanges(requestedReviews),after};
+}
+
+/** Policy adapter from the existing configurable plan. No-plan learners get
+ * review-only mode; 20 ayahs/day is the development default. */
+export function exactPolicyForPlan(plan:MemorizationPlan|null,today:string):ExactSessionPolicy {
+  if(!plan)return {scope:[],direction:'forward',newAyahLimit:0,reviewAyahLimit:20,studyDay:true};
+  const pages=goalPagesInOrder(plan);
+  const scope=plan.unit==='ayah'
+    ? goalSurahsInOrder(plan).map(surah=>ayahRangeFromSurah({surah,from:1,to:SURAH_AYAH_COUNTS[surah-1]}))
+    : pages.map(ayahRangeFromPage);
+  return {scope,direction:plan.direction,newAyahLimit:plan.unit==='ayah'?plan.newAyahsPerDay:0,
+    ...(plan.unit==='page'?{orderedPages:pages,newPageLimit:plan.newPagesPerDay}:{}),
+    reviewAyahLimit:Math.min(TOTAL_AYAH_IDS,plan.review.maxReviewPerDay*20),
+    studyDay:today>=plan.startDate&&plan.studyDays.includes(weekday(today))};
+}
+/** Merge latest bounded exact evidence; earlier learned dates are retained and
+ * newer review dates win (same-day conflicting ratings use the stricter one). */
+export function mergeExactLedgers(a:unknown,b:unknown):ExactWardLedger {
+  const x=parseExactLedger(a),y=parseExactLedger(b),l:string[]=[],r:string[]=[];
+  for(let i=0;i<TOTAL_AYAH_IDS;i++){
+    const ax=x.learned.slice(i*WIDTH,(i+1)*WIDTH),by=y.learned.slice(i*WIDTH,(i+1)*WIDTH);
+    const ar=x.reviewed.slice(i*RW,(i+1)*RW),br=y.reviewed.slice(i*RW,(i+1)*RW);
+    l.push(ax===ZERO?by:by===ZERO?ax:ax<by?ax:by);
+    r.push(ar>br?ar:br);
+  }
+  return {version:1,learned:l.join(''),reviewed:r.join('')};
+}
+export function coversExactLedger(cloud:ExactWardLedger|undefined,local:ExactWardLedger):boolean {
+  if(!cloud)return false;
+  const merged=mergeExactLedgers(cloud,local);
+  return merged.learned===cloud.learned&&merged.reviewed===cloud.reviewed;
+}
+export function mergeExactReceipts(a:unknown,b:unknown):ExactReceipt[] {
+  const m=new Map<string,ExactReceipt>();
+  for(const x of [...parseExactReceipts(a),...parseExactReceipts(b)]){
+    if(m.has(x.id)&&m.get(x.id)!.date!==x.date)throw new Error('Exact receipt conflict');
+    m.set(x.id,x);
+  }
+  return [...m.values()].sort((x,y)=>y.date.localeCompare(x.date)||x.id.localeCompare(y.id)).slice(0,200);
 }

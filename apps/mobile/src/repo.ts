@@ -2,7 +2,7 @@ import {
   collection, doc, getDoc, getDocs, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, writeBatch,
 } from '@react-native-firebase/firestore';
 import {
-  mergeMemorizedInventory, parseMemorizedInventory, applyExactSession, emptyExactLedger, parseExactLedger, parseExactReceipts,
+  mergeMemorizedInventory, parseMemorizedInventory, applyExactSession, emptyExactLedger, parseExactLedger, parseExactReceipts, mergeExactLedgers, mergeExactReceipts,
   ayahIdOf, buildImport, buildSessionWrites, chunk, inventoryPages, pageOfId, paths, planFromDoc, progressFromDocs, surahsFromDocs, SERVER,
   type DayDoc, type PageProgress, type ProgressState, type SessionDoc, type StudentRepo, type SurahProgress,
 } from '@rafiq/core';
@@ -66,6 +66,16 @@ export function firestoreRepo(): CloudRepo {
       const ref=doc(db,paths.exactWard(uid));
       await runTransaction(db,async tx=>{
         if(!(await tx.get(ref)).exists())tx.set(ref,{...emptyExactLedger(),receipts:[],updatedAt:serverTimestamp()});
+      });
+    },
+    async mergeExactWard(uid,ledger,localReceipts) {
+      const { db } = clients();
+      const ref=doc(db,paths.exactWard(uid));
+      await runTransaction(db,async tx=>{
+        const raw=(await tx.get(ref)).data();
+        const current=raw===undefined?emptyExactLedger():parseExactLedger({version:raw.version,learned:raw.learned,reviewed:raw.reviewed});
+        const receipts=raw===undefined?[]:parseExactReceipts(raw.receipts);
+        tx.set(ref,{...mergeExactLedgers(current,ledger),receipts:mergeExactReceipts(receipts,localReceipts),updatedAt:serverTimestamp()});
       });
     },
     async commitExactSession(uid,today,policy,input,id) {

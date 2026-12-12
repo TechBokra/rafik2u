@@ -7,7 +7,7 @@
  */
 import { inventoryPages, type MemorizationPlan, type PageProgress, type SurahProgress } from './memorization';
 import { mergeMemorizedInventory, parseMemorizedInventory, type MemorizedInventory } from './memorizedInventory';
-import { applyExactSession, emptyExactLedger, parseExactLedger, parseExactReceipts, type ExactWardLedger, type ExactSessionPolicy, type ExactSessionInput } from './exactWardLedger';
+import { applyExactSession, emptyExactLedger, parseExactLedger, parseExactReceipts, type ExactWardLedger, type ExactReceipt, type ExactSessionPolicy, type ExactSessionInput } from './exactWardLedger';
 import type { AyahIdRange } from './ayahRanges';
 import { buildSessionWrites, type SessionInput, type SessionWrites } from './studentData';
 
@@ -38,6 +38,7 @@ export interface StudentRepo {
   /** Explicit coverage independent of plan (optional for legacy/test adapters). */
   declareMemorized?(uid: string, ranges: readonly AyahIdRange[]): Promise<number>;
   activateExactWard?(uid:string): Promise<void>;
+  mergeExactWard?(uid:string,ledger:ExactWardLedger,receipts:ExactReceipt[]):Promise<void>;
   commitExactSession?(uid: string, today:string, policy:ExactSessionPolicy, input:ExactSessionInput, id:string): Promise<{duplicate:boolean;learned:number;reviewed:number}>;
 }
 

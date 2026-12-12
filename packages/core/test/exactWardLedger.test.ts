@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ayahRangeFromSurah, encodeMemorizedInventory, emptyExactLedger, parseExactLedger, ledgerEvidence, ledgerWard, applyExactSession,
-  localRepo, memoryKV, GUEST_KEY, guestDataHash, createLearnerSession, defaultPlan, guardedRepo, type CloudRepo, type ExactSessionPolicy } from '../src';
+  localRepo, memoryKV, GUEST_KEY, guestDataHash, createLearnerSession, defaultPlan, guardedRepo, exactPolicyForPlan, mergeExactLedgers, mergeExactReceipts, coversExactLedger, type ExactWardLedger, type CloudRepo, type ExactSessionPolicy } from '../src';
 const D='2026-12-12';
 const range=(from:number,to:number)=>ayahRangeFromSurah({surah:2,from,to});
 const seg=(from:number,to:number)=>({surah:2,from,to});
@@ -104,5 +104,46 @@ describe('exact activation',()=>{
   await repo.activateExactWard!('A');
   expect((await account.load('A')).exactLedger).toBeDefined();
   expect((await guest.load('guest')).exactLedger).toBeUndefined();
+ });
+});
+
+describe('plan adapter and exact transfer',()=>{
+ it('continues a partial page without opening a second page before its quota resets',()=>{
+  const plan=defaultPlan(D,{unit:'page',scope:{fromPage:2,toPage:3},newPagesPerDay:1,direction:'forward',studyDays:[0,1,2,3,4,5,6]});
+  const p=exactPolicyForPlan(plan,D),s={progress:{},surahs:{}};
+  const empty=emptyExactLedger();
+  expect(ledgerWard(s,empty,D,p).newAyahs).toEqual([seg(1,5)]);
+  const a=applyExactSession(s,empty,D,p,{newRanges:[range(1,2)],reviews:[]});
+  expect(a.after.newAyahs).toEqual([seg(3,5)]);
+  const b=applyExactSession(s,a.ledger,D,p,{newRanges:[range(3,5)],reviews:[]});
+  expect(b.after.newAyahs).toEqual([]);
+  expect(ledgerWard(s,b.ledger,'2026-12-13',exactPolicyForPlan(plan,'2026-12-13')).newAyahs.length).toBeGreaterThan(0);
+ });
+ it('no plan yields review only and exact evidence merges conservatively',()=>{
+  const p=exactPolicyForPlan(null,D);
+  expect(p.newAyahLimit).toBe(0);expect(p.reviewAyahLimit).toBe(20);
+  const a=applyExactSession(snapshot,emptyExactLedger(),D,p,{newRanges:[],reviews:[{range:range(1,5),rating:'good'}]}).ledger;
+  const b=applyExactSession(snapshot,emptyExactLedger(),D,p,{newRanges:[],reviews:[{range:range(1,5),rating:'forgot'}]}).ledger;
+  const merged=mergeExactLedgers(a,b);
+  expect(ledgerEvidence(merged,D).reviews[0].rating).toBe('forgot');
+  expect(coversExactLedger(merged,a)).toBe(true);
+ });
+ it('explicit import verifies exact evidence before archiving local guest state',async()=>{
+  const guest=localRepo(memoryKV()),account=localRepo(memoryKV());
+  await guest.declareMemorized('guest',[range(1,5)]);
+  await guest.commitExactSession('guest',D,policy,{newRanges:[range(6,8)],reviews:[]},'s1');
+  let ledger:ExactWardLedger|undefined;
+  let receipts:{id:string;date:string}[]=[];
+  const cloud:CloudRepo={...account,
+   async load(uid){return {...await account.load(uid),exactLedger:ledger,exactReceipts:receipts};},
+   async importLocal(){return {plan:false,pages:0,surahs:0};},
+   async mergeExactWard(_uid,l,r){ledger=mergeExactLedgers(ledger??emptyExactLedger(),l);receipts=mergeExactReceipts(receipts,r);}
+  };
+  const s=createLearnerSession({guest,cloud,today:()=>D});await s.init();await s.setOwner({kind:'account',uid:'A'});
+  expect(s.state.importOffer?.exactWardToImport).toBe(true);
+  expect(ledger).toBeUndefined();
+  await s.confirmImport();
+  expect(ledgerEvidence(ledger,D).learned).toEqual([range(6,8)]);
+  expect(s.state.guestArchived).toBe(true);expect((await guest.load('guest')).exactLedger).toBeUndefined();
  });
 });

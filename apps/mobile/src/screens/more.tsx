@@ -21,7 +21,7 @@ export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void
   const back = () => setSub(null);
   if (sub === 'goal') return <GoalEditor back={back} />;
   if (sub === 'inventory') return <CoverageScreen key={st.uid} back={back} />;
-  if (sub === 'legacy-inventory' && st.snap?.plan) return <InventoryScreen back={back} />;
+  if (sub === 'legacy-inventory' && st.snap?.plan && !st.snap.exactLedger) return <InventoryScreen back={back} />;
   if (sub === 'reciter') return <><Back onPress={back} /><Card title="القارئ"><ReciterList /></Card></>;
   if (sub === 'account') return <AccountScreen back={back} />;
   if (sub === 'recordings') return <RecordingsScreen back={back} />;
@@ -38,7 +38,7 @@ export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void
     {item('reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`)}
     {item('goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ')}
     {item('inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك')}
-    {st.snap?.plan && item('legacy-inventory', 'محفوظ الصفحات (سابقًا)', 'إضافة صفحات إلى المراجعة وفق الخطة الحالية')}
+    {st.snap?.plan && !st.snap.exactLedger && item('legacy-inventory', 'محفوظ الصفحات (سابقًا)', 'إضافة صفحات إلى المراجعة وفق الخطة الحالية')}
     {item('recordings', 'تسجيلاتي', 'على هذا الجهاز فقط')}
     {item('tajweed', 'التجويد', 'دروس مبسّطة — قريبًا بعد مراجعة المعلمين')}
     {item('about', 'عن رفيق', 'المصادر والحقوق والخصوصية')}
@@ -232,7 +232,7 @@ export function ImportOfferCard() {
   const [err, setErr] = useState<string | null>(null);
   const o = st.importOffer;
   if (!o) return null;
-  const parts = [o.inventoryAyahsToAdd ? `${arNum(o.inventoryAyahsToAdd)} آية من المحفوظ المحدد` : '', o.surahsToAdd ? `${arNum(o.surahsToAdd)} سورة` : '', o.pagesToAdd ? `${arNum(o.pagesToAdd)} صفحة` : '', o.planWillBeAdded ? 'هدف الحفظ' : ''].filter(Boolean);
+  const parts = [o.exactWardToImport ? 'نتائج الحفظ والمراجعة' : '', o.inventoryAyahsToAdd ? `${arNum(o.inventoryAyahsToAdd)} آية من المحفوظ المحدد` : '', o.surahsToAdd ? `${arNum(o.surahsToAdd)} سورة` : '', o.pagesToAdd ? `${arNum(o.pagesToAdd)} صفحة` : '', o.planWillBeAdded ? 'هدف الحفظ' : ''].filter(Boolean);
   const kept = o.surahsAlreadyInAccount + o.pagesAlreadyInAccount;
   return <Card title="تقدّم محفوظ على هذا الجهاز">
     {o.resume && <Notice>لم يكتمل نقلٌ سابق إلى هذا الحساب (ربما انقطع الاتصال). لم يُفقد شيء، ويمكنك إكماله الآن.</Notice>}

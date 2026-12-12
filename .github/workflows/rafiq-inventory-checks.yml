@@ -79,7 +79,7 @@ jobs:
       - run: npm run verify
 
   browser-guest:
-    if: github.ref == 'refs/heads/feature/rafiq-15c-learner-ui' || github.head_ref == 'feature/rafiq-15c-learner-ui'
+    if: github.ref == 'refs/heads/feature/rafiq-15c-learner-ui' || github.head_ref == 'feature/rafiq-15c-learner-ui' || github.ref == 'refs/heads/feature/rafiq-15d-exact-ward' || github.head_ref == 'feature/rafiq-15d-exact-ward'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
