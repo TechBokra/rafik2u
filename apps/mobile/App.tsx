@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -66,13 +66,19 @@ function Shell() {
 
   const showTabs = loaded && !st.loadError && !!st.snap?.plan;
   const startSession = (extra: boolean) => { mark(extra ? 'session-extra' : 'session'); setExtraSession(extra); setInSession(true); };
-  const screenFor = (t: Tab): React.ReactNode => {
-    if (t === 'mushaf') return <MushafScreen />;
-    if (t === 'progress') return <ProgressScreen openPage={openPage} startReview={() => { go('today'); startSession(false); }} />;
-    if (t === 'more') return <MoreScreen sub={moreSub} setSub={setMoreSub} />;
-    return inSession ? <SessionScreen initialExtra={extraSession} onSaved={() => scroll.current?.scrollTo({ y: 0, animated: true })} close={() => setInSession(false)} />
-      : <TodayHome openProgress={() => go('progress')} start={extra => startSession(!!extra)} />;
-  };
+  // RAFIQ-14 E: each tab's element is created only when that tab's own inputs change. React skips a child whose
+  // element is identical, so a tab switch no longer re-renders the hidden tabs (they still update from the store).
+  // Handlers go through a ref so the cached elements always call the latest version.
+  const handlers = useRef({ openPage, startSession, go });
+  handlers.current = { openPage, startSession, go };
+  const mushafEl = useMemo(() => <MushafScreen />, []);
+  const progressEl = useMemo(() => <ProgressScreen openPage={p => handlers.current.openPage(p)}
+    startReview={() => { handlers.current.go('today'); handlers.current.startSession(false); }} />, []);
+  const moreEl = useMemo(() => <MoreScreen sub={moreSub} setSub={setMoreSub} />, [moreSub]);
+  const todayEl = useMemo(() => inSession
+    ? <SessionScreen initialExtra={extraSession} onSaved={() => scroll.current?.scrollTo({ y: 0, animated: true })} close={() => setInSession(false)} />
+    : <TodayHome openProgress={() => handlers.current.go('progress')} start={extra => handlers.current.startSession(!!extra)} />, [inSession, extraSession]);
+  const screenFor = (t: Tab): React.ReactNode => (t === 'mushaf' ? mushafEl : t === 'progress' ? progressEl : t === 'more' ? moreEl : todayEl);
   const refresh = <RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await st.reload(); setRefreshing(false); }} />;
 
   // RAFIQ-14 E: every tab switch used to rebuild the whole screen (the ScrollView was keyed by tab).

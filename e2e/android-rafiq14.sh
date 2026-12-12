@@ -29,7 +29,9 @@ if [ "${R14_EXPECT_FIX:-0}" = 1 ]; then
 fi
 if flow 22-restart-progress; then rec "Progress after app restart" PASS "flow 22"; else rec "Progress after app restart" FAIL "flow 22"; fi
 { echo "### Progress tab after restart"; echo '```'; screen_text; echo '```'; } > "$OUT/progress-restart.md"; cat "$OUT/progress-restart.md"
-grep -q "٣/٦" "$OUT/progress-restart.md" && rec "An-Nas 3/6 still shown after restart" PASS "٣/٦" || rec "An-Nas 3/6 still shown after restart" FAIL "see progress-restart.md"
+# Progress survives a restart: the 3 memorized ayahs are still counted (0.3.4 headline), or An-Nas ٣/٦ in the list (0.3.3).
+if grep -q "آية محفوظة" "$OUT/progress-restart.md"; then grep -q "^٣$" "$OUT/progress-restart.md" && rec "3 memorized ayahs still shown after restart" PASS "«٣ آية محفوظة»" || rec "3 memorized ayahs still shown after restart" FAIL "see progress-restart.md"
+else grep -q "٣/٦" "$OUT/progress-restart.md" && rec "An-Nas 3/6 still shown after restart" PASS "٣/٦" || rec "An-Nas 3/6 still shown after restart" FAIL "see progress-restart.md"; fi
 adb logcat -c
 flow 23-nav-perf; NAV=$(adb logcat -d -s ReactNativeJS:V | tr -d '\r' | grep -o '\[nav\] [a-z-]* [0-9]* ms')
 echo "$NAV" > "$OUT/nav.txt"
