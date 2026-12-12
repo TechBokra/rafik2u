@@ -24,10 +24,10 @@ module.exports = () => {
     }
   }
   return {
-    name: googleTest ? 'رفيق - اختبار Google' : 'رفيق',
+    name: googleTest ? 'رفيق - اختبار Google' : mode === 'emulator' && process.env.RAFIQ_OMAR_PREVIEW === '1' ? 'رفيق - معاينة' : 'رفيق',
     slug: googleTest ? 'rafiq-dev-google' : 'rafiq-dev',
     // versionName from package.json; versionCode is a monotonically increasing CI build number.
-    version: require('./package.json').version,
+    version: mode === 'emulator' && process.env.RAFIQ_OMAR_PREVIEW === '1' ? '0.4.0-preview.1' : require('./package.json').version,
     orientation: 'portrait',
     userInterfaceStyle: 'light',
     // Brand assets are rendered from packages/design-tokens/brand (render.py); original artwork.
