@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { localToday, countAyahRanges, decodeMemorizedInventory } from '@rafiq/core';
-import { Brand, ensureQuran, Card, arNum } from '@rafiq/web-shared';
+import { localToday } from '@rafiq/core';
+import { Brand, ensureQuran } from '@rafiq/web-shared';
 import { useStore } from './store';
 import { usePlayer } from './media';
 import { Account, Home, ImportOffer, More, Mushaf, Onboarding, Progress, Session, type Sub } from './screens';
+import { ExactWard, ExactProgress, ExactWardSwitch } from './exactWard';
 
 type Tab = 'today' | 'mushaf' | 'progress' | 'more';
 const TABS: { id: Tab; label: string }[] = [{ id: 'today', label: 'اليوم' }, { id: 'mushaf', label: 'المصحف' }, { id: 'progress', label: 'تقدّمي' }, { id: 'more', label: 'المزيد' }];
@@ -14,7 +15,7 @@ export function App() {
   const [quran, setQuran] = useState(false);
   const [tab, setTab] = useState<Tab>('today');
   const [inSession, setInSession] = useState(false);
-  const [extraSession, setExtraSession] = useState(false);
+  const [extraSession,setExtraSession]=useState(false);
   const [day, setDay] = useState(localToday);
   const lastDay = useRef(day);
   useEffect(() => {
@@ -36,19 +37,18 @@ export function App() {
   const loaded = quran && st.ready && (st.snap !== null || st.loadError !== null);
   const hasPlan = !!st.snap?.plan;
 
-  const freeMode = st.prefs.onboarded || !!st.snap?.memorizedInventory;
+  const freeMode = st.prefs.onboarded || !!st.snap?.memorizedInventory || !!st.snap?.exactLedger;
   const freeStart = () => { st.setPrefs({onboarded:true}); go('more'); setMoreSub('inventory'); };
-  const freeHome = <Card title="رحلتك مع القرآن"><h3>{arNum(st.snap?.memorizedInventory ? countAyahRanges(decodeMemorizedInventory(st.snap.memorizedInventory)) : 0)} آية من المحفوظ المحدد</h3><p className="rq-muted">يمكنك القراءة والتسميع دون خطة، أو إعداد هدف للحفظ في أي وقت.</p><button className="rq-btn rq-btn--primary" onClick={()=>{go('more');setMoreSub('inventory');}}>محفوظي والتسميع الحر</button><button className="rq-btn" onClick={()=>go('mushaf')}>المصحف</button><button className="rq-btn" onClick={()=>{go('more');setMoreSub('goal');}}>ضع خطة حفظ</button></Card>;
   let body: React.ReactNode;
   if (!loaded) body = <p className="rq-muted">جارٍ التحميل…</p>;
   else if (st.loadError) body = <div className="rq-stack"><p className="rq-error">{st.loadError}</p><button className="rq-btn" onClick={() => void st.reload()}>إعادة المحاولة</button></div>;
   else if (!hasPlan && !freeMode) body = accountFirst ? <><button className="rq-btn rq-btn--ghost" style={{ justifySelf: 'start' }} onClick={() => setAccountFirst(false)}>→ رجوع</button><Account /></> : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} freeStart={freeStart} />;
   else if (tab === 'mushaf') body = <Mushaf />;
-  else if (tab === 'progress' && !hasPlan) body = freeHome;
+  else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgress day={day} />;
   else if (tab === 'progress') body = <Progress openPage={openPage} />;
   else if (tab === 'more') body = <More sub={moreSub} setSub={setMoreSub} />;
-  else if (!hasPlan) body = freeHome;
-  else body = inSession ? <Session initialExtra={extraSession} close={() => setInSession(false)} /> : <Home start={extra => { setExtraSession(!!extra); setInSession(true); window.scrollTo(0, 0); }} />;
+  else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<Session initialExtra={extraSession} close={()=>setInSession(false)}/>:<><Home start={extra=>{setExtraSession(!!extra);setInSession(true);window.scrollTo(0,0);}}/><ExactWardSwitch/></>;
+  else body = <ExactWard key={st.uid+'-'+day} day={day} inventory={()=>{go('more');setMoreSub('inventory');}} goal={()=>{go('more');setMoreSub('goal');}} />;
 
   return <div className="rq-app">
     <header className="rq-top"><div className="rq-top__inner">
@@ -60,6 +60,6 @@ export function App() {
       <button className="rq-btn" onClick={player.toggle}>{player.state.status === 'playing' ? '❚❚' : '▶'} {player.label}</button>
     </div>}
     <main className="rq-main">{loaded && !st.loadError && <ImportOffer />}{body}</main>
-    <footer className="rq-footer">رفيق · Tech Bokra · نسخة تجريبية</footer>
+    <footer className="rq-footer">رفيق · Tech Bokra · نسخة تجريبية 0.4.0</footer>
   </div>;
 }

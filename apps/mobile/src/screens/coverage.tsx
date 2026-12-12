@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ayahRangeFromSurah, countAyahRanges, decodeMemorizedInventory, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, SURAH_AYAH_COUNTS, type AyahIdRange, type SurahAyahRange } from '@rafiq/core';
+import { exactCoverage, ledgerEvidence, localToday, unionAyahRanges, ayahRangeFromSurah, countAyahRanges, decodeMemorizedInventory, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, SURAH_AYAH_COUNTS, type AyahIdRange, type SurahAyahRange } from '@rafiq/core';
 import { surahs } from '@rafiq/quran-text';
 import { useStore, authErrorAr } from '../store';
 import { usePlayer } from '../audio';
@@ -16,7 +16,7 @@ export function CoverageScreen({ back }: { back: () => void }) {
   const [draft, setDraft] = useState<AyahIdRange[]>([]);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ok:boolean;t:string}|null>(null);
   const [practice, setPractice] = useState<SurahAyahRange|null>(null), [hidden, setHidden] = useState(true);
-  const saved = useMemo(() => st.snap?.memorizedInventory ? decodeMemorizedInventory(st.snap.memorizedInventory) : [], [st.snap?.memorizedInventory]);
+  const saved=useMemo(()=>st.snap?unionAyahRanges(exactCoverage(st.snap).all,st.snap.exactLedger?ledgerEvidence(st.snap.exactLedger,localToday()).learned:[]):[],[st.snap]);
   const savedSegments = rangesToSurahSegments(saved).filter(x=>x.surah===surah);
   const newlyAdded = countAyahRanges(subtractAyahRanges(draft,saved));
   const selected = surahs()[surah-1];
@@ -48,10 +48,10 @@ export function CoverageScreen({ back }: { back: () => void }) {
         <Btn testID="coverage-save" kind="primary" title={busy?'جارٍ الحفظ…':'تأكيد إضافة '+arNum(newlyAdded)+' آية'} disabled={busy||st.stale||!newlyAdded||!st.repo.declareMemorized} onPress={async()=>{
           if(!st.repo.declareMemorized)return;
           setBusy(true);setMsg(null);
-          try{const n=await st.repo.declareMemorized(st.uid,draft);setDraft([]);setMsg({ok:true,t:'تم حفظ '+arNum(n)+' آية.'});}
+          try{const n=await st.repo.declareMemorized(st.uid,subtractAyahRanges(draft,saved));setDraft([]);setMsg({ok:true,t:'تم حفظ '+arNum(n)+' آية.'});}
           catch(e){setMsg({ok:false,t:authErrorAr(e)});}finally{setBusy(false);}
         }} /></Row>
-      <Muted>تسجّل هذه الشاشة المحفوظ المحدد؛ ربطه بالورد الآلي قيد التطوير.</Muted>
+      <Muted>يُستخدم المحفوظ المحدد والحفظ المسجّل لإعداد الورد اليومي دون تكرار.</Muted>
     </Card>
     <Card title={'المحفوظ من '+selected.name}>
       {savedSegments.length===0?<Muted>لم تحدّد محفوظًا من هذه السورة بعد.</Muted>:savedSegments.map(x=><Row key={x.from}><Body>{arNum(x.from)}–{arNum(x.to)}</Body><Btn small title="راجع بنفسك" onPress={()=>startPractice(x)} /></Row>)}

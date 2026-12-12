@@ -1,0 +1,26 @@
+# Exact ward, fresh guest: declaration, self-rating, persistence across launch.
+appId: com.techbokra.rafiq.dev
+---
+- launchApp:
+    clearState: true
+    permissions: { all: deny }
+- extendedWaitUntil: { visible: { id: "ob-free" }, timeout: 90000 }
+- tapOn: { id: "ob-free" }
+- scrollUntilVisible: { element: { text: "السورة كاملة" }, timeout: 20000 }
+- tapOn: "السورة كاملة"
+- scrollUntilVisible: { element: { id: "coverage-save" }, timeout: 20000 }
+- tapOn: { id: "coverage-save" }
+- extendedWaitUntil: { visible: { text: "تم حفظ.*آية.*" }, timeout: 30000 }
+- tapOn: { id: "nav-today" }
+- extendedWaitUntil: { visible: { id: "ward-activate" }, timeout: 30000 }
+- tapOn: { id: "ward-activate" }
+- scrollUntilVisible: { element: { id: "ward-start-review" }, timeout: 30000 }
+- tapOn: { id: "ward-start-review" }
+- scrollUntilVisible: { element: { id: "ward-rate-good" }, timeout: 30000 }
+- tapOn: { id: "ward-rate-good" }
+- extendedWaitUntil: { visible: { text: "تم حفظ نتيجة المقطع.*" }, timeout: 30000 }
+- stopApp
+- launchApp
+- scrollUntilVisible: { element: { text: "أتممت المراجعة المقررة اليوم.*" }, timeout: 60000 }
+- assertNotVisible: { id: "ward-start-review" }
+- takeScreenshot: rafiq15-exact-ward

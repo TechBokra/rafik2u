@@ -116,6 +116,7 @@ export function GoalEditor({ back }: { back: () => void }) {
       <Btn small kind="ghost" title={adv ? 'إخفاء الإعدادات المتقدمة' : 'إعدادات متقدمة'} onPress={() => setAdv(v => !v)} />
       {adv && <>
         <Notice>هذه الإعدادات مؤقتة وقابلة للتغيير حتى تُعتمد طرق الحفظ مع المعلمين.</Notice>
+        {st.snap?.exactLedger&&<Notice>الورد الموحد يستخدم فترات مراجعة تجريبية ١/٣/٧ أيام؛ وحدة السعة نحو ٢٠ آية، وإعدادات الربط والدورة تخص المحرك السابق.</Notice>}
         <Stepper label="من الصفحة" value={plan.scope.fromPage} min={1} max={plan.scope.toPage} onChange={v => set({ scope: { ...plan.scope, fromPage: v } })} />
         <Stepper label="إلى الصفحة" value={plan.scope.toPage} min={plan.scope.fromPage} max={604} onChange={v => set({ scope: { ...plan.scope, toPage: v } })} />
         <Row><Toggle title="من أول المصحف" selected={plan.direction === 'forward'} onPress={() => set({ direction: 'forward' })} /><Toggle title="من آخره" selected={plan.direction === 'backward'} onPress={() => set({ direction: 'backward' })} /></Row>

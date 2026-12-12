@@ -16,6 +16,7 @@
  *    guest space is reset only if it still holds exactly what was imported (compare-and-swap), so guest
  *    work done in the meantime is never lost; failed archive/reset steps are retried at start-up.
  */
+import { coversExactLedger, type ExactSessionPolicy, type ExactSessionInput } from './exactWardLedger';
 import type { SessionInput } from './studentData';
 import { classifyImport, hasImportConflicts, hasTransferable, type SurahConflict } from './studentData';
 import type { MemorizationPlan } from './memorization';
@@ -40,6 +41,7 @@ export interface ImportPreview {
   /** A previous confirmed import into this account did not finish; confirming resumes it. */
   resume: boolean;
   inventoryAyahsToAdd?: number;
+  exactWardToImport?: boolean;
   /** Binds the displayed inventory to the explicit confirmation. */
   inventoryHash?: string;
   pagesToAdd: number;
@@ -134,6 +136,7 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
       const [local, cloud] = await Promise.all([deps.guest.load('guest'), deps.cloud.load(uid)]);
       if (!same(epoch)) return;
       // Legacy/test adapters must fail closed rather than silently discard inventory.
+      if (local.exactLedger !== undefined && !deps.cloud.mergeExactWard) throw new Error('Exact ward transfer not enabled');
       if (local.memorizedInventory !== undefined && !deps.cloud.declareMemorized) throw new Error('Memorized inventory transfer not enabled');
       await offerFrom(local, cloud, journal, uid);
     } catch (e) {
@@ -158,8 +161,9 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
     const c = classifyImport(local, cloud, deps.today());
     const resume = journal?.phase === 'started';
     const inventoryAyahsToAdd = countAyahRanges(missingInventory(local, cloud));
-    if (resume || hasTransferable(c) || inventoryAyahsToAdd > 0) {
-      const inventoryPreview = local.memorizedInventory === undefined ? {} : { inventoryAyahsToAdd, inventoryHash: guestDataHash(local) };
+    const exactWardToImport=local.exactLedger!==undefined&&!coversExactLedger(cloud.exactLedger,local.exactLedger);
+    if (resume || hasTransferable(c) || inventoryAyahsToAdd > 0 || exactWardToImport) {
+      const inventoryPreview = local.memorizedInventory === undefined && local.exactLedger===undefined ? {} : { inventoryAyahsToAdd, exactWardToImport, inventoryHash: guestDataHash(local) };
       set({ guestStatus: { kind: 'offer', uid }, importOffer: { ...previewOf(c, uid, resume, !!cloud.plan), ...inventoryPreview } });
       return;
     }
@@ -228,6 +232,24 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
       return n;
     },
 
+    async activateExactWard(): Promise<void> {
+      const {owner,epoch}=state;
+      if(!api.snap)throw new OwnerChangedError();
+      const target=repoFor(owner);
+      if(!target.activateExactWard)throw new Error('Exact ward not supported');
+      await target.activateExactWard(uidFor(owner));
+      if(!same(epoch))throw new OwnerChangedError();
+      await load();
+    },
+    async commitExactSession(today:string,policy:ExactSessionPolicy,input:ExactSessionInput,id:string) {
+      const {owner,epoch}=state;
+      if(!api.snap)throw new OwnerChangedError();
+      const target=repoFor(owner);
+      if(!target.commitExactSession)throw new Error('Exact ward not supported');
+      const r=await target.commitExactSession(uidFor(owner),today,policy,input,id);
+      if(!same(epoch))throw new OwnerChangedError();
+      await load();return r;
+    },
     async declareMemorized(ranges: readonly AyahIdRange[]): Promise<number> {
       const { owner, epoch } = state;
       if (!api.snap) throw new OwnerChangedError();
@@ -254,8 +276,9 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
         if (existing && existing.to !== offer.uid) throw new OwnerChangedError();
         const local = await deps.guest.load('guest');
         if (!same(epoch)) throw new OwnerChangedError();       // nothing written yet: safe to abort
-        if (local.memorizedInventory !== undefined || offer.inventoryHash !== undefined) {
-          if (!deps.cloud.declareMemorized) throw new Error('Memorized inventory transfer not enabled');
+        if (local.exactLedger !== undefined && !deps.cloud.mergeExactWard) throw new Error('Exact ward transfer not enabled');
+        if (local.memorizedInventory !== undefined || local.exactLedger!==undefined || offer.inventoryHash !== undefined) {
+          if (local.memorizedInventory!==undefined && !deps.cloud.declareMemorized) throw new Error('Memorized inventory transfer not enabled');
           if (offer.inventoryHash !== guestDataHash(local)) {
             await computeOffer();
             throw new GuestChangedError();
@@ -266,11 +289,13 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
         const r: InventoryImportResult = local.memorizedInventory === undefined ? legacy : {
           ...legacy, inventoryAyahs: await deps.cloud.declareMemorized!(offer.uid, inventoryRanges(local)),
         };
+        if(local.exactLedger)await deps.cloud.mergeExactWard!(offer.uid,local.exactLedger,local.exactReceipts??[]);
         // Re-check against the account as it is now. Anything the create-only import could not carry (device
         // progress ahead of the account) keeps the guest data on the device: no archive, no reset.
         const accountAfter = await deps.cloud.load(offer.uid);
         // Incomplete union must never permit archive; started journal remains resumable.
         if (missingInventory(local, accountAfter).length) throw new Error('Inventory import incomplete');
+        if(local.exactLedger&&!coversExactLedger(accountAfter.exactLedger,local.exactLedger))throw new Error('Exact ward import incomplete');
         const after = classifyImport(local, accountAfter, deps.today());
         if (hasImportConflicts(after)) {
           await deps.guest.setImportState({ to: offer.uid, phase: 'partial', hash: guestDataHash(local), at: deps.today() });
@@ -344,6 +369,8 @@ export function guardedRepo(session: LearnerSession): StudentRepo {
     commitSession: async (uid, _snap, today, input, id) => { check(uid); return session.commitSession(input, id, today); },
     addInventory: async (uid, _snap, pages, today) => { check(uid); return session.addInventory(pages, today); },
     declareMemorized: async (uid, ranges) => { check(uid); return session.declareMemorized(ranges); },
+    activateExactWard: async uid=>{check(uid);return session.activateExactWard();},
+    commitExactSession: async(uid,today,policy,input,id)=>{check(uid);return session.commitExactSession(today,policy,input,id);},
   };
 }
 export const uidOf = (o: Owner) => (o.kind === 'account' ? o.uid : 'guest');
