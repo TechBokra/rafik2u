@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -59,55 +59,20 @@ function Shell() {
     const n = navT0.current; if (!n) return; navT0.current = null;
     requestAnimationFrame(() => requestAnimationFrame(() => console.log(`[nav] ${n.to} ${Date.now() - n.t} ms`)));
   }, [tab, inSession, moreSub]);
-  const [visited, setVisited] = useState<Tab[]>(['today']);
-  // Leaving a tab resets its inner screen (session, More sub-screen), as before; hidden tabs show their main screen.
-  const go = (t: Tab) => { mark(t); setTab(t); setVisited(v => (v.includes(t) ? v : [...v, t])); if (t !== 'today') setInSession(false); setMoreSub(null); };
+  const go = (t: Tab) => { mark(t); setTab(t); if (t !== 'today') setInSession(false); if (t === 'more') setMoreSub(null); };
   const openPage = (p: number) => { void st.setPrefs({ lastPage: p }); go('mushaf'); };
 
-  const showTabs = loaded && !st.loadError && !!st.snap?.plan;
-  const startSession = (extra: boolean) => { mark(extra ? 'session-extra' : 'session'); setExtraSession(extra); setInSession(true); };
-  // RAFIQ-14 E: each tab's element is created only when that tab's own inputs change. React skips a child whose
-  // element is identical, so a tab switch no longer re-renders the hidden tabs (they still update from the store).
-  // Handlers go through a ref so the cached elements always call the latest version.
-  const handlers = useRef({ openPage, startSession, go });
-  handlers.current = { openPage, startSession, go };
-  const mushafEl = useMemo(() => <MushafScreen />, []);
-  const progressEl = useMemo(() => <ProgressScreen openPage={p => handlers.current.openPage(p)}
-    startReview={() => { handlers.current.go('today'); handlers.current.startSession(false); }} />, []);
-  const moreEl = useMemo(() => <MoreScreen sub={moreSub} setSub={setMoreSub} />, [moreSub]);
-  const todayEl = useMemo(() => inSession
-    ? <SessionScreen initialExtra={extraSession} onSaved={() => scroll.current?.scrollTo({ y: 0, animated: true })} close={() => setInSession(false)} />
-    : <TodayHome openProgress={() => handlers.current.go('progress')} start={extra => handlers.current.startSession(!!extra)} />, [inSession, extraSession]);
-  const screenFor = (t: Tab): React.ReactNode => (t === 'mushaf' ? mushafEl : t === 'progress' ? progressEl : t === 'more' ? moreEl : todayEl);
-  const refresh = <RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await st.reload(); setRefreshing(false); }} />;
-
-  // RAFIQ-14 E: every tab switch used to rebuild the whole screen (the ScrollView was keyed by tab).
-  // Visited tabs now stay mounted and are only shown or hidden; each keeps its own scroll position.
-  // A tab's ScrollView is still re-created on in-tab transitions (session start/end, More sub-screens,
-  // account switch), which keeps the RAFIQ-13 fix for an inherited scroll offset.
-  let content: React.ReactNode;
-  if (!showTabs) {
-    const body = !loaded ? <Loading label="جارٍ التحميل…" />
-      : st.loadError ? <Notice tone="error">{st.loadError}</Notice>
-      : accountFirst ? <AccountScreen back={() => setAccountFirst(false)} />
-      : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} />;
-    content = <ScrollView key={`${st.uid}-onboarding-${accountFirst}`} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled" refreshControl={refresh}>
-      {loaded && !st.loadError && <ImportOfferCard />}
-      {body}
-    </ScrollView>;
-  } else {
-    content = TABS.filter(t => visited.includes(t.id)).map(({ id }) => {
-      const active = id === tab;
-      const inner = id === 'today' ? String(inSession) : id === 'more' ? moreSub ?? '' : '';
-      return <ScrollView key={`${st.uid}-${id}-${inner}`} ref={id === 'today' ? scroll : undefined}
-        style={active ? st_.fill : st_.hidden} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled"
-        accessibilityElementsHidden={!active} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
-        refreshControl={active ? refresh : undefined}>
-        {active && <ImportOfferCard />}
-        {screenFor(id)}
-      </ScrollView>;
-    });
-  }
+  let body: React.ReactNode;
+  if (!loaded) body = <Loading label="جارٍ التحميل…" />;
+  else if (st.loadError) body = <Notice tone="error">{st.loadError}</Notice>;
+  else if (!st.snap!.plan) body = accountFirst ? <AccountScreen back={() => setAccountFirst(false)} /> : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} />;
+  else if (tab === 'mushaf') body = <MushafScreen />;
+  else if (tab === 'progress') body = <ProgressScreen openPage={openPage} startReview={() => { go('today'); mark('session'); setExtraSession(false); setInSession(true); }} />;
+  else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} />;
+  else body = inSession ? <SessionScreen initialExtra={extraSession} onSaved={() => scroll.current?.scrollTo({ y: 0, animated: true })} close={() => setInSession(false)} /> : <TodayHome openProgress={() => go('progress')} start={extra => { mark(extra ? 'session-extra' : 'session'); setExtraSession(!!extra); setInSession(true); }} />;
+  const showTabs = loaded && !!st.snap?.plan;
+  // Screen transitions including completion of onboarding need a fresh scroll offset.
+  const scrollKey = showTabs ? `${st.uid}-${tab}-${inSession}-${moreSub ?? ''}` : `${st.uid}-onboarding-${accountFirst}`;
 
   return <SafeAreaView style={st_.root} edges={['top', 'left', 'right']}>
     <StatusBar style="dark" />
@@ -121,7 +86,11 @@ function Shell() {
     {player.state.status !== 'idle' && player.state.status !== 'ended' && tab !== 'mushaf' && !inSession && <Pressable onPress={player.toggle} style={st_.mini}>
       <Text style={{ color: colors.green, fontWeight: '700' }}>{player.state.status === 'playing' ? '❚❚' : '▶'}  {player.label}</Text>
     </Pressable>}
-    {content}
+    <ScrollView ref={scroll} key={scrollKey} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await st.reload(); setRefreshing(false); }} />}>
+      {loaded && !st.loadError && <ImportOfferCard />}
+      {body}
+    </ScrollView>
     {showTabs && <SafeAreaView edges={['bottom']} style={st_.tabs}>{TABS.map(t =>
       <Pressable key={t.id} testID={`nav-${t.id}`} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: tab === t.id }} onPress={() => go(t.id)} style={st_.tab}>
         <Text style={[st_.tabIcon, tab === t.id && { color: colors.green }]}>{t.icon}</Text>
@@ -136,8 +105,6 @@ export default function App() {
 
 const st_ = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  fill: { flex: 1 },
-  hidden: { display: 'none' },
   header: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.bg },
   brand: { color: colors.green, fontSize: 24, fontWeight: '700' },
   badge: { color: colors.muted, fontSize: 12 },

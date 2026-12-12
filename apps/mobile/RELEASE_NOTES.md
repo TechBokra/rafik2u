@@ -9,7 +9,7 @@ Synthetic test data only — not for real students.
 - Moving guest progress into an account (test 12): the result is always stated in «المزيد ← الحساب»: already in the account, kept on the device (with «نقل إلى حسابي» to offer it again), linked to another account's unfinished transfer, or could not be checked (with retry). Dismissing the offer no longer hides it until the next sign-in.
 - Google sign-in (test 16): closing the account picker shows «أُلغي اختيار الحساب. لم يتغيّر شيء». The guest progress is untouched.
 - Guest progress storage: writes are now crash-safe (temporary file, backup, then replace) and recover from an interrupted write. Unreadable data is reported instead of appearing empty. Existing files are read unchanged.
-- Navigation (test 18): visited tabs stay loaded, so returning to a tab no longer rebuilds it; each tab keeps its scroll position.
+- Navigation (test 18): not changed yet. On the test emulator a tab switch takes 33–83 ms, and an attempted change (keeping tabs loaded) did not make it faster, so it was withdrawn. The app now logs switch times so the slowness can be measured on a real phone.
 - Not in this build: v0.4 features (background playback, reminders, offline account saving, in-app account deletion), and the new free-memorization and assessment features (design only).
 
 ## 0.3.3 — Founder device feedback (RAFIQ-12)
