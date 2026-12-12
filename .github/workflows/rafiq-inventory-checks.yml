@@ -1,7 +1,7 @@
 name: Rafiq 15 inventory release checks
 on:
   push:
-    branches: [feature/rafiq-15b-inventory-sync, feature/rafiq-15c-learner-ui]
+    branches: [feature/rafiq-15b-inventory-sync, feature/rafiq-15c-learner-ui, feature/rafiq-15d-exact-ward]
   pull_request:
     branches: [feature/rafiq-15b-inventory-storage, feature/rafiq-15b-inventory-sync]
   workflow_dispatch:
