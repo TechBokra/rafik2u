@@ -6,12 +6,16 @@
  * merges local progress into the cloud create-only (see studentData.ts).
  */
 import { inventoryPages, type MemorizationPlan, type PageProgress, type SurahProgress } from './memorization';
+import { mergeMemorizedInventory, parseMemorizedInventory, type MemorizedInventory } from './memorizedInventory';
+import type { AyahIdRange } from './ayahRanges';
 import { buildSessionWrites, type SessionInput, type SessionWrites } from './studentData';
 
 export interface DayDoc { date: string; newDone: number; reviewDone: number; newAyahsDone?: number; completed: boolean; lastSessionId?: string }
 export interface SessionDoc { id: string; date: string; newPages: number[]; newAyahs?: { surah: number; from: number; to: number }[]; ratings: Record<string, string>; surahRatings?: Record<string, string>; client: string }
 export interface StudentSnapshot {
   plan: MemorizationPlan | null;
+  /** Explicit memorized coverage; absent for legacy snapshots. */
+  memorizedInventory?: MemorizedInventory;
   progress: Record<number, PageProgress>;
   surahs: Record<number, SurahProgress>;
   days: DayDoc[];
@@ -34,6 +38,8 @@ export interface KeyValue { get(key: string): Promise<string | null>; set(key: s
 
 export const GUEST_KEY = 'rafiq.guest.v1';
 export const GUEST_STATE_VERSION = 1;
+/** v2 is written only after an actual new inventory declaration. Old clients must refuse it. */
+export const GUEST_INVENTORY_VERSION = 2;
 
 /**
  * Guest → account import journal (0.3.2), stored with the guest data so every step survives restarts:
@@ -51,8 +57,11 @@ export interface ImportJournal { to: string; phase: 'started' | 'committed' | 'p
 interface Stored extends StudentSnapshot { v: number; importedTo?: string | null; importState?: ImportJournal | null }
 
 /** Stable fingerprint of the learner data only (no journal), used for compare-and-swap. */
-export function guestDataHash(x: Pick<StudentSnapshot, 'plan' | 'progress' | 'surahs' | 'days' | 'sessions'>): string {
-  const str = JSON.stringify([x.plan ?? null, x.progress ?? {}, x.surahs ?? {}, x.days ?? [], x.sessions ?? []]);
+export function guestDataHash(x: Pick<StudentSnapshot, 'plan' | 'progress' | 'surahs' | 'days' | 'sessions' | 'memorizedInventory'>): string {
+  const fields: unknown[] = [x.plan ?? null, x.progress ?? {}, x.surahs ?? {}, x.days ?? [], x.sessions ?? []];
+  // Preserve legacy import journal hashes. Any declaration changes the CAS fingerprint.
+  if (x.memorizedInventory !== undefined) fields.push(parseMemorizedInventory(x.memorizedInventory));
+  const str = JSON.stringify(fields);
   let h1 = 0x811c9dc5, h2 = 0;
   for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = (Math.imul(h2, 31) + c) >>> 0; }
   return `${h1.toString(16)}-${h2.toString(16)}-${str.length}`;
@@ -76,7 +85,12 @@ export function parseGuest(raw: string | null): Stored {
   let x: unknown;
   try { x = JSON.parse(raw); } catch { throw new GuestDataError('unreadable'); }
   if (!isRecord(x)) throw new GuestDataError('shape');
-  if (x.v !== GUEST_STATE_VERSION) throw new GuestDataError('version');
+  if (x.v !== GUEST_STATE_VERSION && x.v !== GUEST_INVENTORY_VERSION) throw new GuestDataError('version');
+  let inventory: MemorizedInventory | undefined;
+  try {
+    if (x.v === GUEST_INVENTORY_VERSION) inventory = parseMemorizedInventory(x.memorizedInventory);
+    else if (x.memorizedInventory !== undefined) throw new Error('Inventory requires guest v2');
+  } catch { throw new GuestDataError('shape'); }
   const ok = (x.plan === null || x.plan === undefined || (isRecord(x.plan) && x.plan.version === 1))
     && (x.progress === undefined || recordsOf(x.progress, 'page'))
     && (x.surahs === undefined || recordsOf(x.surahs, 'surah'))
@@ -88,7 +102,7 @@ export function parseGuest(raw: string | null): Stored {
     // 0.3.0 marker: everything up to then was imported into that account.
     : x.importedTo ? { to: String(x.importedTo), phase: 'committed', hash: '', at: '' } : null;
   return {
-    v: GUEST_STATE_VERSION, plan: (x.plan as MemorizationPlan | null) ?? null,
+    v: x.v, ...(inventory ? { memorizedInventory: inventory } : {}), plan: (x.plan as MemorizationPlan | null) ?? null,
     progress: (x.progress as Stored['progress']) ?? {}, surahs: (x.surahs as Stored['surahs']) ?? {},
     days: (x.days as Stored['days']) ?? [], sessions: (x.sessions as Stored['sessions']) ?? [],
     importedTo: (x.importedTo as string | null) ?? null, importState,
@@ -111,6 +125,8 @@ function serialized<T>(kv: KeyValue, key: string, op: () => Promise<T>): Promise
 }
 
 export type LocalRepo = StudentRepo & {
+  /** Internal 15B.1 action: explicit declaration, independent of a plan. Not exposed in UI yet. */
+  declareMemorized(ranges: readonly AyahIdRange[]): Promise<number>;
   hasData(): Promise<boolean>; markImported(uid: string): Promise<void>; importedTo(): Promise<string | null>; clear(): Promise<void>;
   importState(): Promise<ImportJournal | null>;
   /** Writes the journal without touching the learner data (read-modify-write of the same record). */
@@ -156,7 +172,16 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
       await write({ ...cur, progress });
       return docs.length;
     },
-    async hasData() { const s = await read(); return !!s.plan || Object.keys(s.progress).length > 0 || Object.keys(s.surahs).length > 0; },
+    async declareMemorized(ranges) {
+      const cur = await read();
+      const { inventory, added } = mergeMemorizedInventory(cur.memorizedInventory, ranges);
+      if (added > 0) {
+        await write({ ...cur, v: GUEST_INVENTORY_VERSION, memorizedInventory: inventory });
+        if ((await read()).memorizedInventory?.bits !== inventory.bits) throw new Error('Inventory write not persisted');
+      }
+      return added;
+    },
+    async hasData() { const s = await read(); return !!s.memorizedInventory || !!s.plan || Object.keys(s.progress).length > 0 || Object.keys(s.surahs).length > 0; },
     async markImported(uid) { const s = await read(); await write({ ...s, importedTo: uid }); },
     async importedTo() { return (await read()).importState?.to ?? null; },
     async importState() { return (await read()).importState ?? null; },
