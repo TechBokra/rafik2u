@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildImport, classifyImport, createLearnerSession, defaultPlan, localRepo, memoryKV, type CloudRepo, type MemorizationPlan } from '../src';
+import { buildImport, classifyImport, GuestChangedError, OwnerChangedError, createLearnerSession, defaultPlan, localRepo, memoryKV, type CloudRepo, type MemorizationPlan } from '../src';
 
 // RAFIQ-14 review §1: a surah document in the account does not prove identical progress.
 const D = '2026-12-11';
@@ -61,7 +61,7 @@ describe('classifyImport', () => {
 describe('guest → account transfer with existing account progress (RAFIQ-14 review)', () => {
   it('guest An-Nas 1–5, account 1–3: a conflict, NOT "already in account"; nothing written; guest kept', async () => {
     const { g, session, writes } = await setup([[114, 5]], [[114, 3]]);
-    expect(session.state.guestStatus).toEqual({ kind: 'conflict', uid: 'G', surahs: [{ surah: 114, deviceDone: 5, accountDone: 3 }], pages: [] });
+    expect(session.state.guestStatus).toEqual({ kind: 'conflict', uid: 'G', hash: expect.any(String), surahs: [{ surah: 114, deviceDone: 5, accountDone: 3 }], pages: [] });
     expect(session.state.importOffer).toBeNull();
     expect(writes).toEqual([]);
     expect((await g.load('guest')).surahs[114].done).toBe(5);
@@ -69,12 +69,12 @@ describe('guest → account transfer with existing account progress (RAFIQ-14 re
 
   it('identical progress → "already in account"', async () => {
     const { session } = await setup([[114, 5]], [[114, 5]]);
-    expect(session.state.guestStatus).toEqual({ kind: 'already-in-account', uid: 'G' });
+    expect(session.state.guestStatus).toEqual({ kind: 'already-in-account', uid: 'G', hash: expect.any(String) });
   });
 
   it('account ahead of the guest → "already in account" (nothing on the device is missing)', async () => {
     const { session } = await setup([[114, 3]], [[114, 6]]);
-    expect(session.state.guestStatus).toEqual({ kind: 'already-in-account', uid: 'G' });
+    expect(session.state.guestStatus).toEqual({ kind: 'already-in-account', uid: 'G', hash: expect.any(String) });
   });
 
   it('mixed: the transferable part is offered and moved; the conflict stays on the device, unfinalized', async () => {
@@ -107,7 +107,8 @@ describe('guest → account transfer with existing account progress (RAFIQ-14 re
   it('archiving the device copy happens only on the learner’s explicit choice, for the owning account', async () => {
     const { g, session } = await setup([[114, 5]], [[114, 3]]);
     expect(await g.hasData()).toBe(true);
-    await session.archiveGuestCopy();
+    const st = session.state.guestStatus as { uid: string; hash: string };
+    await session.archiveGuestCopy({ uid: st.uid, hash: st.hash });
     expect(await g.hasData()).toBe(false);
     expect(session.state.guestStatus).toBeNull();
   });
@@ -115,7 +116,7 @@ describe('guest → account transfer with existing account progress (RAFIQ-14 re
   it('archiveGuestCopy refuses when there is a transfer to offer (it is not a shortcut around consent)', async () => {
     const { g, session } = await setup([[113, 4]], []);
     expect(session.state.guestStatus?.kind).toBe('offer');
-    await expect(session.archiveGuestCopy()).rejects.toThrow();
+    await expect(session.archiveGuestCopy({ uid: 'G', hash: 'anything' })).rejects.toThrow();
     expect(await g.hasData()).toBe(true);
   });
 
@@ -126,3 +127,48 @@ describe('guest → account transfer with existing account progress (RAFIQ-14 re
     expect(session.state.guestArchived).toBe(true);
   });
 });
+
+describe('archiveGuestCopy: stale confirmations (RAFIQ-14 final review)', () => {
+  const confirmedOf = (s: { state: { guestStatus: unknown } }) => { const g = s.state.guestStatus as { uid: string; hash: string }; return { uid: g.uid, hash: g.hash }; };
+
+  it('a confirmation given for account G cannot archive after switching to H', async () => {
+    const { g, session } = await setup([[114, 5]], [[114, 3]]);
+    const confirmed = confirmedOf(session);
+    await session.setOwner({ kind: 'account', uid: 'H' });
+    await expect(session.archiveGuestCopy(confirmed)).rejects.toBeInstanceOf(OwnerChangedError);
+    expect((await g.load('guest')).surahs[114].done).toBe(5);
+  });
+
+  it('a confirmation for older guest data cannot archive newer guest data', async () => {
+    const { g, session } = await setup([[114, 5]], [[114, 3]]);
+    const confirmed = confirmedOf(session);
+    await g.savePlan('guest', plan({ newAyahsPerDay: 7 }));    // guest data changes after the status was shown
+    await session.checkGuestProgress();                          // status now describes the new data
+    expect(confirmedOf(session).hash).not.toBe(confirmed.hash);
+    await expect(session.archiveGuestCopy(confirmed)).rejects.toBeInstanceOf(OwnerChangedError);
+    expect((await g.load('guest')).plan?.newAyahsPerDay).toBe(7);
+  });
+
+  it('guest data changing between the check and the archive is detected atomically: nothing archived, status refreshed', async () => {
+    const { g, session } = await setup([[114, 5]], [[114, 3]]);
+    const confirmed = confirmedOf(session);
+    await g.savePlan('guest', plan({ newAyahsPerDay: 7 }));    // status not refreshed: the atomic hash check must catch it
+    await expect(session.archiveGuestCopy(confirmed)).rejects.toBeInstanceOf(GuestChangedError);
+    expect(await g.hasData()).toBe(true);
+    expect((await g.load('guest')).plan?.newAyahsPerDay).toBe(7);
+    expect(session.state.guestStatus).toMatchObject({ kind: 'conflict' });   // refreshed for the new data
+    expect(confirmedOf(session).hash).not.toBe(confirmed.hash);
+  });
+
+  it('switching account while the archive is in flight does not apply the result to the new account', async () => {
+    const { g, session } = await setup([[114, 5]], [[114, 3]]);
+    const confirmed = confirmedOf(session);
+    const p = session.archiveGuestCopy(confirmed);              // owner, epoch and hash captured synchronously
+    const sw = session.setOwner({ kind: 'account', uid: 'H' });
+    await p; await sw;
+    expect(await g.hasData()).toBe(false);                       // the archive the learner confirmed for G
+    expect(session.state.owner).toEqual({ kind: 'account', uid: 'H' });
+    expect(session.state.guestStatus).toBeNull();                // H: no guest data left, nothing carried over from G
+  });
+});
+

@@ -7,7 +7,8 @@
     "start": "expo start --dev-client",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
-    "bundle": "expo export --platform android --output-dir dist"
+    "bundle": "expo export --platform android --output-dir dist",
+    "test": "vitest run"
   },
   "dependencies": {
     "@react-native-firebase/app": "27.2.0",
@@ -29,7 +30,10 @@
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
-    "typescript": "~6.0.3"
+    "@types/react-test-renderer": "19.1.0",
+    "react-test-renderer": "19.2.3",
+    "typescript": "~6.0.3",
+    "vitest": "3.2.4"
   },
   "overrides": {
     "expo-asset": "56.0.25"

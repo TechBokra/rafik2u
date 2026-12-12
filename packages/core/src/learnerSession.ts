@@ -76,12 +76,15 @@ export interface LearnerState {
 export type GuestStatus =
   | { kind: 'offer'; uid: string }                 // see importOffer
   | { kind: 'declined'; uid: string }              // kept on the device; can be offered again from the account screen
-  | { kind: 'already-in-account'; uid: string }    // every device record is identical to or covered by the account
-  | { kind: 'conflict'; uid: string; surahs: SurahConflict[]; pages: number[] } // nothing transferable, but the device holds content the account lacks
+  | { kind: 'already-in-account'; uid: string; hash: string }    // every device record is identical to or covered by the account
+  | { kind: 'conflict'; uid: string; hash: string; surahs: SurahConflict[]; pages: number[] } // nothing transferable, but the device holds content the account lacks
+  // `hash` = fingerprint of the guest data this status describes; an archive is allowed only for exactly that data.
   | { kind: 'claimed-by-other'; uid: string }      // an unfinished transfer belongs to another account: never offered here
   | { kind: 'check-failed'; uid: string };         // the check could not run (e.g. offline): retry
 
 export class OwnerChangedError extends Error { constructor() { super('The signed-in account changed; nothing was saved.'); } }
+/** The guest data changed after the learner saw its status; nothing was archived and the status was refreshed. */
+export class GuestChangedError extends Error { constructor() { super('The guest progress changed; nothing was archived.'); this.name = 'GuestChangedError'; } }
 
 export interface LearnerSessionDeps {
   guest: GuestRepo;
@@ -149,8 +152,8 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
     }
     // Nothing to write. Say exactly why, and never call conflicting progress "already in the account".
     set({ importOffer: null, guestStatus: hasImportConflicts(c)
-      ? { kind: 'conflict', uid, surahs: c.surahs.conflict, pages: c.pages.conflict }
-      : { kind: 'already-in-account', uid } });
+      ? { kind: 'conflict', uid, hash: guestDataHash(local), surahs: c.surahs.conflict, pages: c.pages.conflict }
+      : { kind: 'already-in-account', uid, hash: guestDataHash(local) } });
   }
 
   /** Finish a committed import: reset the guest space only if it is unchanged since the import. Retried safely. */
@@ -236,7 +239,7 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
         if (hasImportConflicts(after)) {
           await deps.guest.setImportState({ to: offer.uid, phase: 'partial', hash: guestDataHash(local), at: deps.today() });
           if (same(epoch)) {
-            set({ importOffer: null, lastImport: r, guestArchived: false, guestStatus: { kind: 'conflict', uid: offer.uid, surahs: after.surahs.conflict, pages: after.pages.conflict } });
+            set({ importOffer: null, lastImport: r, guestArchived: false, guestStatus: { kind: 'conflict', uid: offer.uid, hash: guestDataHash(local), surahs: after.surahs.conflict, pages: after.pages.conflict } });
             await load();
           }
           return r;
@@ -273,11 +276,20 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
      * move this device's guest copy to a local archive (kept on the device, never offered again). Only for the
      * account the status belongs to; never called automatically.
      */
-    async archiveGuestCopy(): Promise<void> {
-      const g = state.guestStatus, o = state.owner;
-      if (!g || o.kind !== 'account' || g.uid !== o.uid || (g.kind !== 'conflict' && g.kind !== 'already-in-account')) throw new OwnerChangedError();
-      await deps.guest.archiveAndReset(o.uid);   // removes the guest record, including its journal
-      if (same(state.epoch)) set({ guestStatus: null, importOffer: null });
+    async archiveGuestCopy(confirmed: { uid: string; hash: string }): Promise<void> {
+      // Everything the decision depends on is captured before any await.
+      const { owner, epoch, guestStatus: g } = state;
+      if (owner.kind !== 'account' || !g || g.uid !== owner.uid || (g.kind !== 'conflict' && g.kind !== 'already-in-account')) throw new OwnerChangedError();
+      // A confirmation given for another account, or for guest data shown earlier, is stale.
+      if (confirmed.uid !== owner.uid || confirmed.hash !== g.hash) throw new OwnerChangedError();
+      // Compare-and-archive runs as one queued repo operation: it archives only if the guest data is still exactly
+      // what the learner confirmed; otherwise nothing is touched.
+      const r = await deps.guest.archiveAndResetIf(g.hash, owner.uid);
+      if (r === 'changed') {
+        if (same(epoch)) await computeOffer().catch(() => undefined);
+        throw new GuestChangedError();
+      }
+      if (same(epoch)) set({ guestStatus: null, importOffer: null });
     },
   };
   return api;

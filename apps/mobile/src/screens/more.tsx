@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { doc, getDoc, setDoc } from '@react-native-firebase/firestore';
 import { AUDIO_HOST_CREDIT, learnerVisibleLessons, reciterById, TAJWEED_LESSONS } from '@rafiq/core';
@@ -179,22 +179,37 @@ const conflictLines = (surahs: { surah: number; deviceDone: number; accountDone:
 ];
 
 export function GuestProgressCard() {
+  // All hooks run on every render, before any conditional return (RAFIQ-14 final review).
   const st = useStore();
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  // The archive confirmation belongs to one account, one status and one version of the guest data. It is stored
+  // with that key, so a change of account, status or data cancels it on the same render.
+  const [confirmFor, setConfirmFor] = useState<string | null>(null);
   const g = st.guestStatus;
-  if (st.account.kind !== 'account' || !g || g.kind === 'offer') return null;   // the offer itself is shown by ImportOfferCard
+  const accountUid = st.account.kind === 'account' ? st.uid : null;
+  const key = g && accountUid ? `${accountUid}|${g.uid}|${g.kind}|${'hash' in g ? g.hash : ''}` : null;
+  useEffect(() => { setProblem(null); }, [key]);
+  const confirmArchive = !!key && confirmFor === key;
+  if (!accountUid || !g || g.kind === 'offer') return null;   // the offer itself is shown by ImportOfferCard
   const again = async () => { setBusy(true); try { await st.checkGuestProgress(); } catch { /* status shows check-failed */ } finally { setBusy(false); } };
-  const [confirmArchive, setConfirmArchive] = useState(false);
-  const archive = async () => { setBusy(true); try { await st.archiveGuestCopy(); } finally { setBusy(false); setConfirmArchive(false); } };
+  const archive = async () => {
+    if (g.kind !== 'conflict' && g.kind !== 'already-in-account') return;
+    setBusy(true);
+    try { await st.archiveGuestCopy({ uid: g.uid, hash: g.hash }); }
+    catch { setProblem('تغيّر الحساب أو تقدّم الجهاز بعد عرض هذه البطاقة، فلم يُؤرشف شيء. راجع الحالة الحالية.'); }
+    finally { setBusy(false); setConfirmFor(null); }
+  };
   if (g.kind === 'conflict') return <Card title="تقدّم وضع الضيف على هذا الجهاز">
     <Body>على هذا الجهاز آيات محفوظة ليست في حسابك، ولا يمكن نقلها تلقائيًا لأن حسابك فيه تقدّم مختلف للسورة نفسها:</Body>
     {conflictLines(g.surahs, g.pages).map(l => <Body key={l}>• {l}</Body>)}
     <Muted>لم يُحذف شيء ولم يُستبدل شيء: يبقى تقدّم الجهاز محفوظًا هنا، ويبقى حسابك كما هو. يمكنك متابعة الحفظ في حسابك من حيث وصل.</Muted>
+    {problem && <Notice tone="error">{problem}</Notice>}
     {!confirmArchive
-      ? <Btn testID="guest-archive" kind="ghost" title="الاحتفاظ بتقدّم الحساب فقط…" onPress={() => setConfirmArchive(true)} />
+      ? <Btn testID="guest-archive" kind="ghost" title="الاحتفاظ بتقدّم الحساب فقط…" onPress={() => setConfirmFor(key)} />
       : <><Notice>سيُنقل تقدّم الجهاز إلى أرشيف على هذا الجهاز ولن يُعرض مرة أخرى. حسابك لا يتغيّر. هل أنت متأكد؟</Notice>
         <Row><Btn testID="guest-archive-confirm" kind="primary" disabled={busy} title="نعم، أرشِف نسخة الجهاز" onPress={() => void archive()} />
-          <Btn kind="ghost" title="تراجع" onPress={() => setConfirmArchive(false)} /></Row></>}
+          <Btn testID="guest-archive-cancel" kind="ghost" title="تراجع" onPress={() => setConfirmFor(null)} /></Row></>}
   </Card>;
   const text = {
     declined: 'تقدّم وضع الضيف ما زال على هذا الجهاز ولم يُنقل إلى حسابك.',

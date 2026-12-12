@@ -44,6 +44,7 @@ jobs:
           cache-dependency-path: apps/mobile/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
+      - run: npm test
       - run: npm run bundle
   firestore-rules:
     runs-on: ubuntu-latest

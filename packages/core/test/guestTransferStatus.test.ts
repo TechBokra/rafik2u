@@ -52,7 +52,7 @@ describe('guest transfer status (RAFIQ-14 C)', () => {
     const s = createLearnerSession({ guest, cloud, today: () => D }); await s.init();
     await s.setOwner({ kind: 'account', uid: 'G' });
     expect(s.state.importOffer).toBeNull();
-    expect(s.state.guestStatus).toEqual({ kind: 'already-in-account', uid: 'G' });
+    expect(s.state.guestStatus).toEqual({ kind: 'already-in-account', uid: 'G', hash: expect.any(String) });
   });
 
   it('a failed check (offline) is reported and can be retried', async () => {
