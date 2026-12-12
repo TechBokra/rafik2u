@@ -17,7 +17,12 @@ import type { KeyValue } from './repo';
  * Read recovery, in order: a valid `.json`; else a valid `.bak` (restored to `.json`); else a valid `.tmp`
  * (promoted). "Valid" means it parses as JSON — every Rafiq value is JSON, and a torn write does not parse.
  * If files exist but none is valid, the read throws instead of returning null, so the app reports a load
- * error rather than showing an empty guest space that the next save would overwrite.
+ * error rather than showing an empty guest space that the next save would overwrite. A write over such data
+ * is refused as well (RAFIQ-14 review): unreadable progress is never replaced implicitly.
+ *
+ * Every operation on a key runs under a per-key lock, so concurrent reads and writes never share the
+ * temporary and backup files. Removal deletes temp, then backup, then the main file, so an interrupted
+ * removal can never bring back an older value.
  */
 export interface FileOps {
   exists(name: string): boolean;
@@ -62,18 +67,29 @@ export function atomicFileKV(fs: FileOps, validate: (raw: string) => boolean = i
     return 'empty' as const;
   }
 
+  // Per-key queue: operations on the same key run one at a time, in call order.
+  const queues = new Map<string, Promise<unknown>>();
+  function locked<T>(key: string, op: () => Promise<T>): Promise<T> {
+    const prev = queues.get(key) ?? Promise.resolve();
+    const run = prev.then(op, op);
+    const tail = run.then(() => undefined, () => undefined);
+    queues.set(key, tail);
+    void tail.then(() => { if (queues.get(key) === tail) queues.delete(key); });
+    return run;
+  }
+
   return {
-    recover,
-    async get(key) {
+    recover: key => locked(key, () => recover(key)),
+    get: key => locked(key, async () => {
       const n = names(key);
       const main = await readValid(n.main);
       if (main !== null) return main;
       const r = await recover(key);   // throws StorageCorruptError when nothing is recoverable
       return r === 'empty' ? null : fs.read(n.main);
-    },
-    async set(key, value) {
+    }),
+    set: (key, value) => locked(key, async () => {
       const n = names(key);
-      await recover(key).catch(() => undefined);   // never stack a new write on top of a half-finished one
+      await recover(key);             // finishes an interrupted write; throws (and writes nothing) over unreadable data
       if (fs.exists(n.tmp)) fs.remove(n.tmp);
       await fs.write(n.tmp, value);
       if ((await fs.read(n.tmp)) !== value) throw new Error(`Write verification failed for ${key}`);
@@ -81,10 +97,10 @@ export function atomicFileKV(fs: FileOps, validate: (raw: string) => boolean = i
       if (fs.exists(n.main)) await fs.move(n.main, n.bak);
       await fs.move(n.tmp, n.main);
       if (fs.exists(n.bak)) fs.remove(n.bak);
-    },
-    async remove(key) {
+    }),
+    remove: key => locked(key, async () => {
       const n = names(key);
-      for (const x of [n.main, n.bak, n.tmp]) if (fs.exists(x)) fs.remove(x);
-    },
+      for (const x of [n.tmp, n.bak, n.main]) if (fs.exists(x)) fs.remove(x);
+    }),
   };
 }

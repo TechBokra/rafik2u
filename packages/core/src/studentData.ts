@@ -259,3 +259,56 @@ export function buildImport(local: ProgressState, cloud: ProgressState, today: s
     .map(x => ({ ...x, lastSessionId: IMPORT_MARKER, updatedAt: SERVER }));
   return { plan: cloud.plan ? null : local.plan, pages, surahs };
 }
+
+/**
+ * RAFIQ-14 review: classify every guest record against the account before anything is offered or finalized.
+ * A cloud document existing for the same surah or page does not mean the progress is the same.
+ *
+ *   transferable — the account has no record; the create-only import adds it (exactly `buildImport`'s set).
+ *   identical    — the account has the same memorized content (surah: same `done`; page: same schedule).
+ *   covered      — the account already holds at least the device's memorized content (surah: account `done`
+ *                  is higher; page: memorized in both, the account's review schedule is kept).
+ *   conflict     — the device holds memorized content the account lacks and the create-only import cannot add it
+ *                  (surah: device `done` is higher than the account's), or the record is not valid to transfer.
+ *                  Conflicts are never transferred, never overwritten in the cloud, and keep the guest data on
+ *                  the device until the learner decides.
+ */
+export interface SurahConflict { surah: number; deviceDone: number; accountDone: number }
+export interface ImportClassification {
+  plan: ImportPlan;
+  planStatus: 'add' | 'identical' | 'account-kept' | 'none';
+  pages: { transferable: number[]; identical: number[]; covered: number[]; conflict: number[] };
+  surahs: { transferable: number[]; identical: number[]; covered: number[]; conflict: SurahConflict[] };
+}
+
+export function classifyImport(local: ProgressState, cloud: ProgressState, today: string): ImportClassification {
+  const plan = buildImport(local, cloud, today);
+  const transferablePages = new Set(plan.pages.map(p => p.page));
+  const transferableSurahs = new Set(plan.surahs.map(s => s.surah));
+  const pages: ImportClassification['pages'] = { transferable: [], identical: [], covered: [], conflict: [] };
+  for (const x of Object.values(local.progress).sort((a, b) => a.page - b.page)) {
+    const c = cloud.progress[x.page];
+    if (transferablePages.has(x.page)) pages.transferable.push(x.page);
+    else if (!c) pages.conflict.push(x.page);   // not valid to transfer (e.g. dates after today): kept on the device
+    else if (c.stage === x.stage && c.memorizedAt === x.memorizedAt && c.nextReview === x.nextReview && c.lastReviewed === x.lastReviewed) pages.identical.push(x.page);
+    else pages.covered.push(x.page);
+  }
+  const surahs: ImportClassification['surahs'] = { transferable: [], identical: [], covered: [], conflict: [] };
+  for (const x of Object.values(local.surahs).sort((a, b) => a.surah - b.surah)) {
+    if (x.done <= 0) continue;                    // nothing memorized: nothing to move or lose
+    const c = cloud.surahs[x.surah];
+    if (transferableSurahs.has(x.surah)) surahs.transferable.push(x.surah);
+    else if (!c) surahs.conflict.push({ surah: x.surah, deviceDone: x.done, accountDone: 0 });
+    else if (c.done === x.done) surahs.identical.push(x.surah);
+    else if (c.done > x.done) surahs.covered.push(x.surah);
+    else surahs.conflict.push({ surah: x.surah, deviceDone: x.done, accountDone: c.done });
+  }
+  const planStatus = !local.plan ? 'none' : plan.plan ? 'add'
+    : JSON.stringify(local.plan) === JSON.stringify(cloud.plan) ? 'identical' : 'account-kept';
+  return { plan, planStatus, pages, surahs };
+}
+
+/** True when the import cannot carry everything memorized on the device into the account. */
+export const hasImportConflicts = (c: ImportClassification) => c.pages.conflict.length > 0 || c.surahs.conflict.length > 0;
+/** True when the create-only import would write something. */
+export const hasTransferable = (c: ImportClassification) => !!c.plan.plan || c.plan.pages.length > 0 || c.plan.surahs.length > 0;

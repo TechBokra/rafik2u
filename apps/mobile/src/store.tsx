@@ -46,6 +46,8 @@ interface Store {
   /** RAFIQ-14: what happened to this device's guest progress for the signed-in account (never silent). */
   guestStatus: GuestStatus | null;
   checkGuestProgress(): Promise<void>;
+  /** Explicit learner choice after a conflict / "already in account": archive the device's guest copy. */
+  archiveGuestCopy(): Promise<void>;
   signIn(email: string, password: string): Promise<void>;
   /** 'cancelled' when the learner closes the Google account picker: nothing changes (guest data untouched). */
   signInGoogle(): Promise<'signed-in' | 'cancelled'>;
@@ -116,6 +118,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     declineImport() { session.declineImport(); },
     guestStatus: ls?.guestStatus && ls.guestStatus.uid === uid ? ls.guestStatus : null,
     async checkGuestProgress() { await session.checkGuestProgress(); },
+    async archiveGuestCopy() { await session.archiveGuestCopy(); },
     async signIn(email, password) { await signInWithEmailAndPassword(clients().auth, email.trim(), password); },
     async signInGoogle() {
       if (!googleEnabled || !googleClientId) throw new Error('Google sign-in unavailable');

@@ -4,7 +4,7 @@ import {
   PAGE_START_AYAH_ID, SURAH_AYAH_COUNTS, ayahIdOf, pageOfId, refOfId, surahsWithinPages,
   buildDailyTasks, buildExtraMemorizationTasks, defaultPlan, effectiveSurahDone, goalSurahsInOrder, inventoryPages, isDayComplete, summarize, validatePlan,
   buildImport, buildSessionWrites, newSessionId, surahsFromDocs, planFromDoc,
-  emptySnapshot, localRepo, memoryKV, parseGuest,
+  emptySnapshot, GuestDataError, localRepo, memoryKV, parseGuest,
   type MemorizationPlan, type PageProgress, type SurahProgress,
 } from '../src';
 
@@ -158,9 +158,12 @@ describe('guest mode (local only) and import', () => {
     expect(await b.addInventory('guest', s, [582], D)).toBe(1);
     expect(await b.hasData()).toBe(true);
   });
-  it('corrupt or foreign storage never crashes: it reads as empty', () => {
-    expect(parseGuest('{not json')).toMatchObject({ plan: null, progress: {} });
-    expect(parseGuest(JSON.stringify({ v: 99, plan: 1 }))).toMatchObject({ plan: null });
+  // RAFIQ-14 review: this test used to require corrupt or foreign data to read as EMPTY, which let the next save
+  // overwrite real progress. Missing data still reads as empty; unusable data now stops with GuestDataError.
+  it('missing storage reads as empty; corrupt or foreign storage is refused, never read as empty', () => {
+    expect(parseGuest(null)).toMatchObject({ plan: null, progress: {} });
+    expect(() => parseGuest('{not json')).toThrow(GuestDataError);
+    expect(() => parseGuest(JSON.stringify({ v: 99, plan: 1 }))).toThrow(GuestDataError);
   });
   it('import is create-only: cloud documents and plan win, local-only progress is added', () => {
     const plan = ayahPlan();

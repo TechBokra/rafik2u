@@ -43,8 +43,11 @@ export const GUEST_STATE_VERSION = 1;
  *               but only if the guest data is still exactly what was imported (`hash`); if the learner kept
  *               practising as a guest meanwhile, nothing is reset and the newer work stays visible, offered
  *               to `to` only.
+ *   partial   — (RAFIQ-14) the transferable items are in account `to`, but the device holds memorized content the
+ *               account lacks (a conflict the create-only import cannot resolve). Nothing is archived or reset; the
+ *               data stays claimed by `to` and visible on the device until the learner decides.
  */
-export interface ImportJournal { to: string; phase: 'started' | 'committed'; hash: string; at: string }
+export interface ImportJournal { to: string; phase: 'started' | 'committed' | 'partial'; hash: string; at: string }
 interface Stored extends StudentSnapshot { v: number; importedTo?: string | null; importState?: ImportJournal | null }
 
 /** Stable fingerprint of the learner data only (no journal), used for compare-and-swap. */
@@ -55,19 +58,59 @@ export function guestDataHash(x: Pick<StudentSnapshot, 'plan' | 'progress' | 'su
   return `${h1.toString(16)}-${h2.toString(16)}-${str.length}`;
 }
 
-/** Parse stored guest data defensively; anything unreadable becomes an empty snapshot (never throws). */
-export function parseGuest(raw: string | null): Stored {
-  try {
-    const x = raw ? JSON.parse(raw) : null;
-    if (!x || x.v !== GUEST_STATE_VERSION) return { v: GUEST_STATE_VERSION, ...emptySnapshot() };
-    const importState: ImportJournal | null = x.importState && typeof x.importState.to === 'string' ? x.importState
-      // 0.3.0 marker: everything up to then was imported into that account.
-      : x.importedTo ? { to: String(x.importedTo), phase: 'committed', hash: '', at: '' } : null;
-    return { v: GUEST_STATE_VERSION, plan: x.plan ?? null, progress: x.progress ?? {}, surahs: x.surahs ?? {}, days: x.days ?? [], sessions: x.sessions ?? [], importedTo: x.importedTo ?? null, importState };
-  } catch { return { v: GUEST_STATE_VERSION, ...emptySnapshot() }; }
+/**
+ * Stored guest data that exists but cannot be used safely: not JSON, a different version (e.g. written by a newer
+ * app), or the wrong shape. RAFIQ-14 review: this used to become an empty snapshot, which the next save then
+ * wrote over the real progress. It now stops the load; the stored data stays untouched.
+ */
+export class GuestDataError extends Error {
+  constructor(readonly reason: 'unreadable' | 'version' | 'shape') { super(`Guest data is ${reason === 'version' ? 'from an incompatible version' : reason}`); this.name = 'GuestDataError'; }
 }
 
-export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key = GUEST_KEY): StudentRepo & {
+const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const recordsOf = (x: unknown, key: string) => isRecord(x) && Object.values(x).every(v => isRecord(v) && Number.isInteger(v[key]));
+
+/** Parse stored guest data. No data → an empty snapshot; data that exists but is not usable → GuestDataError. */
+export function parseGuest(raw: string | null): Stored {
+  if (raw === null || raw === '') return { v: GUEST_STATE_VERSION, ...emptySnapshot() };
+  let x: unknown;
+  try { x = JSON.parse(raw); } catch { throw new GuestDataError('unreadable'); }
+  if (!isRecord(x)) throw new GuestDataError('shape');
+  if (x.v !== GUEST_STATE_VERSION) throw new GuestDataError('version');
+  const ok = (x.plan === null || x.plan === undefined || (isRecord(x.plan) && x.plan.version === 1))
+    && (x.progress === undefined || recordsOf(x.progress, 'page'))
+    && (x.surahs === undefined || recordsOf(x.surahs, 'surah'))
+    && (x.days === undefined || Array.isArray(x.days))
+    && (x.sessions === undefined || Array.isArray(x.sessions));
+  if (!ok) throw new GuestDataError('shape');
+  const j = x.importState as ImportJournal | undefined;
+  const importState: ImportJournal | null = j && typeof j.to === 'string' ? j
+    // 0.3.0 marker: everything up to then was imported into that account.
+    : x.importedTo ? { to: String(x.importedTo), phase: 'committed', hash: '', at: '' } : null;
+  return {
+    v: GUEST_STATE_VERSION, plan: (x.plan as MemorizationPlan | null) ?? null,
+    progress: (x.progress as Stored['progress']) ?? {}, surahs: (x.surahs as Stored['surahs']) ?? {},
+    days: (x.days as Stored['days']) ?? [], sessions: (x.sessions as Stored['sessions']) ?? [],
+    importedTo: (x.importedTo as string | null) ?? null, importState,
+  };
+}
+
+/**
+ * One queue per storage and key, shared by every localRepo over the same KeyValue object, so read-modify-write
+ * operations (commit, plan, journal, archive) never interleave and lose an update.
+ */
+const repoQueues = new WeakMap<KeyValue, Map<string, Promise<unknown>>>();
+function serialized<T>(kv: KeyValue, key: string, op: () => Promise<T>): Promise<T> {
+  let m = repoQueues.get(kv); if (!m) { m = new Map(); repoQueues.set(kv, m); }
+  const prev = m.get(key) ?? Promise.resolve();
+  const run = prev.then(op, op);
+  const tail = run.then(() => undefined, () => undefined);
+  m.set(key, tail);
+  void tail.then(() => { if (m!.get(key) === tail) m!.delete(key); });
+  return run;
+}
+
+export type LocalRepo = StudentRepo & {
   hasData(): Promise<boolean>; markImported(uid: string): Promise<void>; importedTo(): Promise<string | null>; clear(): Promise<void>;
   importState(): Promise<ImportJournal | null>;
   /** Writes the journal without touching the learner data (read-modify-write of the same record). */
@@ -76,11 +119,13 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
   archiveAndResetIf(hash: string, tag: string): Promise<'reset' | 'changed' | 'empty'>;
   /** Move the guest data to a local archive key (kept on the device, never offered again) and reset the guest space. */
   archiveAndReset(tag: string): Promise<string>;
-} {
+};
+
+export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key = GUEST_KEY): LocalRepo {
   const read = async () => parseGuest(await kv.get(key));
   const write = (s: Stored) => kv.set(key, JSON.stringify(s));
   const strip = ({ v: _v, importedTo: _i, importState: _j, ...rest }: Stored): StudentSnapshot => structuredCloneSafe(rest);
-  return {
+  const api: LocalRepo = {
     async load() { return strip(await read()); },
     async savePlan(_uid, plan) { const s = await read(); await write({ ...s, plan }); },
     async commitSession(_uid, _snap, today, input, sessionId) {
@@ -134,6 +179,10 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
       return archiveKey;
     },
   };
+  // RAFIQ-14 review: every operation is queued per storage and key, so concurrent read-modify-writes cannot interleave.
+  const queued = {} as Record<string, (...a: unknown[]) => Promise<unknown>>;
+  for (const [name, fn] of Object.entries(api)) queued[name] = (...a: unknown[]) => serialized(kv, key, () => (fn as (...x: unknown[]) => Promise<unknown>)(...a));
+  return queued as unknown as LocalRepo;
 }
 
 /** In-memory KeyValue (tests, previews). */

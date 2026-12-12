@@ -172,15 +172,33 @@ const isolate = (x: string) => `\u2068${x}\u2069`;
  * RAFIQ-14 C: a permanent place in «المزيد ← الحساب» for this device's guest progress, so the transfer can
  * always be found again (after dismissing it, or when the check failed) and its outcome is always stated.
  */
+/** «الناس: على الجهاز ٥ آيات، في الحساب ٣» — device progress the account lacks (never transferred automatically). */
+const conflictLines = (surahs: { surah: number; deviceDone: number; accountDone: number }[], pages: number[]) => [
+  ...surahs.map(c => `${surahName(c.surah)}: على الجهاز ${arNum(c.deviceDone)} آية، وفي الحساب ${arNum(c.accountDone)}`),
+  ...(pages.length ? [`${arNum(pages.length)} صفحة لا يمكن نقلها`] : []),
+];
+
 export function GuestProgressCard() {
   const st = useStore();
   const [busy, setBusy] = useState(false);
   const g = st.guestStatus;
   if (st.account.kind !== 'account' || !g || g.kind === 'offer') return null;   // the offer itself is shown by ImportOfferCard
   const again = async () => { setBusy(true); try { await st.checkGuestProgress(); } catch { /* status shows check-failed */ } finally { setBusy(false); } };
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const archive = async () => { setBusy(true); try { await st.archiveGuestCopy(); } finally { setBusy(false); setConfirmArchive(false); } };
+  if (g.kind === 'conflict') return <Card title="تقدّم وضع الضيف على هذا الجهاز">
+    <Body>على هذا الجهاز آيات محفوظة ليست في حسابك، ولا يمكن نقلها تلقائيًا لأن حسابك فيه تقدّم مختلف للسورة نفسها:</Body>
+    {conflictLines(g.surahs, g.pages).map(l => <Body key={l}>• {l}</Body>)}
+    <Muted>لم يُحذف شيء ولم يُستبدل شيء: يبقى تقدّم الجهاز محفوظًا هنا، ويبقى حسابك كما هو. يمكنك متابعة الحفظ في حسابك من حيث وصل.</Muted>
+    {!confirmArchive
+      ? <Btn testID="guest-archive" kind="ghost" title="الاحتفاظ بتقدّم الحساب فقط…" onPress={() => setConfirmArchive(true)} />
+      : <><Notice>سيُنقل تقدّم الجهاز إلى أرشيف على هذا الجهاز ولن يُعرض مرة أخرى. حسابك لا يتغيّر. هل أنت متأكد؟</Notice>
+        <Row><Btn testID="guest-archive-confirm" kind="primary" disabled={busy} title="نعم، أرشِف نسخة الجهاز" onPress={() => void archive()} />
+          <Btn kind="ghost" title="تراجع" onPress={() => setConfirmArchive(false)} /></Row></>}
+  </Card>;
   const text = {
     declined: 'تقدّم وضع الضيف ما زال على هذا الجهاز ولم يُنقل إلى حسابك.',
-    'already-in-account': 'تقدّم وضع الضيف على هذا الجهاز موجود في حسابك بالفعل، فلا حاجة إلى نقله.',
+    'already-in-account': 'كل ما حُفظ في وضع الضيف على هذا الجهاز موجود في حسابك بالفعل (بالقدر نفسه أو أكثر)، فلا حاجة إلى نقله.',
     'claimed-by-other': 'تقدّم وضع الضيف على هذا الجهاز مرتبط بنقل لم يكتمل إلى حساب آخر، فلا يُعرض لهذا الحساب.',
     'check-failed': 'تعذّر التحقق من تقدّم وضع الضيف على هذا الجهاز (ربما لا يوجد اتصال). لم يتغيّر شيء.',
   }[g.kind];
@@ -203,7 +221,9 @@ export function ImportOfferCard() {
     <Body>على هذا الجهاز تقدّم سُجّل قبل الدخول: {parts.join(' و')}. هل تريد نقله إلى هذا الحساب{st.account.kind === 'account' && st.account.email ? ` (${isolate(st.account.email)})` : ''}؟</Body>
     {kept > 0 && <Muted>{arNum(kept)} عنصرًا موجودة في حسابك من قبل وستبقى كما هي دون استبدال.</Muted>}
     {o.accountHasPlan && <Muted>هدف الحفظ الموجود في حسابك يبقى كما هو.</Muted>}
-    <Muted>بعد النقل يُحفظ هذا التقدّم في الحساب ويُفرَّغ وضع الضيف على الجهاز، فلا يُعرض لحساب آخر.</Muted>
+    {o.surahConflicts.length + o.pageConflicts.length > 0
+      ? <Notice>لن يُنقل ما يلي لأن حسابك فيه تقدّم مختلف للسورة نفسها، وسيبقى محفوظًا على الجهاز: {conflictLines(o.surahConflicts, o.pageConflicts).join('؛ ')}.</Notice>
+      : <Muted>بعد النقل يُحفظ هذا التقدّم في الحساب ويُفرَّغ وضع الضيف على الجهاز، فلا يُعرض لحساب آخر.</Muted>}
     {err && <Notice tone="error">{err}</Notice>}
     <Row>
       <Btn testID="import-confirm" kind="primary" title={st.importing ? 'جارٍ النقل…' : o.resume ? 'إكمال النقل' : 'نقل إلى حسابي'} disabled={st.importing}

@@ -40,7 +40,7 @@ Emulator evidence comes from the `emulator-r14` job (API 34, guest-mode preview 
 - Home has «عرض التقدّم والمراجعة».
 
 **C. Guest transfer**
-- New session state `guestStatus`: `offer`, `declined`, `already-in-account`, `claimed-by-other`, `check-failed`.
+- New session state `guestStatus`: `offer`, `declined`, `already-in-account`, `conflict` (added in the review, §8.1), `claimed-by-other`, `check-failed`.
 - A permanent card in «المزيد ← الحساب» states the outcome, with «نقل إلى حسابي» or «إعادة المحاولة».
 - Consent is still explicit. Nothing transfers on its own, and no account linking by email was added.
 
@@ -73,7 +73,7 @@ Emulator evidence comes from the `emulator-r14` job (API 34, guest-mode preview 
 | Progress after app restart | Pass | Pass («٣ آية محفوظة») |
 | All `emulator-r14` checks, final commit `5196f7f` | — | **11/11 pass** (run 48949600184) |
 | Navigation (median ms per tab switch, CI emulator) | mushaf 65 · progress 68 · more 33 · today 38 | final build (0.3.3 navigation code): mushaf 66 · progress 83 · more 49 · today 47. Attempts 1–2 → withdrawn. **Identical navigation code measured 33 and 49 ms for More in two runs, so differences of about 15 ms are noise.** Progress may be slightly slower because of the new review card; to be checked on the device |
-| Core unit tests (workspace) | 144 | 164 (+10 crash-safe storage, +7 guest transfer status, +3 scheduling cost) |
+| Core unit tests (workspace) | 144 | 184 (+10 crash-safe storage, +7 guest transfer status, +3 scheduling cost, +9 transfer conflicts, +11 storage durability; 1 old test changed, see §8.2) |
 | Firestore rules tests (CI) | — | 40/40 |
 | Mobile typecheck and bundle (CI) | — | Pass |
 
@@ -109,7 +109,48 @@ After approval and merge:
 - **Free memorization and assessment architecture (design only):** `docs/RAFIQ-14-Assessment-Architecture.md`. It recommends written correction first, using the existing `compareAyahWithCharacterDiff`, and audio as a later research track.
 - **Release notes and device checklist:** `apps/mobile/RELEASE_NOTES.md` (0.3.4) and `docs/RAFIQ-14-device-checklist-0.3.4-ar.md`.
 
-## 8. Decisions for the owner
+## 8. Final review corrections (12 December 2026)
+
+### 8.1 Guest transfer correctness
+**Bug found:** `buildImport` transfers a surah only when the account has **no** record of it. With guest An-Nas 1–5 and account 1–3, nothing was transferred.
+- RAFIQ-14's status then said «موجود في حسابك بالفعل», which was false.
+- `confirmImport` then archived and reset the guest space, silently hiding ayahs 4–5. That code path existed before RAFIQ-14 as well.
+
+**Fix:** `classifyImport` (core) compares every guest record with the account:
+- **transferable:** not in the account;
+- **identical:** same `done`, or same page schedule;
+- **covered:** the account is further along, or the page is memorized in both;
+- **conflict:** the device is further along than the account.
+
+What changes:
+- «موجود في حسابك» is shown only when nothing conflicts.
+- Conflicts are listed by surah with both counts. They are never transferred and never overwritten (the cloud import stays create-only and unchanged).
+- A transfer that leaves conflicts records a new `partial` journal phase. The guest data stays visible on the device, still claimed by that account and not offered to another.
+- Archiving the device copy happens only when the learner chooses «الاحتفاظ بتقدّم الحساب فقط» and confirms. It is refused while a transfer is still on offer.
+
+Tests (`guestImportConflicts.test.ts`, 9): guest 5 vs account 3; identical; account ahead; mixed transferable + conflict (only the missing surah is written, the conflict is kept and not finalized, even after a restart); isolation of a partial import; explicit archive; archive refused while an offer exists; full transfer still finalizes.
+
+### 8.2 Guest storage durability
+| Issue | Fix | Test |
+|---|---|---|
+| `set()` swallowed recovery errors and could write over unreadable data | Recovery errors propagate; a write over unreadable data is refused and the data is left as is | ✓ |
+| Concurrent reads and writes shared the temp and backup files | Per-key operation queue in `atomicFileKV` | 20 parallel writes + 20 reads: no error, no stray file, every read complete |
+| Concurrent read-modify-write in `localRepo` | One queue per storage and key, shared by every repo over the same storage | parallel commit + journal update both survive; two repos, no lost update |
+| Interrupted removal could bring back an older value | Delete order temp → backup → main | crash at every step |
+| Valid JSON with an incompatible schema or version read as **empty**, and the next save overwrote it | `parseGuest` throws `GuestDataError`; the session shows a load error; stored data untouched | 4 schema cases + session test |
+
+`storageDurability.test.ts` has 11 tests; **10 of them fail on the previous code**, which confirms they cover the reported problems. One existing test (`ayahMode.test.ts`) asserted the old unsafe behaviour (corrupt data reads as empty). It was changed to assert the new behaviour, with a comment explaining why.
+
+### 8.3 Product decisions
+Recorded in `docs/RAFIQ-14-Assessment-Architecture.md` §0. §4.1 adds the normalization requirement.
+
+**Finding:** the existing diff engine forgives alef/hamza forms, final ى/ي and final ة/ه everywhere, so «رحمه» for «رحمة» or «علي» for «على» would pass. This must change before written correction ships.
+
+### 8.4 Release
+- The next Google build gets versionCode `100 + run number`. Run #1 was 101, so the next is at least 102. A new workflow check fails the build if the code would be ≤ 101.
+- Package ID and signing are unchanged.
+- The device checklist no longer assumes a fresh An-Nas plan: it records the starting state and gives the expected outcome for each guest/account combination.
+
+## 9. Decisions for the owner
 1. Review and merge the PR. After that: build the Google intermediate APK, sign it, and send it to Omar.
-2. Whether P2 (deterministic written correction) is allowed under the "no AI assessment" rule.
-3. When to start v0.4 integration step 1 (reminders).
+2. When to start v0.4 integration step 1 (reminders).

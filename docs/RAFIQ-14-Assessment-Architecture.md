@@ -1,6 +1,19 @@
 # RAFIQ-14 — architecture proposal: free memorization and assessment (design only)
 
-**Status:** proposal for review. Nothing here is implemented in RAFIQ-14. Automatic assessment is still outside the approved scope; adopting any part of this needs an owner decision.
+**Status:** design only — nothing here is implemented in RAFIQ-14.
+
+## 0. Owner decisions (12 December 2026)
+**Approved for future development** (each phase still goes through its own PR and review):
+- optional memorization plans;
+- free memorization of arbitrary ayah ranges, including non-contiguous ones;
+- **deterministic written-recitation correction**, explicitly allowed (it is not AI-based recitation assessment);
+- quiz generation with automatic grading;
+- full exams and targeted revision of errors.
+
+**Conditions:**
+- **Arabic normalization** must tell acceptable orthographic differences apart from letter errors that change the word. See §4.1.
+- **Audio assessment** stays a separate research track. No accuracy claims, and no uploading of recordings, without a separate approval.
+- These features are **not** implemented under RAFIQ-14.
 
 ## 1. Omar's requests
 1. Memorize freely: no onboarding questions and no plan. The learner picks what to memorize.
@@ -57,11 +70,35 @@ ItemResult { question: QuestionRef, correct: boolean | null, errors: ErrorRef[],
 |---|---|
 | **Question generators** | Deterministic, from a seed and a RangeSet: missing word(s) (cloze), next ayah, previous ayah, complete the ayah, ayah order, first word of an ayah, surah of an ayah. Each question stores **references** (ayah id, word index), never copied or edited Quran text |
 | **Text integrity** | The hidden word is rendered as a blank by the display layer; the stored ayah is untouched. A test asserts that for every generated question, re-inserting the answer reproduces the canonical ayah byte-for-byte (same SHA-256 as `QURAN-TEXT-TRANSFORMS.md`) |
-| **Written answers** | Reuse `compareAyahWithCharacterDiff`: it compares against the canonical Uthmani text without penalizing missing tashkeel, spacing or waqf marks, and classifies substitution / deletion / insertion / transposition / keyboard variant. Results are exact, so written correction can be fully automatic and reliable |
+| **Written answers** | Reuse `compareAyahWithCharacterDiff`: it compares against the canonical Uthmani text without penalizing missing tashkeel, spacing or waqf marks, and classifies substitution / deletion / insertion / transposition / keyboard variant. Results are exact, so written correction can be fully automatic and reliable, once the normalization policy in §4.1 replaces the engine's blanket `keyboard_variant` rule |
 | **Error taxonomy** | Word missing, word added, word substituted, letter-level error, ayah skipped, ayah order, ayah from another place (a similar verse, *mutashābihāt*). Each error points to (ayah id, word index) |
 | **Exams** | `Exam = { ranges, questions[], answers[], results[] }`. The result screen lists every error with its location and the correct text, plus a score per range |
 | **Targeted revision** | Errors become review items at ayah or word level ("راجع أخطاءك"), scheduled with the existing spaced-review logic; an ayah leaves the list after a correct answer on a later day |
-| **Arabic input** | Keyboard variants (ى/ي, ة/ه, hamza forms) are already handled as `keyboard_variant`, not counted as errors |
+| **Arabic input** | Keyboard variants (hamza seats, ى/ي, ة/ه) are **not** forgiven across the board: see §4.1 |
+
+### 4.1 Arabic normalization: orthography vs letter errors (requirement)
+**What the existing engine does.** `compareAyahWithCharacterDiff` already ignores tashkeel, waqf marks, spacing and font forms. It also classifies these as `keyboard_variant`, not errors: any alef/hamza form for another (ا أ إ آ); final ى for ي; and final ة for ه.
+
+**Why that is not enough.** In the Quran some of these differences are different words:
+
+| Typed | Canonical | Why it matters |
+|---|---|---|
+| رحمه | رحمة | "his mercy" (pronoun suffix) vs "mercy" |
+| علي | على | the name vs the preposition |
+| آمر, إمر | أمر | different words |
+
+Blanket forgiveness would mark real memorization errors as correct.
+
+**Required policy for written correction:**
+1. **Always acceptable:**
+   - missing or extra tashkeel;
+   - tatweel, waqf and ornamental marks, spacing;
+   - Uthmani-only signs (small alif, small waw/ya, madd sign);
+   - Uthmani vs standard (imlāʾī) spelling of the **same** word (الصلوٰة / الصلاة, الرحمٰن / الرحمن, dotless yāʾ). These come from an explicit, reviewed mapping, not from character rules.
+2. **Accepted only when the variant is not another word:** a hamza-seat, ى/ي or ة/ه difference is accepted only if the typed form is not itself a different valid word in that position. That check needs a vocabulary (the Quranic word list from `@rafiq/quran-text`, plus a reviewed exception list). When unsure, show the word as «تحقّق» (check this word), not as correct.
+3. **Always an error:** any other letter substitution, missing or added letter, missing or extra word, wrong order.
+4. **Reporting:** the learner always sees the canonical word next to what they typed. The scoring policy carries a version number, and results record which version produced them.
+5. **Review:** a qualified reviewer approves the mapping and exception list before written correction ships. Tests cover every pair above.
 
 ## 5. Audio recitation and speech recognition (highest uncertainty)
 - **Accuracy:** general Arabic speech recognition is not trained on recitation (madd, ghunna, waqf, tajweed pace). It confuses similar words, and it cannot judge tajweed. Any audio result is an **estimate**: per-word confidence must be shown, and low-confidence words must be marked «لم نتأكد», never counted as errors.
@@ -97,4 +134,4 @@ ItemResult { question: QuestionRef, correct: boolean | null, errors: ErrorRef[],
 ## 8. Risks
 - **Old clients:** the memory subcollection avoids the whole-document overwrite problem; v0.3.x clients simply don't see free ranges.
 - **Review load:** combining three memory sources could double-schedule an ayah. Computing effective memory once in core, with tests on overlapping sources, prevents this.
-- **Scope rule:** today's rule "No AI recitation assessment" covers P4 and arguably P2. P2 is deterministic text comparison, not AI, but the owner should state explicitly that it is allowed.
+- **Scope rule:** resolved on 12 Dec. Deterministic written correction (P2) is allowed. AI or audio assessment (P4) stays a research track.

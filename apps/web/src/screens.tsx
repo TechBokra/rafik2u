@@ -393,7 +393,9 @@ export function ImportOffer() {
     <p>في هذا المتصفح تقدّم سُجّل قبل الدخول: {parts.join(' و')}. هل تريد نقله إلى هذا الحساب{st.account.kind === 'account' && st.account.email ? <> (<bdi>{st.account.email}</bdi>)</> : ''}؟</p>
     {kept > 0 && <p className="rq-muted">{arNum(kept)} عنصرًا موجودة في حسابك من قبل وستبقى كما هي دون استبدال.</p>}
     {o.accountHasPlan && <p className="rq-muted">هدف الحفظ الموجود في حسابك يبقى كما هو.</p>}
-    <p className="rq-muted">بعد النقل يُحفظ التقدّم في الحساب ويُفرَّغ وضع الضيف في هذا المتصفح، فلا يُعرض لحساب آخر.</p>
+    {o.surahConflicts.length + o.pageConflicts.length > 0
+      ? <p className="rq-note">لن يُنقل ما يلي لأن حسابك فيه تقدّم مختلف للسورة نفسها، وسيبقى محفوظًا في هذا المتصفح: {[...o.surahConflicts.map(c => `${surahName(c.surah)}: هنا ${arNum(c.deviceDone)} آية، وفي الحساب ${arNum(c.accountDone)}`), ...(o.pageConflicts.length ? [`${arNum(o.pageConflicts.length)} صفحة`] : [])].join('؛ ')}.</p>
+      : <p className="rq-muted">بعد النقل يُحفظ التقدّم في الحساب ويُفرَّغ وضع الضيف في هذا المتصفح، فلا يُعرض لحساب آخر.</p>}
     {err && <p className="rq-error">{err}</p>}
     <div className="rq-row">
       <button className="rq-btn rq-btn--primary" data-testid="import-confirm" disabled={st.importing}
