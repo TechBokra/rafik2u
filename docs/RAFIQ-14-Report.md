@@ -71,7 +71,8 @@ Emulator evidence comes from the `emulator-r14` job (API 34, guest-mode preview 
 | 1–3 not offered again | — | Pass |
 | Progress screen titled, counts ayahs (٣) | — («٠ صفحات») | Pass |
 | Progress after app restart | Pass | Pass («٣ آية محفوظة») |
-| Navigation (median ms per tab switch) | mushaf 65 · progress 68 · more 33 · today 38 | attempt 1 (kept mounted): more 66 · today 49; attempt 2 (+ cached): mushaf 53 · progress 72 · more 66 · today 33 → **withdrawn**; final build = 0.3.3 navigation |
+| All `emulator-r14` checks, final commit `5196f7f` | — | **11/11 pass** (run 48949600184) |
+| Navigation (median ms per tab switch, CI emulator) | mushaf 65 · progress 68 · more 33 · today 38 | final build (0.3.3 navigation code): mushaf 66 · progress 83 · more 49 · today 47. Attempts 1–2 → withdrawn. **Identical navigation code measured 33 and 49 ms for More in two runs, so differences of about 15 ms are noise.** Progress may be slightly slower because of the new review card; to be checked on the device |
 | Core unit tests (workspace) | 144 | 164 (+10 crash-safe storage, +7 guest transfer status, +3 scheduling cost) |
 | Firestore rules tests (CI) | — | 40/40 |
 | Mobile typecheck and bundle (CI) | — | Pass |
