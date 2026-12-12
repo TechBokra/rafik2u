@@ -1,0 +1,4 @@
+# Exact daily ward engine
+Development milestone stacked on PR #36. Exact total coverage unions legacy page/prefix records and explicit inventory. New assignments use gaps only; partially known pages produce exact missing segments. Review candidates operate on declared-only coverage (legacy scheduler remains responsible for legacy-covered ayahs), with exact self-assessed evidence, date/rating checks and a cap that subtracts today's persistent evidence. The 1/3/7-day intervals are development placeholders, not teacher-validated defaults.
+
+Release gate: persist exact new memorization and exact review evidence in atomically validated guest/cloud transactions, extend account transfer and Firestore rules, wire both UIs, and test cross-device retries/account isolation. These pure primitives intentionally do not mutate existing legacy data or report daily completion before persistence. No deployment from this branch.
