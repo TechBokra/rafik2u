@@ -140,9 +140,16 @@ export async function listStudents(db: Firestore): Promise<{ uid: string; displa
 
 /** Browser localStorage adapter for guest mode (private to this browser; never uploaded). */
 export function browserKV() {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
   return {
-    async get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
-    async set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* storage full or disabled: guest data stays in memory */ } },
-    async remove(k: string) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+    atomicInventory: !!locks,
+    // All new-code tabs share this origin-scoped lock. Without it, legacy v1 browsing stays
+    // available, but new guest v2 inventory cannot be written/read with unsafe semantics.
+    async exclusive<T>(key: string, op: () => Promise<T>): Promise<T> {
+      return locks ? locks.request('rafiq:' + key, op) : op();
+    },
+    async get(k: string) { return localStorage.getItem(k); },
+    async set(k: string, v: string) { localStorage.setItem(k, v); },
+    async remove(k: string) { localStorage.removeItem(k); },
   };
 }

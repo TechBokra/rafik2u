@@ -4,7 +4,7 @@
  * It never encodes mastery, review history or daily completion.
  */
 import { TOTAL_AYAH_IDS } from './quranIndex';
-import { countAyahRanges, normalizeAyahRanges, unionAyahRanges, type AyahIdRange } from './ayahRanges';
+import { ayahRangeFromSurah, countAyahRanges, normalizeAyahRanges, unionAyahRanges, type AyahIdRange } from './ayahRanges';
 
 export interface MemorizedInventory { version: 1; bits: string }
 export function parseMemorizedInventory(raw: unknown): MemorizedInventory {
@@ -39,4 +39,14 @@ export function mergeMemorizedInventory(previous: MemorizedInventory | undefined
   const before = previous === undefined ? [] : decodeMemorizedInventory(previous);
   const after = unionAyahRanges(before, ranges);
   return { inventory: encodeMemorizedInventory(after), added: countAyahRanges(after) - countAyahRanges(before) };
+}
+
+/** Shared strict Arabic/Persian/ASCII digit parsing for inventory range form. */
+export function inventoryRangeFromInput(surah: number, fromText: string, toText: string): AyahIdRange | null {
+  const parse = (raw: string) => {
+    const t = raw.trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0));
+    return /^[0-9]{1,3}$/.test(t) ? Number(t) : NaN;
+  };
+  try { return ayahRangeFromSurah({ surah, from: parse(fromText), to: parse(toText) }); }
+  catch { return null; }
 }
