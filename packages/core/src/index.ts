@@ -16,3 +16,4 @@ export * from './learnerSession';
 export * from './accountDeletion';
 export * from './atomicFileKV';
 export * from './ayahRanges';
+export * from './memorizedInventory';

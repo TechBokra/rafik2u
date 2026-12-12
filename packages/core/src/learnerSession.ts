@@ -124,6 +124,8 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
       if (journal && journal.to !== uid) { if (same(epoch)) set({ guestStatus: { kind: 'claimed-by-other', uid } }); return; }
       const [local, cloud] = await Promise.all([deps.guest.load('guest'), deps.cloud.load(uid)]);
       if (!same(epoch)) return;
+      // 15B.1: until both cloud adapters support inventory, never offer/archive it as legacy progress.
+      if (local.memorizedInventory !== undefined) throw new Error('Memorized inventory transfer not enabled');
       await offerFrom(local, cloud, journal, uid);
     } catch (e) {
       if (same(epoch)) set({ guestStatus: { kind: 'check-failed', uid } });
@@ -231,6 +233,7 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
         if (existing && existing.to !== offer.uid) throw new OwnerChangedError();
         const local = await deps.guest.load('guest');
         if (!same(epoch)) throw new OwnerChangedError();       // nothing written yet: safe to abort
+        if (local.memorizedInventory !== undefined) throw new Error('Memorized inventory transfer not enabled');
         await deps.guest.setImportState({ to: offer.uid, phase: 'started', hash: guestDataHash(local), at: deps.today() });
         const r = await deps.cloud.importLocal(offer.uid, local, deps.today());
         // Re-check against the account as it is now. Anything the create-only import could not carry (device
