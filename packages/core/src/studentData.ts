@@ -25,6 +25,7 @@ export const paths = {
   profile: (uid: string) => `users/${uid}`,
   plan: (uid: string) => `users/${uid}/plan/active`,
   memorizedInventory: (uid: string) => `users/${uid}/inventory/active`,
+  exactWard: (uid: string) => `users/${uid}/inventory/exact`,
   pages: (uid: string) => `users/${uid}/pages`,
   page: (uid: string, page: number) => `users/${uid}/pages/${page}`,
   sessions: (uid: string) => `users/${uid}/sessions`,

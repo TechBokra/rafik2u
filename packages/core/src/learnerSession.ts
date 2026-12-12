@@ -16,6 +16,7 @@
  *    guest space is reset only if it still holds exactly what was imported (compare-and-swap), so guest
  *    work done in the meantime is never lost; failed archive/reset steps are retried at start-up.
  */
+import type { ExactSessionPolicy, ExactSessionInput } from './exactWardLedger';
 import type { SessionInput } from './studentData';
 import { classifyImport, hasImportConflicts, hasTransferable, type SurahConflict } from './studentData';
 import type { MemorizationPlan } from './memorization';
@@ -229,6 +230,24 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
       return n;
     },
 
+    async activateExactWard(): Promise<void> {
+      const {owner,epoch}=state;
+      if(!api.snap)throw new OwnerChangedError();
+      const target=repoFor(owner);
+      if(!target.activateExactWard)throw new Error('Exact ward not supported');
+      await target.activateExactWard(uidFor(owner));
+      if(!same(epoch))throw new OwnerChangedError();
+      await load();
+    },
+    async commitExactSession(today:string,policy:ExactSessionPolicy,input:ExactSessionInput,id:string) {
+      const {owner,epoch}=state;
+      if(!api.snap)throw new OwnerChangedError();
+      const target=repoFor(owner);
+      if(!target.commitExactSession)throw new Error('Exact ward not supported');
+      const r=await target.commitExactSession(uidFor(owner),today,policy,input,id);
+      if(!same(epoch))throw new OwnerChangedError();
+      await load();return r;
+    },
     async declareMemorized(ranges: readonly AyahIdRange[]): Promise<number> {
       const { owner, epoch } = state;
       if (!api.snap) throw new OwnerChangedError();
@@ -346,6 +365,8 @@ export function guardedRepo(session: LearnerSession): StudentRepo {
     commitSession: async (uid, _snap, today, input, id) => { check(uid); return session.commitSession(input, id, today); },
     addInventory: async (uid, _snap, pages, today) => { check(uid); return session.addInventory(pages, today); },
     declareMemorized: async (uid, ranges) => { check(uid); return session.declareMemorized(ranges); },
+    activateExactWard: async uid=>{check(uid);return session.activateExactWard();},
+    commitExactSession: async(uid,today,policy,input,id)=>{check(uid);return session.commitExactSession(today,policy,input,id);},
   };
 }
 export const uidOf = (o: Owner) => (o.kind === 'account' ? o.uid : 'guest');

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ayahRangeFromSurah, encodeMemorizedInventory, emptyExactLedger, parseExactLedger, ledgerEvidence, ledgerWard, applyExactSession,
-  localRepo, memoryKV, GUEST_KEY, guestDataHash, createLearnerSession, type CloudRepo, type ExactSessionPolicy } from '../src';
+  localRepo, memoryKV, GUEST_KEY, guestDataHash, createLearnerSession, defaultPlan, guardedRepo, type CloudRepo, type ExactSessionPolicy } from '../src';
 const D='2026-12-12';
 const range=(from:number,to:number)=>ayahRangeFromSurah({surah:2,from,to});
 const seg=(from:number,to:number)=>({surah:2,from,to});
@@ -82,5 +82,27 @@ describe('guest exact ward storage under existing exclusive queue',()=>{
   expect(s.state.importOffer).toBeNull();expect(s.state.guestStatus?.kind).toBe('check-failed');
   await expect(s.confirmImport()).rejects.toThrow();
   expect(imports).toBe(0);expect((await guest.load('guest')).exactLedger).toBeDefined();
+ });
+});
+
+describe('exact activation',()=>{
+ it('moves legacy-covered ayahs into the one exact review queue, without duplicating new work',async()=>{
+  const repo=localRepo(memoryKV());await repo.savePlan('guest',defaultPlan(D));
+  await repo.addInventory('guest',await repo.load('guest'),[2],D);
+  await repo.activateExactWard('guest');
+  const snap=await repo.load('guest');
+  expect(ledgerWard(snap,snap.exactLedger,D,policy).reviews).toEqual([seg(1,5)]);
+  expect(ledgerWard(snap,snap.exactLedger,D,policy).newAyahs).toEqual([seg(6,10)]);
+  await expect(repo.addInventory('guest',snap,[3],D)).rejects.toThrow('exact coverage');
+ });
+ it('guarded exact methods reject a caller from a previously active owner',async()=>{
+  const guest=localRepo(memoryKV()),account=localRepo(memoryKV());
+  const cloud:CloudRepo={...account,async importLocal(){return {plan:false,pages:0,surahs:0};}};
+  const s=createLearnerSession({guest,cloud,today:()=>D});await s.init();const repo=guardedRepo(s);
+  await s.setOwner({kind:'account',uid:'A'});
+  await expect(repo.activateExactWard!('guest')).rejects.toThrow();
+  await repo.activateExactWard!('A');
+  expect((await account.load('A')).exactLedger).toBeDefined();
+  expect((await guest.load('guest')).exactLedger).toBeUndefined();
  });
 });

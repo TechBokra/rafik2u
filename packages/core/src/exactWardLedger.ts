@@ -16,6 +16,15 @@ const ZERO = '0000', ZERO_R = '00000', MAX_DAY = Date.parse('2100-01-01T00:00:00
 const ratings: Record<Rating, string> = {good:'1',hard:'2',forgot:'3'};
 const ratingOf: Record<string,Rating> = {'1':'good','2':'hard','3':'forgot'};
 export interface ExactWardLedger { version: 1; learned: string; reviewed: string }
+export interface ExactReceipt {id:string;date:string}
+export function parseExactReceipts(raw: unknown): ExactReceipt[] {
+  if(!Array.isArray(raw)||raw.length>200)throw new Error('Invalid exact receipts');
+  const ids=new Set<string>();
+  return raw.map(x=>{
+    if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).length!==2||typeof x.id!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(x.id)||typeof x.date!=='string'||ids.has(x.id))throw new Error('Invalid exact receipt');
+    dateCode(x.date);ids.add(x.id);return {id:x.id,date:x.date};
+  });
+}
 export const emptyExactLedger = (): ExactWardLedger => ({version:1,learned:ZERO.repeat(TOTAL_AYAH_IDS),reviewed:ZERO_R.repeat(TOTAL_AYAH_IDS)});
 function dateCode(date: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new RangeError('Invalid ledger date');
@@ -75,7 +84,8 @@ export function ledgerWard(snapshot:ExactCoverageInput,raw:unknown,today:string,
   validateLimit(policy.newAyahLimit);validateLimit(policy.reviewAyahLimit);
   const state=ledgerEvidence(raw,today), coverage=exactCoverage(snapshot);
   const all=unionAyahRanges(coverage.all,state.learned);
-  const reviewPool=subtractAyahRanges(subtractAyahRanges(all,coverage.legacy),state.learnedToday);
+  // After activation legacy writes are frozen: exact ward owns ALL coverage.
+  const reviewPool=subtractAyahRanges(all,state.learnedToday);
   const newQuota=Math.max(0,policy.newAyahLimit-countAyahRanges(state.learnedToday));
   const newAyahs=policy.studyDay?exactNewAyahs(policy.scope,all,newQuota,policy.direction):[];
   const reviews=policy.studyDay?exactReviewWard(reviewPool,state.reviews,today,policy.reviewAyahLimit):[];

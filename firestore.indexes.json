@@ -5,6 +5,21 @@
       "collectionGroup": "inventory",
       "fieldPath": "bits",
       "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "learned",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "reviewed",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "receipts",
+      "indexes": []
     }
   ]
 }
