@@ -81,11 +81,14 @@ export function exactReviewWard(declaredOnly: readonly AyahIdRange[], evidence: 
   cap(limit);
   if (!validDate(today)) throw new RangeError('Invalid review date');
   const pool = normalizeAyahRanges(declaredOnly);
+  const eligible = new Uint8Array(TOTAL_AYAH_IDS + 1);
+  for (const r of pool) eligible.fill(1, r.fromId, r.toId + 1);
   const latest: Map<number,{date:string; rating: Rating}> = new Map();
   for (const event of evidence) {
     if (!validDate(event.date) || event.date > today || !['good','hard','forgot'].includes(event.rating)) throw new RangeError('Invalid review evidence');
-    for (const r of intersectAyahRanges([event.range], pool)) {
+    for (const r of normalizeAyahRanges([event.range])) {
       for (let id = r.fromId; id <= r.toId; id++) {
+        if (!eligible[id]) continue;
         const prev = latest.get(id);
         // On same-day duplicates prefer the more conservative rating.
         if (!prev || prev.date < event.date || (prev.date === event.date && interval(event.rating) < interval(prev.rating)))
