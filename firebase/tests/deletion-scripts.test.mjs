@@ -19,6 +19,7 @@ test('delete-account: verified request by email removes every document and the a
     await db.doc(`users/${u}/plan/active`).set({ x: 1 });
     await db.doc(`users/${u}/sessions/s1`).set({ x: 1 });
     await db.doc(`users/${u}/pages/604`).set({ x: 1 });
+    await db.doc(`users/${u}/inventory/active`).set({ version: 1, bits: '1'.repeat(6236) });
   }
   const dry = run('delete-account.mjs', '--email', email, '--dry-run');
   assert.match(dry, /sessions=1/);
@@ -27,6 +28,7 @@ test('delete-account: verified request by email removes every document and the a
   await assert.rejects(auth.getUser(uid));
   assert.equal((await db.doc(`users/${uid}`).get()).exists, false);
   assert.equal((await db.doc(`users/${uid}`).listCollections()).length, 0);
+  assert.equal((await db.doc(`users/${other}/inventory/active`).get()).exists, true);
   assert.equal((await db.doc(`users/${other}/plan/active`).get()).exists, true);    // another account untouched
   await auth.getUser(other);
 });

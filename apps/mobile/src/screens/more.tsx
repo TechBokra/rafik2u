@@ -56,7 +56,7 @@ export function AccountScreen({ back }: { back: () => void }) {
     return <><Back onPress={back} />
       <Card title="حسابي">
         <Body>{a.email}</Body>
-        {st.lastImport && <Notice tone="ok">نُقل تقدّمك من هذا الجهاز إلى حسابك: {arNum(st.lastImport.surahs)} سورة و{arNum(st.lastImport.pages)} صفحة{st.lastImport.plan ? ' وهدف الحفظ' : ''}. لم يُستبدل شيء كان في حسابك.</Notice>}
+        {st.lastImport && <Notice tone="ok">نُقل تقدّمك من هذا الجهاز إلى حسابك: {arNum(st.lastImport.surahs)} سورة و{arNum(st.lastImport.pages)} صفحة{st.lastImport.plan ? ' وهدف الحفظ' : ''}{st.lastImport.inventoryAyahs ? ` و${arNum(st.lastImport.inventoryAyahs)} آية من المحفوظ المحدد` : ''}. لم يُستبدل شيء كان في حسابك.</Notice>}
         <Field testID="display-name" label="اسمك" value={name || a.displayName || ''} onChangeText={setName} maxLength={80} />
         <Btn small title="حفظ الاسم" disabled={busy || !name.trim()} onPress={() => void run(() => st.saveName(name), 'تم حفظ الاسم.')} />
         {msg && <Notice tone={msg.ok ? 'ok' : 'error'}>{msg.t}</Notice>}
@@ -229,7 +229,7 @@ export function ImportOfferCard() {
   const [err, setErr] = useState<string | null>(null);
   const o = st.importOffer;
   if (!o) return null;
-  const parts = [o.surahsToAdd ? `${arNum(o.surahsToAdd)} سورة` : '', o.pagesToAdd ? `${arNum(o.pagesToAdd)} صفحة` : '', o.planWillBeAdded ? 'هدف الحفظ' : ''].filter(Boolean);
+  const parts = [o.inventoryAyahsToAdd ? `${arNum(o.inventoryAyahsToAdd)} آية من المحفوظ المحدد` : '', o.surahsToAdd ? `${arNum(o.surahsToAdd)} سورة` : '', o.pagesToAdd ? `${arNum(o.pagesToAdd)} صفحة` : '', o.planWillBeAdded ? 'هدف الحفظ' : ''].filter(Boolean);
   const kept = o.surahsAlreadyInAccount + o.pagesAlreadyInAccount;
   return <Card title="تقدّم محفوظ على هذا الجهاز">
     {o.resume && <Notice>لم يكتمل نقلٌ سابق إلى هذا الحساب (ربما انقطع الاتصال). لم يُفقد شيء، ويمكنك إكماله الآن.</Notice>}
@@ -242,7 +242,7 @@ export function ImportOfferCard() {
     {err && <Notice tone="error">{err}</Notice>}
     <Row>
       <Btn testID="import-confirm" kind="primary" title={st.importing ? 'جارٍ النقل…' : o.resume ? 'إكمال النقل' : 'نقل إلى حسابي'} disabled={st.importing}
-        onPress={async () => { setErr(null); try { await st.confirmImport(); } catch { setErr('لم يكتمل النقل. لم يتغيّر شيء في حسابك، ويمكنك المحاولة مجددًا.'); } }} />
+        onPress={async () => { setErr(null); try { await st.confirmImport(); } catch { setErr('لم يكتمل النقل. تقدّم الضيف لا يزال محفوظًا؛ قد تكون بعض العناصر نُقلت بالفعل. راجع العرض ثم حاول مجددًا.'); } }} />
       <Btn testID="import-decline" kind="ghost" title="احتفظ به على الجهاز فقط" disabled={st.importing} onPress={st.declineImport} />
     </Row>
   </Card>;

@@ -2,6 +2,7 @@ import {
   collection, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, writeBatch,
 } from '@react-native-firebase/firestore';
 import {
+  mergeMemorizedInventory, parseMemorizedInventory,
   ayahIdOf, buildImport, buildSessionWrites, chunk, inventoryPages, pageOfId, paths, planFromDoc, progressFromDocs, surahsFromDocs, SERVER,
   type DayDoc, type PageProgress, type ProgressState, type SessionDoc, type StudentRepo, type SurahProgress,
 } from '@rafiq/core';
@@ -25,20 +26,35 @@ export function firestoreRepo(): CloudRepo {
   return {
     async load(uid) {
       const { db } = clients();
-      const [planSnap, pagesSnap, surahSnap, daysSnap, sessSnap] = await Promise.all([
+      const [planSnap, pagesSnap, surahSnap, daysSnap, sessSnap, inventorySnap] = await Promise.all([
         getDoc(doc(db, paths.plan(uid))),
         getDocs(collection(db, paths.pages(uid))),
         getDocs(collection(db, paths.surahs(uid))),
         getDocs(query(collection(db, paths.days(uid)), orderBy('date', 'desc'), limit(90))),
         getDocs(query(collection(db, paths.sessions(uid)), orderBy('createdAt', 'desc'), limit(20))),
+        getDoc(doc(db, paths.memorizedInventory(uid))),
       ]);
+      const inventory = inventorySnap.data();
+      const memorizedInventory = inventory === undefined ? undefined : parseMemorizedInventory({ version: inventory.version, bits: inventory.bits });
       return {
+        ...(memorizedInventory ? { memorizedInventory } : {}),
         plan: planFromDoc(planSnap.data() as Record<string, unknown> | undefined),
         progress: progressFromDocs(pagesSnap.docs.map(data)),
         surahs: surahsFromDocs(surahSnap.docs.map(data)),
         days: daysSnap.docs.map(d => d.data() as DayDoc),
         sessions: sessSnap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<SessionDoc, 'id'>) })),
       };
+    },
+    async declareMemorized(uid, ranges) {
+      const { db } = clients();
+      const ref = doc(db, paths.memorizedInventory(uid));
+      return runTransaction(db, async tx => {
+        const current = (await tx.get(ref)).data();
+        const existing = current === undefined ? undefined : parseMemorizedInventory({ version: current.version, bits: current.bits });
+        const { inventory, added } = mergeMemorizedInventory(existing, ranges);
+        if (added > 0) tx.set(ref, { ...inventory, updatedAt: serverTimestamp() });
+        return added;
+      });
     },
     async savePlan(uid, plan) {
       await setDoc(doc(clients().db, paths.plan(uid)), { ...plan, updatedAt: serverTimestamp() });

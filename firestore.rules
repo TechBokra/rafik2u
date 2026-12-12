@@ -39,6 +39,21 @@ service cloud.firestore {
       function deleting() { return exists(userPath()) && ('deletionRequestedAt' in get(userPath()).data); }
       function ownerDeleting() { return owner(uid) && deleting(); }
 
+      // Explicit self-declared ayah coverage; never a session, mastery, or review record.
+      match /inventory/{inventoryId} {
+        function validInventory() {
+          return inventoryId == 'active'
+            && d().keys().hasAll(['version', 'bits', 'updatedAt'])
+            && d().keys().hasOnly(['version', 'bits', 'updatedAt'])
+            && d().version is int && d().version == 1
+            && d().bits is string && d().bits.size() == 6236 && d().bits.matches('^[01]+$')
+            && d().updatedAt == request.time;
+        }
+        allow get, list: if owner(uid) || isAdmin();
+        allow create, update: if owner(uid) && !deleting() && validInventory();
+        allow delete: if ownerDeleting();
+      }
+
       // ── Memorization plan (single active plan; settings stay configurable) ──
       match /plan/{planId} {
         function intervalOk(l, i) { return l.size() <= i || (l[i] is int && l[i] >= 1 && l[i] <= 365 && (i == 0 || l[i] >= l[i - 1])); }

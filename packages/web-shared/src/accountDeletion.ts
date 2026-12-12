@@ -3,7 +3,7 @@ import { deleteUser, EmailAuthProvider, reauthenticateWithCredential, type Auth 
 import { collection, doc, getDocFromServer, getDocsFromServer, serverTimestamp, setDoc, writeBatch, type Firestore } from 'firebase/firestore';
 import type { DeletionBackend } from '@rafiq/core';
 
-const SUBCOLLECTIONS = ['plan', 'pages', 'surahs', 'days', 'sessions'] as const;
+const SUBCOLLECTIONS = ['plan', 'pages', 'surahs', 'days', 'sessions', 'inventory'] as const;
 
 export function firebaseDeletionBackend(auth: Auth, db: Firestore): DeletionBackend {
   return {

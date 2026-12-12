@@ -31,6 +31,8 @@ export interface StudentRepo {
   commitSession(uid: string, snap: StudentSnapshot, today: string, input: SessionInput, sessionId: string): Promise<CommitResult>;
   /** Declare already-memorized pages (initial inventory). Returns how many were added. */
   addInventory(uid: string, snap: StudentSnapshot, pages: number[], today: string): Promise<number>;
+  /** Explicit coverage independent of plan (optional for legacy/test adapters). */
+  declareMemorized?(uid: string, ranges: readonly AyahIdRange[]): Promise<number>;
 }
 
 /** Minimal async key-value storage (localStorage, a file, or memory). */
@@ -126,7 +128,7 @@ function serialized<T>(kv: KeyValue, key: string, op: () => Promise<T>): Promise
 
 export type LocalRepo = StudentRepo & {
   /** Internal 15B.1 action: explicit declaration, independent of a plan. Not exposed in UI yet. */
-  declareMemorized(ranges: readonly AyahIdRange[]): Promise<number>;
+  declareMemorized(uid: string, ranges: readonly AyahIdRange[]): Promise<number>;
   hasData(): Promise<boolean>; markImported(uid: string): Promise<void>; importedTo(): Promise<string | null>; clear(): Promise<void>;
   importState(): Promise<ImportJournal | null>;
   /** Writes the journal without touching the learner data (read-modify-write of the same record). */
@@ -172,7 +174,7 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
       await write({ ...cur, progress });
       return docs.length;
     },
-    async declareMemorized(ranges) {
+    async declareMemorized(_uid, ranges) {
       const cur = await read();
       const { inventory, added } = mergeMemorizedInventory(cur.memorizedInventory, ranges);
       if (added > 0) {

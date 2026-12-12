@@ -21,7 +21,7 @@ const googleClientId = process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_WEB_CLIENT_ID;
 export const googleEnabled = mode === 'dev' && process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_TEST === '1' && !!googleClientId;
 
 export type Account = { kind: 'guest' } | { kind: 'account'; uid: string; email: string | null; displayName: string | null };
-export interface ImportResult { pages: number; surahs: number; plan: boolean }
+export interface ImportResult { pages: number; surahs: number; plan: boolean; inventoryAyahs?: number }
 
 interface Store {
   ready: boolean;

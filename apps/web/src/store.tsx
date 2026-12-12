@@ -27,7 +27,7 @@ interface Store {
   /** True while the shown data still belongs to the previous source (guest ↔ account switch). Saving waits. */
   stale: boolean; loadError: string | null; reload(): Promise<void>;
   prefs: Prefs; setPrefs(p: Partial<Prefs>): void;
-  lastImport: { pages: number; surahs: number; plan: boolean } | null;
+  lastImport: { pages: number; surahs: number; plan: boolean; inventoryAyahs?: number } | null;
   importOffer: ImportPreview | null; importing: boolean; confirmImport(): Promise<void>; declineImport(): void;
   /** Quran audio playback allowed on this build for this user (dev portal: tester/admin claim only). */
   canListen: boolean;
