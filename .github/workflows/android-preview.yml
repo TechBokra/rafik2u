@@ -1,7 +1,7 @@
 name: Rafiq Android preview APK
 on:
   push:
-    branches: [feature/mobile-firebase-foundation, feature/foundation-completion, feature/student-journey, feature/phase5-learner, feature/phase6-stabilization, feature/v0.3.2, feature/v0.4, feature/rafiq-12-learner-refinement, feature/android-google-test, feature/rafiq-14-stabilization, feature/rafiq-14-baseline]
+    branches: [feature/mobile-firebase-foundation, feature/foundation-completion, feature/student-journey, feature/phase5-learner, feature/phase6-stabilization, feature/v0.3.2, feature/v0.4, feature/rafiq-12-learner-refinement, feature/android-google-test, feature/rafiq-14-stabilization, feature/rafiq-14-baseline, feature/rafiq-omar-preview]
     paths:
       - 'apps/mobile/**'
       - 'packages/**'
@@ -25,6 +25,8 @@ jobs:
       # Synthetic demo-rafiq configuration only. No real Firebase project or secret is used.
       EXPO_PUBLIC_RAFIQ_FIREBASE_MODE: emulator
       CI: 'true'
+      RAFIQ_OMAR_PREVIEW: ${{ github.ref == 'refs/heads/feature/rafiq-omar-preview' && '1' || '0' }}
+      RAFIQ_VERSION_CODE: ${{ github.ref == 'refs/heads/feature/rafiq-omar-preview' && '124' || '1' }}
     steps:
       - uses: actions/checkout@v4
         with:
