@@ -134,6 +134,7 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
       const [local, cloud] = await Promise.all([deps.guest.load('guest'), deps.cloud.load(uid)]);
       if (!same(epoch)) return;
       // Legacy/test adapters must fail closed rather than silently discard inventory.
+      if (local.exactLedger !== undefined) throw new Error('Exact ward transfer not enabled');
       if (local.memorizedInventory !== undefined && !deps.cloud.declareMemorized) throw new Error('Memorized inventory transfer not enabled');
       await offerFrom(local, cloud, journal, uid);
     } catch (e) {
@@ -254,6 +255,7 @@ export function createLearnerSession(deps: LearnerSessionDeps) {
         if (existing && existing.to !== offer.uid) throw new OwnerChangedError();
         const local = await deps.guest.load('guest');
         if (!same(epoch)) throw new OwnerChangedError();       // nothing written yet: safe to abort
+        if (local.exactLedger !== undefined) throw new Error('Exact ward transfer not enabled');
         if (local.memorizedInventory !== undefined || offer.inventoryHash !== undefined) {
           if (!deps.cloud.declareMemorized) throw new Error('Memorized inventory transfer not enabled');
           if (offer.inventoryHash !== guestDataHash(local)) {

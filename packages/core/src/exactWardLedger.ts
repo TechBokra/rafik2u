@@ -35,7 +35,8 @@ export function parseExactLedger(raw: unknown): ExactWardLedger {
   if(Object.keys(x).length!==3 || x.version!==1 || typeof x.learned!=='string' || typeof x.reviewed!=='string'
     || x.learned.length!==TOTAL_AYAH_IDS*WIDTH || x.reviewed.length!==TOTAL_AYAH_IDS*RW) throw new Error('Invalid exact ledger');
   for(let i=0;i<TOTAL_AYAH_IDS;i++){
-    const l=x.learned.slice(i*WIDTH,(i+1)*WIDTH),r=x.reviewed.slice(i*RW,(i+1)*RW);
+    const l: string=x.learned.slice(i*WIDTH,(i+1)*WIDTH);
+    const r: string=x.reviewed.slice(i*RW,(i+1)*RW);
     if(l!==ZERO)codeDate(l);
     if(r!==ZERO_R){
       const d=r.slice(0,WIDTH),rating=r[WIDTH];

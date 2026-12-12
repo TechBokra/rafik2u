@@ -7,6 +7,7 @@
  */
 import { inventoryPages, type MemorizationPlan, type PageProgress, type SurahProgress } from './memorization';
 import { mergeMemorizedInventory, parseMemorizedInventory, type MemorizedInventory } from './memorizedInventory';
+import { applyExactSession, emptyExactLedger, parseExactLedger, type ExactWardLedger, type ExactSessionPolicy, type ExactSessionInput } from './exactWardLedger';
 import type { AyahIdRange } from './ayahRanges';
 import { buildSessionWrites, type SessionInput, type SessionWrites } from './studentData';
 
@@ -16,6 +17,9 @@ export interface StudentSnapshot {
   plan: MemorizationPlan | null;
   /** Explicit memorized coverage; absent for legacy snapshots. */
   memorizedInventory?: MemorizedInventory;
+  /** Exact ward evidence; independent of declared coverage and legacy progress. */
+  exactLedger?: ExactWardLedger;
+  exactReceipts?: {id:string; date:string}[];
   progress: Record<number, PageProgress>;
   surahs: Record<number, SurahProgress>;
   days: DayDoc[];
@@ -48,6 +52,7 @@ export const GUEST_KEY = 'rafiq.guest.v1';
 export const GUEST_STATE_VERSION = 1;
 /** v2 is written only after an actual new inventory declaration. Old clients must refuse it. */
 export const GUEST_INVENTORY_VERSION = 2;
+export const GUEST_EXACT_WARD_VERSION = 3;
 
 /**
  * Guest → account import journal (0.3.2), stored with the guest data so every step survives restarts:
@@ -65,10 +70,11 @@ export interface ImportJournal { to: string; phase: 'started' | 'committed' | 'p
 interface Stored extends StudentSnapshot { v: number; importedTo?: string | null; importState?: ImportJournal | null }
 
 /** Stable fingerprint of the learner data only (no journal), used for compare-and-swap. */
-export function guestDataHash(x: Pick<StudentSnapshot, 'plan' | 'progress' | 'surahs' | 'days' | 'sessions' | 'memorizedInventory'>): string {
+export function guestDataHash(x: Pick<StudentSnapshot, 'plan' | 'progress' | 'surahs' | 'days' | 'sessions' | 'memorizedInventory' | 'exactLedger' | 'exactReceipts'>): string {
   const fields: unknown[] = [x.plan ?? null, x.progress ?? {}, x.surahs ?? {}, x.days ?? [], x.sessions ?? []];
   // Preserve legacy import journal hashes. Any declaration changes the CAS fingerprint.
   if (x.memorizedInventory !== undefined) fields.push(parseMemorizedInventory(x.memorizedInventory));
+  if (x.exactLedger !== undefined) fields.push(parseExactLedger(x.exactLedger), x.exactReceipts ?? []);
   const str = JSON.stringify(fields);
   let h1 = 0x811c9dc5, h2 = 0;
   for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = (Math.imul(h2, 31) + c) >>> 0; }
@@ -93,10 +99,16 @@ export function parseGuest(raw: string | null): Stored {
   let x: unknown;
   try { x = JSON.parse(raw); } catch { throw new GuestDataError('unreadable'); }
   if (!isRecord(x)) throw new GuestDataError('shape');
-  if (x.v !== GUEST_STATE_VERSION && x.v !== GUEST_INVENTORY_VERSION) throw new GuestDataError('version');
-  let inventory: MemorizedInventory | undefined;
+  if (x.v !== GUEST_STATE_VERSION && x.v !== GUEST_INVENTORY_VERSION && x.v !== GUEST_EXACT_WARD_VERSION) throw new GuestDataError('version');
+  let inventory: MemorizedInventory | undefined, ledger: ExactWardLedger | undefined, receipts: Stored['exactReceipts'];
   try {
-    if (x.v === GUEST_INVENTORY_VERSION) inventory = parseMemorizedInventory(x.memorizedInventory);
+    if (x.v === GUEST_EXACT_WARD_VERSION) {
+      if (x.memorizedInventory !== undefined) inventory = parseMemorizedInventory(x.memorizedInventory);
+      ledger = parseExactLedger(x.exactLedger);
+      if (!Array.isArray(x.exactReceipts) || x.exactReceipts.length > 200 || !x.exactReceipts.every(r => isRecord(r) && typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(r.id) && typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date)) || new Set(x.exactReceipts.map(r=>r.id)).size !== x.exactReceipts.length) throw new Error('Invalid exact receipts');
+      receipts = x.exactReceipts as Stored['exactReceipts'];
+    } else if (x.exactLedger !== undefined || x.exactReceipts !== undefined) throw new Error('Exact ward requires guest v3');
+    else if (x.v === GUEST_INVENTORY_VERSION) inventory = parseMemorizedInventory(x.memorizedInventory);
     else if (x.memorizedInventory !== undefined) throw new Error('Inventory requires guest v2');
   } catch { throw new GuestDataError('shape'); }
   const ok = (x.plan === null || x.plan === undefined || (isRecord(x.plan) && x.plan.version === 1))
@@ -110,7 +122,7 @@ export function parseGuest(raw: string | null): Stored {
     // 0.3.0 marker: everything up to then was imported into that account.
     : x.importedTo ? { to: String(x.importedTo), phase: 'committed', hash: '', at: '' } : null;
   return {
-    v: x.v, ...(inventory ? { memorizedInventory: inventory } : {}), plan: (x.plan as MemorizationPlan | null) ?? null,
+    v: x.v, ...(inventory ? { memorizedInventory: inventory } : {}), ...(ledger ? {exactLedger:ledger,exactReceipts:receipts} : {}), plan: (x.plan as MemorizationPlan | null) ?? null,
     progress: (x.progress as Stored['progress']) ?? {}, surahs: (x.surahs as Stored['surahs']) ?? {},
     days: (x.days as Stored['days']) ?? [], sessions: (x.sessions as Stored['sessions']) ?? [],
     importedTo: (x.importedTo as string | null) ?? null, importState,
@@ -134,6 +146,8 @@ function serialized<T>(kv: KeyValue, key: string, op: () => Promise<T>): Promise
 }
 
 export type LocalRepo = StudentRepo & {
+  /** Development transaction; not exposed to UI until cloud parity. */
+  commitExactSession(uid: string, today:string, policy:ExactSessionPolicy, input:ExactSessionInput, id:string): Promise<{duplicate:boolean;learned:number;reviewed:number}>;
   /** Internal 15B.1 action: explicit declaration, independent of a plan. Not exposed in UI yet. */
   declareMemorized(uid: string, ranges: readonly AyahIdRange[]): Promise<number>;
   hasData(): Promise<boolean>; markImported(uid: string): Promise<void>; importedTo(): Promise<string | null>; clear(): Promise<void>;
@@ -149,7 +163,7 @@ export type LocalRepo = StudentRepo & {
 export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key = GUEST_KEY): LocalRepo {
   const read = async () => {
     const state = parseGuest(await kv.get(key));
-    if (kv.atomicInventory === false && state.memorizedInventory !== undefined) throw new Error('Inventory storage requires cross-tab locking');
+    if (kv.atomicInventory === false && (state.memorizedInventory !== undefined || state.exactLedger !== undefined)) throw new Error('Inventory storage requires cross-tab locking');
     return state;
   };
   const write = (s: Stored) => kv.set(key, JSON.stringify(s));
@@ -159,6 +173,7 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
     async savePlan(_uid, plan) { const s = await read(); await write({ ...s, plan }); },
     async commitSession(_uid, _snap, today, input, sessionId) {
       const cur = await read();
+      if (cur.exactLedger) throw new Error('Use exact ward session');
       if (!cur.plan) throw new Error('No plan');
       if (cur.sessions.some(x => x.id === sessionId)) return { writes: null, duplicate: true };
       const prev = cur.days.find(d => d.date === today);
@@ -178,6 +193,7 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
     },
     async addInventory(_uid, _snap, pages, today) {
       const cur = await read();
+      if (cur.exactLedger) throw new Error('Use exact coverage');
       if (!cur.plan) throw new Error('No plan');
       const docs = inventoryPages(cur.plan, pages, cur.progress, today);
       const progress = { ...cur.progress };
@@ -190,12 +206,24 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
       const cur = await read();
       const { inventory, added } = mergeMemorizedInventory(cur.memorizedInventory, ranges);
       if (added > 0) {
-        await write({ ...cur, v: GUEST_INVENTORY_VERSION, memorizedInventory: inventory });
+        await write({ ...cur, v: cur.exactLedger ? GUEST_EXACT_WARD_VERSION : GUEST_INVENTORY_VERSION, memorizedInventory: inventory });
         if ((await read()).memorizedInventory?.bits !== inventory.bits) throw new Error('Inventory write not persisted');
       }
       return added;
     },
-    async hasData() { const s = await read(); return !!s.memorizedInventory || !!s.plan || Object.keys(s.progress).length > 0 || Object.keys(s.surahs).length > 0; },
+    async commitExactSession(_uid,today,policy,input,id) {
+      if (kv.atomicInventory === false) throw new Error('Exact ward storage requires cross-tab locking');
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new Error('Invalid session ID');
+      const cur=await read(), receipts=cur.exactReceipts??[];
+      if(receipts.some(x=>x.id===id))return {duplicate:true,learned:0,reviewed:0};
+      const result=applyExactSession(cur,cur.exactLedger??emptyExactLedger(),today,policy,input);
+      const next:Stored={...cur,v:GUEST_EXACT_WARD_VERSION,exactLedger:result.ledger,exactReceipts:[{id,date:today},...receipts].slice(0,200)};
+      await write(next);
+      const confirmed=await read();
+      if(confirmed.exactLedger?.learned!==next.exactLedger?.learned || confirmed.exactLedger?.reviewed!==next.exactLedger?.reviewed || confirmed.exactReceipts?.[0]?.id!==id) throw new Error('Exact session not persisted');
+      return {duplicate:false,learned:result.learned,reviewed:result.reviewed};
+    },
+    async hasData() { const s = await read(); return !!s.exactLedger || !!s.memorizedInventory || !!s.plan || Object.keys(s.progress).length > 0 || Object.keys(s.surahs).length > 0; },
     async markImported(uid) { const s = await read(); await write({ ...s, importedTo: uid }); },
     async importedTo() { return (await read()).importState?.to ?? null; },
     async importState() { return (await read()).importState ?? null; },

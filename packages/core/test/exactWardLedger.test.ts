@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ayahRangeFromSurah, encodeMemorizedInventory, emptyExactLedger, parseExactLedger, ledgerEvidence, ledgerWard, applyExactSession,
-  type ExactSessionPolicy } from '../src';
+  localRepo, memoryKV, GUEST_KEY, guestDataHash, createLearnerSession, type CloudRepo, type ExactSessionPolicy } from '../src';
 const D='2026-12-12';
 const range=(from:number,to:number)=>ayahRangeFromSurah({surah:2,from,to});
 const seg=(from:number,to:number)=>({surah:2,from,to});
@@ -45,5 +45,42 @@ describe('exact session transaction primitives',()=>{
   expect(()=>applyExactSession(snapshot,empty,D,{...policy,studyDay:false},{newRanges:[range(6,10)],reviews:[]})).toThrow('Stale');
   const saved=applyExactSession(snapshot,empty,D,policy,{newRanges:[range(6,10)],reviews:[]});
   expect(()=>ledgerWard(snapshot,saved.ledger,'2026-12-11',policy)).toThrow('Future');
+ });
+});
+
+describe('guest exact ward storage under existing exclusive queue',()=>{
+ it('commits once, persists across restart and keeps disjoint declaration',async()=>{
+  const kv=memoryKV(),repo=localRepo(kv);
+  await repo.declareMemorized('guest',[range(1,5),range(17,24)]);
+  const hash=guestDataHash(await repo.load('guest'));
+  const input={newRanges:[range(6,8)],reviews:[{range:range(1,5),rating:'good' as const}]};
+  const [a,b]=await Promise.all([repo.commitExactSession('guest',D,policy,input,'s1'),localRepo(kv).commitExactSession('guest',D,policy,input,'s1')]);
+  expect(a).toEqual({duplicate:false,learned:3,reviewed:5});expect(b.duplicate).toBe(true);
+  const snap=await localRepo(kv).load('guest');
+  expect(ledgerWard(snap,snap.exactLedger,D,policy).newAyahs).toEqual([seg(9,10)]);
+  expect(guestDataHash(snap)).not.toBe(hash);
+  expect(await repo.archiveAndResetIf(hash,'stale')).toBe('changed');
+  await repo.declareMemorized('guest',[range(25,26)]);
+  expect(JSON.parse((await kv.get(GUEST_KEY))!).v).toBe(3);
+  expect((await repo.load('guest')).exactLedger).toEqual(snap.exactLedger);
+ });
+ it('rejects concurrent stale ranges instead of double counting',async()=>{
+  const kv=memoryKV(),repo=localRepo(kv);
+  await repo.declareMemorized('guest',[range(1,5)]);
+  const input={newRanges:[range(6,10)],reviews:[]};
+  const rs=await Promise.allSettled([repo.commitExactSession('guest',D,policy,input,'a'),repo.commitExactSession('guest',D,policy,input,'b')]);
+  expect(rs.map(r=>r.status)).toEqual(['fulfilled','rejected']);
+ });
+ it('does not offer an exact guest ledger for account import until cloud parity',async()=>{
+  const guest=localRepo(memoryKV()), account=localRepo(memoryKV());
+  await guest.declareMemorized('guest',[range(1,5)]);
+  await guest.commitExactSession('guest',D,policy,{newRanges:[range(6,8)],reviews:[]},'s1');
+  let imports=0;
+  const cloud:CloudRepo={...account,async importLocal(){imports++;return {plan:false,pages:0,surahs:0};}};
+  const s=createLearnerSession({guest,cloud,today:()=>D});await s.init();
+  await s.setOwner({kind:'account',uid:'A'});
+  expect(s.state.importOffer).toBeNull();expect(s.state.guestStatus?.kind).toBe('check-failed');
+  await expect(s.confirmImport()).rejects.toThrow();
+  expect(imports).toBe(0);expect((await guest.load('guest')).exactLedger).toBeDefined();
  });
 });
