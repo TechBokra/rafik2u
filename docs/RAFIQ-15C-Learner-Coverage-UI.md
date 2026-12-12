@@ -1,0 +1,7 @@
+# RAFIQ-15C — learner coverage UI (development preview)
+Stacked on PR #35. Web and Android share exact input parsing (Arabic/Persian/ASCII digits), normalized range union, count of unique new ayahs. Choose whole Quran, whole surah, or disjoint ranges; add to a draft, remove from draft, confirm only explicitly. The saved inventory is additive, not proof of mastery. Select saved segment for free practice of at most 20 ayahs at a time: hide/reveal text, existing permitted recitation, and local-only recordings.
+
+No plan required. Welcome offers an optional plan or free start; existing plan journey and page-based inventory are retained separately. Free practice does not create daily task or assessment records. Existing daily schedule does not yet consume the new inventory. Web uses origin-scoped Web Locks for whole guest repository operations; browsers without locks cannot safely write/read v2 inventory and remain on legacy browsing.
+
+## Before APK/web delivery
+CI core/mobile/web/emulator; exercise browser and Android flows with clean guest data, including Baqarah 1–5 & 17–24, whole Quran, retry, account switching, guest confirmation, reopening, microphone and audio. Implement automatic inventory-based review and exclusion from assigned new memorization without double-counting; remove temporary split between old and new inventory workflows only after compatibility verification. Do not expose as completed product until ready. No production or data resets.

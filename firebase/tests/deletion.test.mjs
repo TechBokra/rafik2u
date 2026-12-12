@@ -16,7 +16,7 @@ const A = 'student-a', B = 'student-b', D = '2026-12-10';
 const db = (uid, claims) => env.authenticatedContext(uid, claims).firestore();
 const seed = fn => env.withSecurityRulesDisabled(ctx => fn(ctx.firestore()));
 const plan = { version: 1, unit: 'page', scope: { fromPage: 582, toPage: 604 }, direction: 'backward', newPagesPerDay: 1, studyDays: [0, 1, 2, 3, 4, 6], startDate: D, technique: 'default-placeholder', review: { recentDays: 5, farMethod: 'spaced', intervalsDays: [1, 3, 7, 14, 30], cycleDays: 14, maxReviewPerDay: 10 } };
-const paths = uid => [`users/${uid}/plan/active`, `users/${uid}/pages/604`, `users/${uid}/surahs/114`, `users/${uid}/days/${D}`, `users/${uid}/sessions/saaaaaaaaaaaaaaaaaaaa`];
+const paths = uid => [`users/${uid}/inventory/active`, `users/${uid}/plan/active`, `users/${uid}/pages/604`, `users/${uid}/surahs/114`, `users/${uid}/days/${D}`, `users/${uid}/sessions/saaaaaaaaaaaaaaaaaaaa`];
 async function seedAccount(uid) {
   await seed(async f => {
     await setDoc(doc(f, `users/${uid}`), { displayName: 'QA', createdAt: new Date() });

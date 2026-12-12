@@ -7,7 +7,7 @@
  *   tombstone  — users/{uid} is replaced by { deletionRequestedAt } (the name is removed). From now on the
  *                security rules refuse every write under the account, so another signed-in device cannot
  *                recreate data, and only now do they allow the owner to delete documents.
- *   data       — every document in plan, pages, surahs, days, sessions is deleted (batched, idempotent).
+ *   data       — every document in plan, pages, surahs, days, sessions, inventory is deleted (batched, idempotent).
  *   auth       — the Firebase Auth user is deleted.
  *   local      — this device's copies are removed: pending offline sessions, the offline snapshot, recordings
  *                made while signed in to this account, guest archives created by moving progress into it,

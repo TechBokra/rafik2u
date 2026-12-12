@@ -18,4 +18,4 @@ export function setup(name, args) {
   }
   return { flag, opt, fail, project, emulator };
 }
-export const SUBCOLLECTIONS = ['plan', 'pages', 'surahs', 'days', 'sessions'];
+export const SUBCOLLECTIONS = ['plan', 'pages', 'surahs', 'days', 'sessions', 'inventory'];

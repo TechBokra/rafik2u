@@ -1,8 +1,9 @@
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, writeBatch,
+  collection, doc, getDoc, getDocs, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, writeBatch,
   type Firestore,
 } from 'firebase/firestore';
 import {
+  mergeMemorizedInventory, parseMemorizedInventory, applyExactSession, emptyExactLedger, parseExactLedger, parseExactReceipts, mergeExactLedgers, mergeExactReceipts,
   ayahIdOf, pageOfId, buildImport, buildSessionWrites, chunk, inventoryPages, paths, planFromDoc, progressFromDocs, surahsFromDocs, SERVER,
   type CommitResult, type DayDoc, type PageProgress, type ProgressState, type SessionDoc, type StudentRepo, type StudentSnapshot, type SurahProgress,
 } from '@rafiq/core';
@@ -25,20 +26,76 @@ export interface CloudRepo extends StudentRepo {
 export function firestoreRepo(db: Firestore, client: 'web' = 'web'): CloudRepo {
   return {
     async load(uid) {
-      const [planSnap, pagesSnap, surahSnap, daysSnap, sessSnap] = await Promise.all([
+      const [planSnap, pagesSnap, surahSnap, daysSnap, sessSnap, inventorySnap, exactSnap] = await Promise.all([
         getDoc(doc(db, paths.plan(uid))),
         getDocs(collection(db, paths.pages(uid))),
         getDocs(collection(db, paths.surahs(uid))),
         getDocs(query(collection(db, paths.days(uid)), orderBy('date', 'desc'), limit(90))),
         getDocs(query(collection(db, paths.sessions(uid)), orderBy('createdAt', 'desc'), limit(20))),
+        getDoc(doc(db, paths.memorizedInventory(uid))),
+        getDoc(doc(db, paths.exactWard(uid))),
       ]);
+      const inventory = inventorySnap.data();
+      const memorizedInventory = inventory === undefined ? undefined : parseMemorizedInventory({ version: inventory.version, bits: inventory.bits });
+      const exact = exactSnap.data();
+      const exactLedger=exact===undefined?undefined:parseExactLedger({version:exact.version,learned:exact.learned,reviewed:exact.reviewed});
+      const exactReceipts=exact===undefined?undefined:parseExactReceipts(exact.receipts);
       return {
+        ...(exactLedger?{exactLedger,exactReceipts}:{}),
+        ...(memorizedInventory ? { memorizedInventory } : {}),
         plan: planFromDoc(planSnap.data()),
         progress: progressFromDocs(pagesSnap.docs.map(d => d.data())),
         surahs: surahsFromDocs(surahSnap.docs.map(d => d.data())),
         days: daysSnap.docs.map(d => d.data() as DayDoc),
         sessions: sessSnap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<SessionDoc, 'id'>) })),
       };
+    },
+    async declareMemorized(uid, ranges) {
+      
+      const ref = doc(db, paths.memorizedInventory(uid));
+      return runTransaction(db, async tx => {
+        const current = (await tx.get(ref)).data();
+        const existing = current === undefined ? undefined : parseMemorizedInventory({ version: current.version, bits: current.bits });
+        const { inventory, added } = mergeMemorizedInventory(existing, ranges);
+        if (added > 0) tx.set(ref, { ...inventory, updatedAt: serverTimestamp() });
+        return added;
+      });
+    },
+    async activateExactWard(uid) {
+      const ref=doc(db,paths.exactWard(uid));
+      await runTransaction(db,async tx=>{
+        if(!(await tx.get(ref)).exists())tx.set(ref,{...emptyExactLedger(),receipts:[],updatedAt:serverTimestamp()});
+      });
+    },
+    async mergeExactWard(uid,ledger,localReceipts) {
+      const ref=doc(db,paths.exactWard(uid));
+      await runTransaction(db,async tx=>{
+        const raw=(await tx.get(ref)).data();
+        const current=raw===undefined?emptyExactLedger():parseExactLedger({version:raw.version,learned:raw.learned,reviewed:raw.reviewed});
+        const receipts=raw===undefined?[]:parseExactReceipts(raw.receipts);
+        tx.set(ref,{...mergeExactLedgers(current,ledger),receipts:mergeExactReceipts(receipts,localReceipts),updatedAt:serverTimestamp()});
+      });
+    },
+    async commitExactSession(uid,today,policy,input,id) {
+      if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))throw new Error('Invalid session ID');
+      // After activation rules freeze legacy page/surah records. Read those from the
+      // server, then transactionally refresh the mutable inventory and ledger.
+      const ref=doc(db,paths.exactWard(uid));
+      if(!(await getDoc(ref)).exists())throw new Error('Exact ward is not activated');
+      const [pages,surahs]=await Promise.all([getDocsFromServer(collection(db,paths.pages(uid))),getDocsFromServer(collection(db,paths.surahs(uid)))]);
+      const progress=progressFromDocs(pages.docs.map(d=>d.data())),legacySurahs=surahsFromDocs(surahs.docs.map(d=>d.data()));
+      return runTransaction(db,async tx=>{
+        const raw=(await tx.get(ref)).data();
+        if(raw===undefined)throw new Error('Exact ward is not activated');
+        const ledger=parseExactLedger({version:raw.version,learned:raw.learned,reviewed:raw.reviewed});
+        const receipts=parseExactReceipts(raw.receipts);
+        if(receipts.some(x=>x.id===id))return {duplicate:true,learned:0,reviewed:0};
+        const inv=(await tx.get(doc(db,paths.memorizedInventory(uid)))).data();
+        const memorizedInventory=inv===undefined?undefined:parseMemorizedInventory({version:inv.version,bits:inv.bits});
+        const result=applyExactSession({memorizedInventory,progress,surahs:legacySurahs},ledger,today,policy,input);
+        tx.set(ref,{...result.ledger,receipts:[{id,date:today},...receipts].slice(0,200),updatedAt:serverTimestamp()});
+        return {duplicate:false,learned:result.learned,reviewed:result.reviewed};
+      });
     },
     async savePlan(uid, plan) {
       await setDoc(doc(db, paths.plan(uid)), { ...plan, updatedAt: serverTimestamp() });
@@ -124,9 +181,16 @@ export async function listStudents(db: Firestore): Promise<{ uid: string; displa
 
 /** Browser localStorage adapter for guest mode (private to this browser; never uploaded). */
 export function browserKV() {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
   return {
-    async get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
-    async set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* storage full or disabled: guest data stays in memory */ } },
-    async remove(k: string) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+    atomicInventory: !!locks,
+    // All new-code tabs share this origin-scoped lock. Without it, legacy v1 browsing stays
+    // available, but new guest v2 inventory cannot be written/read with unsafe semantics.
+    async exclusive<T>(key: string, op: () => Promise<T>): Promise<T> {
+      return locks ? locks.request('rafiq:' + key, op) : op();
+    },
+    async get(k: string) { return localStorage.getItem(k); },
+    async set(k: string, v: string) { localStorage.setItem(k, v); },
+    async remove(k: string) { localStorage.removeItem(k); },
   };
 }

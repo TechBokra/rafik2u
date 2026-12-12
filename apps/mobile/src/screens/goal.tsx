@@ -28,7 +28,7 @@ function DaysPicker({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<Me
 }
 
 // ─────────────── First launch (no account needed) ───────────────
-export function Onboarding({ haveAccount }: { haveAccount?: () => void }) {
+export function Onboarding({ haveAccount, freeStart }: { haveAccount?: () => void; freeStart: () => void }) {
   const st = useStore();
   const player = usePlayer();
   const [step, setStep] = useState(0);
@@ -47,6 +47,7 @@ export function Onboarding({ haveAccount }: { haveAccount?: () => void }) {
       <Body>كل يوم: تستمع إلى آيات قليلة بصوت قارئ متقن، تحفظها، تسمّعها لنفسك وتسجّل تلاوتك إن شئت، ثم تراجع ما حفظته في وقته.</Body>
       <Muted>لا تحتاج حسابًا للبدء؛ تقدّمك يبقى على جهازك، ويمكنك حفظه في السحابة لاحقًا.</Muted>
       <Btn testID="ob-next" kind="primary" title="لنبدأ" onPress={() => setStep(1)} />
+      <Btn testID="ob-free" title="ابدأ دون خطة" onPress={freeStart} />
       {haveAccount && <Btn testID="ob-have-account" kind="ghost" title="لدي حساب بالفعل" onPress={haveAccount} />}
     </>}
     {step === 1 && <>
@@ -115,6 +116,7 @@ export function GoalEditor({ back }: { back: () => void }) {
       <Btn small kind="ghost" title={adv ? 'إخفاء الإعدادات المتقدمة' : 'إعدادات متقدمة'} onPress={() => setAdv(v => !v)} />
       {adv && <>
         <Notice>هذه الإعدادات مؤقتة وقابلة للتغيير حتى تُعتمد طرق الحفظ مع المعلمين.</Notice>
+        {st.snap?.exactLedger&&<Notice>الورد الموحد يستخدم فترات مراجعة تجريبية ١/٣/٧ أيام؛ وحدة السعة نحو ٢٠ آية، وإعدادات الربط والدورة تخص المحرك السابق.</Notice>}
         <Stepper label="من الصفحة" value={plan.scope.fromPage} min={1} max={plan.scope.toPage} onChange={v => set({ scope: { ...plan.scope, fromPage: v } })} />
         <Stepper label="إلى الصفحة" value={plan.scope.toPage} min={plan.scope.fromPage} max={604} onChange={v => set({ scope: { ...plan.scope, toPage: v } })} />
         <Row><Toggle title="من أول المصحف" selected={plan.direction === 'forward'} onPress={() => set({ direction: 'forward' })} /><Toggle title="من آخره" selected={plan.direction === 'backward'} onPress={() => set({ direction: 'backward' })} /></Row>

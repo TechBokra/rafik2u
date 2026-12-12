@@ -3,6 +3,15 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.4.0 — Unified learner ward (RAFIQ-15)
+- Optional plan, free start, whole Quran or precise disjoint memorized ayah ranges.
+- Daily ward uses exact coverage for review and excludes already covered verses from new work. Page targets can continue a partial page without opening another prematurely.
+- Practice, reveal/hide Quran text, audio when permitted, local recording and self-assessment; no automated recitation assessment claim.
+- Exact guest and cloud sessions persist atomically; review and new learning remain separate from self-declared coverage. Explicit guest transfer checks merged evidence before archive.
+- Android and learner web share the engine. Legacy plan-only users can opt into the unified ward; after activation, update all devices because old builds cannot write legacy sessions for that account.
+- Review intervals and capacity are provisional development settings (1/3/7 days by self-rating; one capacity unit about 20 ayahs), pending teacher review.
+- Dev release only, with no new testers invited. Physical device checks and licensed audio remain release gates for any production release.
+
 ## 0.3.4 — Device feedback and stabilization (RAFIQ-14)
 - Partial memorization (Omar test 7): after confirming part of the ward, Rafiq now says exactly what was saved and what remains, e.g. «حُفظ: الناس ١–٣. المتبقي من ورد اليوم: الناس ٤–٥.» The confirm button names the range, and both the session and home cards are titled «المتبقي من ورد اليوم». On the emulator the scheduling was already correct (4–5 was offered after saving 1–3), but the screen did not say what had been saved or what remained.
 - Progress and review (test 10): the «التقدّم» tab (new icon) opens a screen titled «التقدّم والمراجعة». Ayah learners now see how many ayahs they have memorized instead of «٠ صفحات», plus a review card with «ابدأ المراجعة». Home has a «عرض التقدّم والمراجعة» button.

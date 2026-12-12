@@ -11,15 +11,17 @@ import { deleteAllRecordings, deleteRecording, listRecordings, type RecordingInf
 import { surahName } from '../quran';
 import { arNum, Back, Body, Btn, Card, Field, Muted, Notice, Pill, Row, Title, Toggle } from '../ui';
 import { GoalEditor, InventoryScreen, ReciterList } from './goal';
+import { CoverageScreen } from './coverage';
 
-export type Sub = null | 'reciter' | 'goal' | 'inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
+export type Sub = null | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
 
 /** The open sub-screen is kept by the Shell, so a reload (e.g. after signing in) returns to the same place. */
 export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   const st = useStore();
   const back = () => setSub(null);
   if (sub === 'goal') return <GoalEditor back={back} />;
-  if (sub === 'inventory') return <InventoryScreen back={back} />;
+  if (sub === 'inventory') return <CoverageScreen key={st.uid} back={back} />;
+  if (sub === 'legacy-inventory' && st.snap?.plan && !st.snap.exactLedger) return <InventoryScreen back={back} />;
   if (sub === 'reciter') return <><Back onPress={back} /><Card title="القارئ"><ReciterList /></Card></>;
   if (sub === 'account') return <AccountScreen back={back} />;
   if (sub === 'recordings') return <RecordingsScreen back={back} />;
@@ -35,7 +37,8 @@ export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void
     {item('account', st.account.kind === 'account' ? 'حسابي والمزامنة' : 'احفظ تقدّمك في حساب', st.account.kind === 'account' ? (st.account.email ?? '') : 'اختياري — للمزامنة مع الويب وعدم فقدان التقدّم')}
     {item('reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`)}
     {item('goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ')}
-    {item('inventory', 'ما أحفظه من قبل', 'أضف سورًا تحفظها لتدخل في المراجعة')}
+    {item('inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك')}
+    {st.snap?.plan && !st.snap.exactLedger && item('legacy-inventory', 'محفوظ الصفحات (سابقًا)', 'إضافة صفحات إلى المراجعة وفق الخطة الحالية')}
     {item('recordings', 'تسجيلاتي', 'على هذا الجهاز فقط')}
     {item('tajweed', 'التجويد', 'دروس مبسّطة — قريبًا بعد مراجعة المعلمين')}
     {item('about', 'عن رفيق', 'المصادر والحقوق والخصوصية')}
@@ -56,7 +59,7 @@ export function AccountScreen({ back }: { back: () => void }) {
     return <><Back onPress={back} />
       <Card title="حسابي">
         <Body>{a.email}</Body>
-        {st.lastImport && <Notice tone="ok">نُقل تقدّمك من هذا الجهاز إلى حسابك: {arNum(st.lastImport.surahs)} سورة و{arNum(st.lastImport.pages)} صفحة{st.lastImport.plan ? ' وهدف الحفظ' : ''}. لم يُستبدل شيء كان في حسابك.</Notice>}
+        {st.lastImport && <Notice tone="ok">نُقل تقدّمك من هذا الجهاز إلى حسابك: {arNum(st.lastImport.surahs)} سورة و{arNum(st.lastImport.pages)} صفحة{st.lastImport.plan ? ' وهدف الحفظ' : ''}{st.lastImport.inventoryAyahs ? ` و${arNum(st.lastImport.inventoryAyahs)} آية من المحفوظ المحدد` : ''}. لم يُستبدل شيء كان في حسابك.</Notice>}
         <Field testID="display-name" label="اسمك" value={name || a.displayName || ''} onChangeText={setName} maxLength={80} />
         <Btn small title="حفظ الاسم" disabled={busy || !name.trim()} onPress={() => void run(() => st.saveName(name), 'تم حفظ الاسم.')} />
         {msg && <Notice tone={msg.ok ? 'ok' : 'error'}>{msg.t}</Notice>}
@@ -229,7 +232,7 @@ export function ImportOfferCard() {
   const [err, setErr] = useState<string | null>(null);
   const o = st.importOffer;
   if (!o) return null;
-  const parts = [o.surahsToAdd ? `${arNum(o.surahsToAdd)} سورة` : '', o.pagesToAdd ? `${arNum(o.pagesToAdd)} صفحة` : '', o.planWillBeAdded ? 'هدف الحفظ' : ''].filter(Boolean);
+  const parts = [o.exactWardToImport ? 'نتائج الحفظ والمراجعة' : '', o.inventoryAyahsToAdd ? `${arNum(o.inventoryAyahsToAdd)} آية من المحفوظ المحدد` : '', o.surahsToAdd ? `${arNum(o.surahsToAdd)} سورة` : '', o.pagesToAdd ? `${arNum(o.pagesToAdd)} صفحة` : '', o.planWillBeAdded ? 'هدف الحفظ' : ''].filter(Boolean);
   const kept = o.surahsAlreadyInAccount + o.pagesAlreadyInAccount;
   return <Card title="تقدّم محفوظ على هذا الجهاز">
     {o.resume && <Notice>لم يكتمل نقلٌ سابق إلى هذا الحساب (ربما انقطع الاتصال). لم يُفقد شيء، ويمكنك إكماله الآن.</Notice>}
@@ -242,7 +245,7 @@ export function ImportOfferCard() {
     {err && <Notice tone="error">{err}</Notice>}
     <Row>
       <Btn testID="import-confirm" kind="primary" title={st.importing ? 'جارٍ النقل…' : o.resume ? 'إكمال النقل' : 'نقل إلى حسابي'} disabled={st.importing}
-        onPress={async () => { setErr(null); try { await st.confirmImport(); } catch { setErr('لم يكتمل النقل. لم يتغيّر شيء في حسابك، ويمكنك المحاولة مجددًا.'); } }} />
+        onPress={async () => { setErr(null); try { await st.confirmImport(); } catch { setErr('لم يكتمل النقل. تقدّم الضيف لا يزال محفوظًا؛ قد تكون بعض العناصر نُقلت بالفعل. راجع العرض ثم حاول مجددًا.'); } }} />
       <Btn testID="import-decline" kind="ghost" title="احتفظ به على الجهاز فقط" disabled={st.importing} onPress={st.declineImport} />
     </Row>
   </Card>;

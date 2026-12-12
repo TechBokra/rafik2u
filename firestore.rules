@@ -38,6 +38,32 @@ service cloud.firestore {
       // True while the account is being deleted (tombstone present). Writes are refused; owner deletes allowed.
       function deleting() { return exists(userPath()) && ('deletionRequestedAt' in get(userPath()).data); }
       function ownerDeleting() { return owner(uid) && deleting(); }
+      function legacyOpen() { return !existsAfter(/databases/$(database)/documents/users/$(uid)/inventory/exact); }
+
+      // Explicit self-declared ayah coverage; never a session, mastery, or review record.
+      match /inventory/{inventoryId} {
+        function validInventory() {
+          return inventoryId == 'active'
+            && d().keys().hasAll(['version', 'bits', 'updatedAt'])
+            && d().keys().hasOnly(['version', 'bits', 'updatedAt'])
+            && d().version is int && d().version == 1
+            && d().bits is string && d().bits.size() == 6236 && d().bits.matches('^[01]+$')
+            && d().updatedAt == request.time;
+        }
+        function validExact() {
+          return inventoryId == 'exact'
+            && d().keys().hasAll(['version','learned','reviewed','receipts','updatedAt'])
+            && d().keys().hasOnly(['version','learned','reviewed','receipts','updatedAt'])
+            && d().version is int && d().version == 1
+            && d().learned is string && d().learned.size() == 24944 && d().learned.matches('^[0-9a-z]+$')
+            && d().reviewed is string && d().reviewed.size() == 31180 && d().reviewed.matches('^[0-9a-z]+$')
+            && d().receipts is list && d().receipts.size() <= 200
+            && d().updatedAt == request.time;
+        }
+        allow get, list: if owner(uid) || isAdmin();
+        allow create, update: if owner(uid) && !deleting() && (validInventory() || validExact());
+        allow delete: if ownerDeleting();
+      }
 
       // ── Memorization plan (single active plan; settings stay configurable) ──
       match /plan/{planId} {
@@ -107,11 +133,11 @@ service cloud.firestore {
             && ratingTransition(getAfter(sessionPath(d().lastSessionId)).data.ratings[page]);
         }
         allow get, list: if owner(uid) || isAdmin();
-        allow create: if owner(uid) && !deleting() && validShape() && (
+        allow create: if owner(uid) && !deleting() && legacyOpen() && validShape() && (
           (d().stage == 0 && d().reviews == 0 && d().lapses == 0 && d().lastReviewed == d().memorizedAt && (newFromSession() || fromInventory()))
           || fromImport());
         // History only moves forward: one review per write, origin and memorizedAt fixed, tied to its session.
-        allow update: if owner(uid) && !deleting() && validShape()
+        allow update: if owner(uid) && !deleting() && legacyOpen() && validShape()
           && d().origin == resource.data.origin && d().memorizedAt == resource.data.memorizedAt
           && d().reviews == resource.data.reviews + 1 && d().lastReviewed > resource.data.lastReviewed
           && reviewedInSession();
@@ -150,7 +176,7 @@ service cloud.firestore {
             && countersOk(s, getAfter(dayPath(s.date)).data, prevDayData(s.date));
         }
         allow get, list: if owner(uid) || isAdmin();
-        allow create: if owner(uid) && !deleting() && isSessionId(sessionId) && sessionOk(d(), d().get('newAyahs', []));
+        allow create: if owner(uid) && !deleting() && legacyOpen() && isSessionId(sessionId) && sessionOk(d(), d().get('newAyahs', []));
         allow update: if false;
         allow delete: if ownerDeleting();
       }
@@ -199,11 +225,11 @@ service cloud.firestore {
             && listed(getAfter(sessionPath(d().lastSessionId)).data, sameDay ? prev.done + 1 : d().todayStart + 1);
         }
         allow get, list: if owner(uid) || isAdmin();
-        allow create: if owner(uid) && !deleting() && n.matches('^[1-9][0-9]{0,2}$') && int(n) <= 114 && shapeOk(d(), countOf(int(n))) && (
+        allow create: if owner(uid) && !deleting() && legacyOpen() && n.matches('^[1-9][0-9]{0,2}$') && int(n) <= 114 && shapeOk(d(), countOf(int(n))) && (
           (fromSession() && d().startedOn == d().updatedOn && d().todayStart < d().done
             && listed(getAfter(sessionPath(d().lastSessionId)).data, d().todayStart + 1))
           || (d().lastSessionId == 'import' && notFuture(d().updatedOn)));
-        allow update: if owner(uid) && !deleting() && n.matches('^[1-9][0-9]{0,2}$') && int(n) <= 114 && shapeOk(d(), countOf(int(n))) && fromSession()
+        allow update: if owner(uid) && !deleting() && legacyOpen() && n.matches('^[1-9][0-9]{0,2}$') && int(n) <= 114 && shapeOk(d(), countOf(int(n))) && fromSession()
           && (updateOk(resource.data, resource.data.updatedOn == d().updatedOn) || reviewedOk(resource.data, getAfter(sessionPath(d().lastSessionId)).data));
         allow delete: if ownerDeleting();
       }
@@ -220,8 +246,8 @@ service cloud.firestore {
             && d().updatedAt == request.time;
         }
         allow get, list: if owner(uid) || isAdmin();
-        allow create: if owner(uid) && !deleting() && validDay();
-        allow update: if owner(uid) && !deleting() && validDay() && d().newDone >= resource.data.newDone && d().reviewDone >= resource.data.reviewDone
+        allow create: if owner(uid) && !deleting() && legacyOpen() && validDay();
+        allow update: if owner(uid) && !deleting() && legacyOpen() && validDay() && d().newDone >= resource.data.newDone && d().reviewDone >= resource.data.reviewDone
           && d().get('newAyahsDone', 0) >= resource.data.get('newAyahsDone', 0);
         allow delete: if ownerDeleting();
       }
