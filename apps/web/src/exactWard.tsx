@@ -57,3 +57,9 @@ export function ExactProgress({day}:{day:string}) {
  const st=useStore(),snap=st.snap!,policy=exactPolicyForPlan(snap.plan,day),t=ledgerWard(snap,snap.exactLedger??emptyExactLedger(),day,policy),scope=exactScopeProgress(policy.scope,t.all);
  return <><Card title="تقدّمك في الحفظ"><h3>{arNum(countAyahRanges(t.all))} من {arNum(TOTAL_AYAH_IDS)} آية</h3><p className="rq-muted">المحفوظ المصرّح به والحفظ المسجل، دون ادّعاء الإتقان.</p>{scope.total>0&&<p>الهدف: {arNum(scope.done)} من {arNum(scope.total)} آية</p>}</Card><Card title="إنجاز اليوم"><p>حفظت {arNum(t.learnedToday)} آية · راجعت {arNum(t.reviewedToday)} آية</p></Card></>;
 }
+
+/** Existing page/prefix users choose when to switch; no automatic migration. */
+export function ExactWardSwitch() {
+ const st=useStore(),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
+ return <Card title="الورد الموحد الجديد"><p>يدعم المحفوظ الجزئي والتسميع والمراجعة بدقة الآية.</p>{error&&<p className="rq-error">{error}</p>}<button className="rq-btn" disabled={busy||st.stale} onClick={async()=>{if(!st.repo.activateExactWard)return;setBusy(true);setError(null);try{await st.repo.activateExactWard(st.uid);}catch(e){setError(errorAr(e));}finally{setBusy(false);}}}>تفعيل الورد الموحد</button></Card>;
+}

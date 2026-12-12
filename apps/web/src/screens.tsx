@@ -336,11 +336,11 @@ export function Account() {
   </Card>;
 }
 function GoalEditor() {
-  const st = useStore(); const [plan, setPlan] = useState<MemorizationPlan>(st.snap!.plan!); const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const st = useStore(); const [plan, setPlan] = useState<MemorizationPlan>(()=>st.snap?.plan??defaultPlan(localToday(),{...GOALS[0].plan,newAyahsPerDay:5,studyDays:[0,1,2,3,4,5,6]})); const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const set = (p: Partial<MemorizationPlan>) => setPlan(x => ({ ...x, ...p }));
   return <Card title="هدف الحفظ"><div className="rq-stack"><PlanFields plan={plan} set={set} />
     <div className="rq-seg"><button aria-pressed={plan.unit === 'ayah'} onClick={() => set({ unit: 'ayah' })}>بالآيات</button><button aria-pressed={plan.unit === 'page'} onClick={() => set({ unit: 'page' })}>بالصفحات</button></div>
-    <details><summary className="rq-small">إعدادات متقدمة (مؤقتة وقابلة للتغيير)</summary><div className="rq-stack">
+    <details><summary className="rq-small">إعدادات متقدمة (مؤقتة وقابلة للتغيير)</summary><div className="rq-stack">{st.snap?.exactLedger&&<p className="rq-note">الورد الموحد يستخدم حاليًا فترات مراجعة تجريبية ١/٣/٧ أيام حسب التقييم الذاتي، ووحدة السعة نحو ٢٠ آية. إعدادات الربط والدورة تخص المحرك السابق.</p>}
       <label>أيام الربط<input type="number" min={0} max={30} value={plan.review.recentDays} onChange={e => setPlan(x => ({ ...x, review: { ...x.review, recentDays: Number(e.target.value) } }))} /></label>
       <label>أقصى مراجعة يوميًا (صفحات)<input type="number" min={1} max={40} value={plan.review.maxReviewPerDay} onChange={e => setPlan(x => ({ ...x, review: { ...x.review, maxReviewPerDay: Number(e.target.value) } }))} /></label>
       <div className="rq-seg"><button aria-pressed={plan.review.farMethod === 'spaced'} onClick={() => setPlan(x => ({ ...x, review: { ...x.review, farMethod: 'spaced' } }))}>مراجعة متباعدة</button><button aria-pressed={plan.review.farMethod === 'cycle'} onClick={() => setPlan(x => ({ ...x, review: { ...x.review, farMethod: 'cycle' } }))}>دورة ثابتة</button></div>

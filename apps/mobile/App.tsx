@@ -9,7 +9,8 @@ import quranData from '@rafiq/quran-text/data';
 import { colors } from './src/theme';
 import { StoreProvider, useStore } from './src/store';
 import { PlayerProvider, usePlayer } from './src/audio';
-import { ExactWardScreen, ExactProgressScreen } from './src/screens/exactWard';
+import { TodayHome, SessionScreen } from './src/screens/today';
+import { ExactWardScreen, ExactProgressScreen, ExactWardSwitchScreen } from './src/screens/exactWard';
 import { MushafScreen } from './src/screens/mushaf';
 import { ProgressScreen } from './src/screens/progress';
 import { AccountScreen, ImportOfferCard, MoreScreen, type Sub } from './src/screens/more';
@@ -32,6 +33,7 @@ function Shell() {
   const player = usePlayer();
   const [tab, setTab] = useState<Tab>('today');
   const [inSession, setInSession] = useState(false);
+  const [extraSession,setExtraSession]=useState(false);
   const scroll = useRef<ScrollView>(null);
   const [day, setDay] = useState(localToday);
   const lastDay = useRef(day);
@@ -70,8 +72,9 @@ function Shell() {
   else if (!hasPlan && !freeMode) body = accountFirst ? <AccountScreen back={() => setAccountFirst(false)} /> : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} freeStart={freeStart} />;
   else if (tab === 'mushaf') body = <MushafScreen />;
   else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgressScreen day={day} />;
-  else if (tab === 'progress') body = <ProgressScreen openPage={openPage} startReview={() => go('today')} />;
+  else if (tab === 'progress') body = <ProgressScreen openPage={openPage} startReview={() => { go('today'); mark('session'); setExtraSession(false); setInSession(true); }} />;
   else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} />;
+  else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<SessionScreen initialExtra={extraSession} onSaved={()=>scroll.current?.scrollTo({y:0,animated:true})} close={()=>setInSession(false)}/>:<><TodayHome openProgress={()=>go('progress')} start={extra=>{mark(extra?'session-extra':'session');setExtraSession(!!extra);setInSession(true);}}/><ExactWardSwitchScreen/></>;
   else body = <ExactWardScreen key={st.uid+'-'+day} day={day} inventory={()=>{go('more');setMoreSub('inventory');}} goal={()=>{go('more');setMoreSub('goal');}} />;
   const showTabs = loaded && !st.loadError && (hasPlan || freeMode);
   // Screen transitions including completion of onboarding need a fresh scroll offset.

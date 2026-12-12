@@ -3,8 +3,8 @@ import { localToday } from '@rafiq/core';
 import { Brand, ensureQuran } from '@rafiq/web-shared';
 import { useStore } from './store';
 import { usePlayer } from './media';
-import { Account, ImportOffer, More, Mushaf, Onboarding, Progress, type Sub } from './screens';
-import { ExactWard, ExactProgress } from './exactWard';
+import { Account, Home, ImportOffer, More, Mushaf, Onboarding, Progress, Session, type Sub } from './screens';
+import { ExactWard, ExactProgress, ExactWardSwitch } from './exactWard';
 
 type Tab = 'today' | 'mushaf' | 'progress' | 'more';
 const TABS: { id: Tab; label: string }[] = [{ id: 'today', label: 'اليوم' }, { id: 'mushaf', label: 'المصحف' }, { id: 'progress', label: 'تقدّمي' }, { id: 'more', label: 'المزيد' }];
@@ -15,6 +15,7 @@ export function App() {
   const [quran, setQuran] = useState(false);
   const [tab, setTab] = useState<Tab>('today');
   const [inSession, setInSession] = useState(false);
+  const [extraSession,setExtraSession]=useState(false);
   const [day, setDay] = useState(localToday);
   const lastDay = useRef(day);
   useEffect(() => {
@@ -46,6 +47,7 @@ export function App() {
   else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgress day={day} />;
   else if (tab === 'progress') body = <Progress openPage={openPage} />;
   else if (tab === 'more') body = <More sub={moreSub} setSub={setMoreSub} />;
+  else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<Session initialExtra={extraSession} close={()=>setInSession(false)}/>:<><Home start={extra=>{setExtraSession(!!extra);setInSession(true);window.scrollTo(0,0);}}/><ExactWardSwitch/></>;
   else body = <ExactWard key={st.uid+'-'+day} day={day} inventory={()=>{go('more');setMoreSub('inventory');}} goal={()=>{go('more');setMoreSub('goal');}} />;
 
   return <div className="rq-app">
