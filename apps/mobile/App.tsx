@@ -1,62 +1,124 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
+import { configureAudioRelease, localToday } from '@rafiq/core';
+import { loadQuran, type QuranData } from '@rafiq/quran-text';
+import quranData from '@rafiq/quran-text/data';
 import { colors } from './src/theme';
-import { AudioSpike } from './src/AudioSpike';
-import { FirebasePanel } from './src/FirebasePanel';
+import { StoreProvider, useStore } from './src/store';
+import { PlayerProvider, usePlayer } from './src/audio';
+import { TodayHome, SessionScreen } from './src/screens/today';
+import { ExactWardScreen, ExactProgressScreen, ExactWardSwitchScreen } from './src/screens/exactWard';
+import { MushafScreen } from './src/screens/mushaf';
+import { ProgressScreen } from './src/screens/progress';
+import { AccountScreen, ImportOfferCard, MoreScreen, type Sub } from './src/screens/more';
+import { Onboarding } from './src/screens/goal';
+import { Loading, Notice } from './src/ui';
 
-type Page = 'student' | 'teacher' | 'audio' | 'firebase';
-const tabs: { id: Page; label: string }[] = [
-  { id: 'student', label: 'الطالب' }, { id: 'teacher', label: 'المعلم' },
-  { id: 'audio', label: 'الصوت' }, { id: 'firebase', label: 'الاتصال' },
+loadQuran(quranData as unknown as QuranData);
+// Release channel: 'production' only for a store release; it refuses audio sources without approved rights.
+configureAudioRelease(process.env.EXPO_PUBLIC_RAFIQ_RELEASE === 'production' ? 'production' : 'internal');
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+type Tab = 'today' | 'mushaf' | 'progress' | 'more';
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: 'today', label: 'اليوم', icon: '☀' }, { id: 'mushaf', label: 'المصحف', icon: '📖' },
+  { id: 'progress', label: 'التقدّم', icon: '📈' }, { id: 'more', label: 'المزيد', icon: '☰' },
 ];
-function Welcome({ teacher }: { teacher: boolean }) {
-  return <>
-    <View style={styles.hero}>
-      <Text style={styles.heroSmall}>{teacher ? 'مساحة المعلم' : 'رحلتك مع القرآن'}</Text>
-      <Text style={styles.heroTitle}>{teacher ? 'حلقاتي' : 'وِرد اليوم'}</Text>
-      <Text style={styles.heroSmall}>{teacher ? 'ستظهر الحلقات والتكليفات بعد تنفيذ الوحدة.' : 'ستظهر خطة الحفظ والمراجعة بعد نقل المحرك التعليمي.'}</Text>
+
+function Shell() {
+  const st = useStore();
+  const player = usePlayer();
+  const [tab, setTab] = useState<Tab>('today');
+  const [inSession, setInSession] = useState(false);
+  const [extraSession,setExtraSession]=useState(false);
+  const scroll = useRef<ScrollView>(null);
+  const [day, setDay] = useState(localToday);
+  const lastDay = useRef(day);
+  useEffect(() => {
+    const refresh = () => setDay(localToday());
+    const timer = setInterval(refresh, 30000);
+    const sub = AppState.addEventListener('change', x => { if (x === 'active') refresh(); });
+    return () => { clearInterval(timer); sub.remove(); };
+  }, []);
+  useEffect(() => {
+    if (day === lastDay.current) return;
+    lastDay.current = day; setInSession(false); player.stop(); scroll.current?.scrollTo({ y: 0, animated: false });
+    void st.reload();
+  }, [day]);
+  const [accountFirst, setAccountFirst] = useState(false);
+  const [moreSub, setMoreSub] = useState<Sub>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const loaded = st.ready && (st.snap !== null || st.loadError !== null);
+  useEffect(() => { if (loaded) void SplashScreen.hideAsync().catch(() => undefined); }, [loaded]);
+  // RAFIQ-14 E: time from a tab press to the second frame after the new screen commits (logcat: "[nav]").
+  const navT0 = useRef<{ to: string; t: number } | null>(null);
+  const mark = (to: string) => { navT0.current = { to, t: Date.now() }; };
+  useEffect(() => {
+    const n = navT0.current; if (!n) return; navT0.current = null;
+    requestAnimationFrame(() => requestAnimationFrame(() => console.log(`[nav] ${n.to} ${Date.now() - n.t} ms`)));
+  }, [tab, inSession, moreSub]);
+  const go = (t: Tab) => { mark(t); setTab(t); if (t !== 'today') setInSession(false); if (t === 'more') setMoreSub(null); };
+  const openPage = (p: number) => { void st.setPrefs({ lastPage: p }); go('mushaf'); };
+
+  const hasPlan = !!st.snap?.plan;
+  const freeMode = st.prefs.onboarded || !!st.snap?.memorizedInventory || !!st.snap?.exactLedger;
+  const freeStart = () => { void st.setPrefs({ onboarded: true }); go('more'); setMoreSub('inventory'); };
+  let body: React.ReactNode;
+  if (!loaded) body = <Loading label="جارٍ التحميل…" />;
+  else if (st.loadError) body = <Notice tone="error">{st.loadError}</Notice>;
+  else if (!hasPlan && !freeMode) body = accountFirst ? <AccountScreen back={() => setAccountFirst(false)} /> : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} freeStart={freeStart} />;
+  else if (tab === 'mushaf') body = <MushafScreen />;
+  else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgressScreen day={day} />;
+  else if (tab === 'progress') body = <ProgressScreen openPage={openPage} startReview={() => { go('today'); mark('session'); setExtraSession(false); setInSession(true); }} />;
+  else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} />;
+  else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<SessionScreen initialExtra={extraSession} onSaved={()=>scroll.current?.scrollTo({y:0,animated:true})} close={()=>setInSession(false)}/>:<><TodayHome openProgress={()=>go('progress')} start={extra=>{mark(extra?'session-extra':'session');setExtraSession(!!extra);setInSession(true);}}/><ExactWardSwitchScreen/></>;
+  else body = <ExactWardScreen key={st.uid+'-'+day} day={day} inventory={()=>{go('more');setMoreSub('inventory');}} goal={()=>{go('more');setMoreSub('goal');}} />;
+  const showTabs = loaded && !st.loadError && (hasPlan || freeMode);
+  // Screen transitions including completion of onboarding need a fresh scroll offset.
+  const scrollKey = showTabs ? `${st.uid}-${tab}-${inSession}-${moreSub ?? ''}` : `${st.uid}-onboarding-${accountFirst}`;
+
+  return <SafeAreaView style={st_.root} edges={['top', 'left', 'right']}>
+    <StatusBar style="dark" />
+    <View style={st_.header}>
+      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+        <Image source={require('./assets/icon.png')} style={{ width: 30, height: 30, borderRadius: 8 }} accessibilityIgnoresInvertColors />
+        <Text accessibilityRole="header" style={st_.brand}>رفيق</Text>
+      </View>
+      <Text style={st_.badge}>{st.account.kind === 'account' ? '☁ متزامن' : 'على هذا الجهاز'} · تجريبي</Text>
     </View>
-    {(teacher ? ['الحلقات والعضويات', 'تكليفات الحفظ والمراجعة', 'متابعة الطالب واعتماد المعلم'] : ['حفظ القرآن', 'المراجعة اليومية', 'تكليفات الحلقة']).map(label =>
-      <View key={label} style={styles.card}><Text style={styles.cardTitle}>{label}</Text><Text style={styles.muted}>وظيفة مخططة — ليست متاحة بعد</Text></View>
-    )}
-  </>;
+    {player.state.status !== 'idle' && player.state.status !== 'ended' && tab !== 'mushaf' && !inSession && <Pressable onPress={player.toggle} style={st_.mini}>
+      <Text style={{ color: colors.green, fontWeight: '700' }}>{player.state.status === 'playing' ? '❚❚' : '▶'}  {player.label}</Text>
+    </Pressable>}
+    <ScrollView ref={scroll} key={scrollKey} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await st.reload(); setRefreshing(false); }} />}>
+      {loaded && !st.loadError && <ImportOfferCard />}
+      {body}
+    </ScrollView>
+    {showTabs && <SafeAreaView edges={['bottom']} style={st_.tabs}>{TABS.map(t =>
+      <Pressable key={t.id} testID={`nav-${t.id}`} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: tab === t.id }} onPress={() => go(t.id)} style={st_.tab}>
+        <Text style={[st_.tabIcon, tab === t.id && { color: colors.green }]}>{t.icon}</Text>
+        <Text style={[st_.tabText, tab === t.id && st_.selText]}>{t.label}</Text>
+      </Pressable>)}</SafeAreaView>}
+  </SafeAreaView>;
 }
+
 export default function App() {
-  const [page, setPage] = useState<Page>('student');
-  return <SafeAreaProvider>
-    <SafeAreaView style={styles.root}>
-      <StatusBar style="dark" />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text accessibilityRole="header" style={styles.brand}>رفيق</Text>
-        <Text style={styles.subtitle}>نسخة تأسيسية تجريبية · لا تستخدم بيانات حقيقية</Text>
-        {page === 'student' && <Welcome teacher={false} />}
-        {page === 'teacher' && <Welcome teacher />}
-        {page === 'audio' && <AudioSpike />}
-        {page === 'firebase' && <FirebasePanel />}
-      </ScrollView>
-      <View style={styles.tabs}>{tabs.map(tab =>
-        <Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{ selected: page === tab.id }} onPress={() => setPage(tab.id)} style={[styles.tab, page === tab.id && styles.selected]}>
-          <Text style={[styles.tabText, page === tab.id && styles.selectedText]}>{tab.label}</Text>
-        </Pressable>)}</View>
-    </SafeAreaView>
-  </SafeAreaProvider>;
+  return <SafeAreaProvider><StoreProvider><PlayerProvider><Shell /></PlayerProvider></StoreProvider></SafeAreaProvider>;
 }
-const styles = StyleSheet.create({
+
+const st_ = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, gap: 14, paddingBottom: 30 },
-  brand: { color: colors.ink, fontSize: 32, fontWeight: '700', textAlign: 'right' },
-  subtitle: { color: colors.muted, fontSize: 14, textAlign: 'right' },
-  hero: { borderRadius: 20, padding: 24, gap: 10, backgroundColor: colors.green },
-  heroTitle: { color: colors.gold, fontSize: 28, fontWeight: 'bold', textAlign: 'right' },
-  heroSmall: { color: '#F1F2E9', fontSize: 16, textAlign: 'right' },
-  card: { padding: 18, borderRadius: 16, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, gap: 8 },
-  cardTitle: { color: colors.ink, fontSize: 18, fontWeight: '600', textAlign: 'right' },
-  muted: { color: colors.muted, fontSize: 14, textAlign: 'right' },
-  tabs: { flexDirection: 'row-reverse', padding: 10, gap: 6, borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
-  tab: { flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
-  selected: { backgroundColor: colors.green },
-  tabText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
-  selectedText: { color: '#FFFFFF' },
+  header: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.bg },
+  brand: { color: colors.green, fontSize: 24, fontWeight: '700' },
+  badge: { color: colors.muted, fontSize: 12 },
+  mini: { marginHorizontal: 16, marginBottom: 4, padding: 10, borderRadius: 12, backgroundColor: colors.greenSoft, alignItems: 'flex-end' },
+  content: { padding: 16, gap: 14, paddingBottom: 36 },
+  tabs: { flexDirection: 'row-reverse', paddingHorizontal: 6, paddingTop: 6, borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
+  tab: { flex: 1, paddingVertical: 6, alignItems: 'center', gap: 2, marginBottom: 6 },
+  tabIcon: { fontSize: 18, color: colors.muted },
+  tabText: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  selText: { color: colors.green },
 });

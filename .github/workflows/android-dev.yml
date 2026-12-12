@@ -1,0 +1,145 @@
+name: Rafiq Android dev APK (Firebase-connected)
+# Builds an APK connected to the rafiq-dev* Firebase project and, on manual request,
+# uploads it to Firebase App Distribution (group rafiq-internal). Never targets production.
+on:
+  push:
+    branches: [feature/foundation-completion]
+    paths: ['apps/mobile/**', 'packages/**', 'config/firebase-dev.json', '.github/workflows/android-dev.yml']
+  workflow_dispatch:
+    inputs:
+      distribute:
+        description: 'Upload to App Distribution group rafiq-internal (only after testers are confirmed)'
+        type: boolean
+        default: false
+      release_notes:
+        description: 'Extra release notes (appended to RELEASE_NOTES.md top section)'
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: rafiq-android-dev-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: firebase-dev
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_PUBLIC_RAFIQ_FIREBASE_MODE: dev
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Load dev config and refuse anything that is not a rafiq-dev* project
+        working-directory: .
+        run: |
+          C=config/firebase-dev.json
+          PROJECT=$(jq -r .projectId $C)
+          [[ "$PROJECT" =~ ^rafiq-dev[a-z0-9-]*$ && "$PROJECT" != *prod* ]] || { echo "Refusing $PROJECT"; exit 1; }
+          {
+            echo "PROJECT=$PROJECT"
+            echo "APP_ID=$(jq -r .android.appId $C)"
+            echo "WIF_PROVIDER=$(jq -r .ci.workloadIdentityProvider $C)"
+            echo "DEPLOY_SA=$(jq -r .ci.serviceAccount $C)"
+            echo "AD_GROUP=$(jq -r .ci.appDistributionGroup $C)"
+            # Monotonic Android versionCode across all builds of this workflow.
+            echo "RAFIQ_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      # Keyless: GitHub OIDC -> Workload Identity Federation -> dev-only service account.
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+          # Mint a short-lived token here so WIF/impersonation errors surface in this step.
+          token_format: access_token
+          access_token_lifetime: 1800s
+      - name: Fetch dev google-services.json at build time (never committed)
+        run: |
+          npx --yes firebase-tools@14.22.0 apps:sdkconfig ANDROID "$APP_ID" --project "$PROJECT" --out google-services.json --debug 2>&1 | grep -viE "token|bearer|authorization" | tail -40; test -s google-services.json
+          node -e "const c=require('./google-services.json');if(c.project_info.project_id!==process.env.PROJECT||!c.client.some(x=>x.client_info.android_client_info.package_name==='com.techbokra.rafiq.dev'))process.exit(1)"
+      - run: npx expo install --check
+      - run: npx expo prebuild --platform android --no-install --clean
+      - name: Assemble dev APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Validate APK
+        working-directory: apps/mobile/android/app/build/outputs/apk/release
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mv "$(ls *.apk | head -1)" rafiq-dev-firebase.apk
+          APK=rafiq-dev-firebase.apk
+          "$BT/apksigner" verify "$APK"
+          "$BT/aapt2" dump badging "$APK" | grep -q "package: name='com.techbokra.rafiq.dev'"
+          {
+            echo "## Rafiq dev APK (Firebase-connected: $PROJECT)"
+            echo '```'
+            echo "commit: ${{ github.sha }}"
+            echo "sha256: $(sha256sum "$APK" | cut -d' ' -f1)"
+            echo "size:   $(du -h "$APK" | cut -f1)"
+            "$BT/aapt2" dump badging "$APK" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label)"
+            echo '```'
+          } | tee apk-report.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rafiq-android-dev-firebase
+          path: |
+            apps/mobile/android/app/build/outputs/apk/release/rafiq-dev-firebase.apk
+            apps/mobile/android/app/build/outputs/apk/release/apk-report.md
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove dev config from the workspace
+        if: always()
+        run: rm -f google-services.json
+      # Push: upload the release to App Distribution with NO testers or groups (no invitations).
+      # Manual dispatch with distribute=true (after testers are confirmed): also distribute to the group.
+      - name: Upload release to App Distribution
+        working-directory: firebase
+        env:
+          EXTRA_NOTES: ${{ inputs.release_notes }}
+          DISTRIBUTE: ${{ github.event_name == 'workflow_dispatch' && inputs.distribute }}
+        run: |
+          npm ci --no-audit --no-fund
+          APK=../apps/mobile/android/app/build/outputs/apk/release/rafiq-dev-firebase.apk
+          # Release notes = first section of apps/mobile/RELEASE_NOTES.md + build identity.
+          awk '/^## /{n++} n==1' ../apps/mobile/RELEASE_NOTES.md > notes.txt
+          printf '\nBuild %s (versionCode %s) · %s@%s\n%s\n' "$GITHUB_RUN_NUMBER" "$RAFIQ_VERSION_CODE" "$GITHUB_REF_NAME" "${GITHUB_SHA::7}" "$EXTRA_NOTES" >> notes.txt
+          NOTES=$(cat notes.txt)
+          set -o pipefail
+          # The CLI prints a signed binary download link; this repository's logs are public, so drop it.
+          hide_links() { sed -E 's#https://firebaseappdistribution[^ ]*#[download link hidden]#g'; }
+          if [ "$DISTRIBUTE" = "true" ]; then
+            npx firebase appdistribution:distribute "$APK" --app "$APP_ID" --project "$PROJECT" --groups "$AD_GROUP" --release-notes "$NOTES" 2>&1 | hide_links
+          else
+            npx firebase appdistribution:distribute "$APK" --app "$APP_ID" --project "$PROJECT" --release-notes "$NOTES" 2>&1 | hide_links
+          fi
+  # Emulator e2e on the APK just built (reusable workflow; no environment, no WIF).
+  android-e2e:
+    needs: apk
+    uses: ./.github/workflows/android-e2e.yml
+    with:
+      run-id: ${{ github.run_id }}
+    permissions:
+      contents: read
+      actions: read

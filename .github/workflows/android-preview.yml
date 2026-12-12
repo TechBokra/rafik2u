@@ -1,8 +1,13 @@
 name: Rafiq Android preview APK
 on:
   push:
-    branches: [feature/mobile-firebase-foundation]
-    paths: ['apps/mobile/**', '.github/workflows/android-preview.yml']
+    branches: [feature/mobile-firebase-foundation, feature/foundation-completion, feature/student-journey, feature/phase5-learner, feature/phase6-stabilization, feature/v0.3.2, feature/v0.4, feature/rafiq-12-learner-refinement, feature/android-google-test, feature/rafiq-14-stabilization, feature/rafiq-14-baseline]
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/**'
+      - 'e2e/maestro/r14/**'
+      - 'e2e/android-rafiq14.sh'
+      - '.github/workflows/android-preview.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,11 +17,12 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: apps/mobile
     env:
+      # Synthetic demo-rafiq configuration only. No real Firebase project or secret is used.
       EXPO_PUBLIC_RAFIQ_FIREBASE_MODE: emulator
       CI: 'true'
     steps:
@@ -26,22 +32,107 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+      # The obsolete SDK "tools" package no longer exists in the SDK repository;
+      # setup-android@v3 installs it by default, which failed the previous run.
       - uses: android-actions/setup-android@v3
-      - run: npm install --no-audit --no-fund
+        with:
+          packages: 'platform-tools'
+      - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - name: Prepare synthetic emulator-only configuration
         run: cp google-services.emulator.example.json google-services.json
+      - name: Check Expo SDK dependency alignment
+        run: npx expo install --check
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install --clean
       - name: Assemble internal preview APK
         working-directory: apps/mobile/android
         run: ./gradlew assembleRelease --no-daemon
+      - name: Validate APK (signature, package, SDK levels)
+        working-directory: apps/mobile/android/app/build/outputs/apk/release
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=$(ls *.apk | head -1)
+          mv "$APK" rafiq-dev-internal-preview.apk
+          APK=rafiq-dev-internal-preview.apk
+          {
+            echo "## Rafiq internal preview APK"
+            echo '```'
+            echo "sha256: $(sha256sum "$APK" | cut -d' ' -f1)"
+            echo "size:   $(du -h "$APK" | cut -f1)"
+            "$BT/aapt2" dump badging "$APK" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label|native-code)"
+            "$BT/apksigner" verify --verbose --print-certs "$APK" | grep -E "Verified|Signer #1 certificate DN|Verifies"
+            echo '```'
+            echo "Signed with the Expo template debug keystore: internal testing only, not for Play Store."
+          } | tee apk-report.md | tee -a "$GITHUB_STEP_SUMMARY"
+          "$BT/apksigner" verify "$APK"
+          "$BT/aapt2" dump badging "$APK" | grep -q "package: name='com.techbokra.rafiq.dev'"
       - uses: actions/upload-artifact@v4
         with:
           name: rafiq-android-preview-internal
-          path: apps/mobile/android/app/build/outputs/apk/release/*.apk
+          path: |
+            apps/mobile/android/app/build/outputs/apk/release/rafiq-dev-internal-preview.apk
+            apps/mobile/android/app/build/outputs/apk/release/apk-report.md
           if-no-files-found: error
+          retention-days: 30
+
+  # RAFIQ-14: emulator evidence for Omar's device findings (guest mode). Not physical-device certification.
+  emulator-r14:
+    if: startsWith(github.ref, 'refs/heads/feature/rafiq-14-')
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: rafiq-android-preview-internal
+          path: apk
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install Maestro
+        run: curl -fsSL "https://get.maestro.mobile.dev" | bash
+      - name: Run on emulator (API 34, x86_64)
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+          # The baseline branch measures the unchanged app; the fix branch must also meet the RAFIQ-14 acceptance checks.
+          R14_EXPECT_FIX: ${{ github.ref == 'refs/heads/feature/rafiq-14-stabilization' && '1' || '0' }}
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: bash e2e/android-rafiq14.sh "$GITHUB_WORKSPACE/apk/rafiq-dev-internal-preview.apk"
+      - name: Summary and screenshots in the log
+        if: always()
+        run: |
+          { echo "## RAFIQ-14 emulator evidence (API 34, guest mode — not a device certification)"
+            cat e2e/r14-artifacts/r14-results.md e2e/r14-artifacts/after-partial.md e2e/r14-artifacts/progress.md e2e/r14-artifacts/progress-restart.md e2e/r14-artifacts/nav.md 2>/dev/null; } >> "$GITHUB_STEP_SUMMARY"
+          for f in e2e/r14-artifacts/*.log; do echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"; done
+          mapfile -t shots < <(find "$GITHUB_WORKSPACE/e2e/r14-artifacts" "$HOME/.maestro" -name 'r14-*.png' 2>/dev/null | awk -F/ '!seen[$NF]++' | sort)
+          for f in "${shots[@]}"; do
+            if command -v convert >/dev/null; then convert "$f" -resize 360x -quality 70 /tmp/s.jpg; else cp "$f" /tmp/s.jpg; fi
+            echo "=====SHOT $(basename "$f" .png)====="; base64 -w0 /tmp/s.jpg; echo; echo "=====END====="
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rafiq-r14-emulator
+          path: e2e/r14-artifacts
+          if-no-files-found: ignore

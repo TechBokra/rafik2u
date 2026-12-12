@@ -1,0 +1,127 @@
+import { useStore } from './store';
+import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react';
+import { AUDIO_ERROR_AR, currentItem, initialQueue, queueReducer, type PlayItem, type QueueState } from '@rafiq/core';
+
+/**
+ * Web player: one HTMLAudioElement driven by the same tested queue reducer as Android.
+ * One silent retry, then a visible error; a 20 s load timeout counts as a failure; hiding the tab pauses.
+ */
+interface PlayerApi { state: QueueState; item: PlayItem | null; label: string; play(items: PlayItem[], label: string): void; toggle(): void; stop(): void; retry(): void; errorText: string | null }
+const Ctx = createContext<PlayerApi | null>(null);
+
+export function PlayerProvider({ children }: { children: React.ReactNode }) {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [state, dispatch] = useReducer(queueReducer, undefined, initialQueue);
+  const [label, setLabel] = useState('');
+  const { canListen } = useStore();
+  useEffect(() => { if (!canListen) { audio.current?.pause(); dispatch({ type: 'stop' }); } }, [canListen]);
+  const timer = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onHide = () => { if (document.hidden) dispatch({ type: 'interrupted' }); };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
+
+  // One HTMLAudioElement per queue occurrence. Late events and promises from a retired
+  // element cannot alter the current ayah, including repeated files with the same URL.
+  useEffect(() => {
+    const it = currentItem(state);
+    if (state.status !== 'loading' || !it) return;
+    const generation = state.generation;
+    const a = new Audio(); a.preload = 'auto'; audio.current = a;
+    const started = () => dispatch({ type: 'started', generation });
+    const ended = () => dispatch({ type: 'finished', generation });
+    const failed = () => dispatch({ type: 'failed', generation, message: navigator.onLine ? 'media error' : 'offline' });
+    a.addEventListener('playing', started); a.addEventListener('ended', ended); a.addEventListener('error', failed);
+    a.src = it.url;
+    return () => {
+      audio.current = null;
+      a.removeEventListener('playing', started); a.removeEventListener('ended', ended); a.removeEventListener('error', failed);
+      a.pause(); a.removeAttribute('src'); a.load();
+    };
+  }, [state.generation]);
+
+  useEffect(() => {
+    const a = audio.current;
+    if (state.status === 'loading' && a) {
+      const generation = state.generation;
+      timer.current = window.setTimeout(() => dispatch({ type: 'failed', generation, message: 'timeout' }), 20000);
+      a.play().catch(e => { if (audio.current === a && (e as DOMException).name !== 'AbortError') dispatch({ type: 'failed', generation, message: String(e) }); });
+      return () => { if (timer.current) clearTimeout(timer.current); };
+    }
+    if (['paused', 'idle', 'ended', 'error'].includes(state.status)) a?.pause();
+  }, [state.status, state.generation]);
+
+  const api: PlayerApi = {
+    state, item: state.status === 'playing' ? currentItem(state) : null, label,
+    play: useCallback((items: PlayItem[], l: string) => { setLabel(l); audio.current?.pause(); dispatch({ type: 'load', items }); }, []),
+    toggle: () => dispatch(state.status === 'playing' || state.status === 'loading' ? { type: 'pause' } : { type: 'play' }),
+    stop: () => dispatch({ type: 'stop' }),
+    retry: () => dispatch({ type: 'retry' }),
+    errorText: state.status === 'error' ? AUDIO_ERROR_AR.offline : null,
+  };
+  return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
+}
+export function usePlayer() { const c = useContext(Ctx); if (!c) throw new Error('usePlayer outside PlayerProvider'); return c; }
+
+/**
+ * Web self-recitation: MediaRecorder, kept IN MEMORY only (never stored or uploaded). Closing or
+ * reloading the page discards it. Each passage keeps at most one take; re-recording replaces it.
+ */
+const takes = new Map<string, string>(); // tag → object URL (memory)
+export function WebRecorder({ tag: unitTag, beforeRecord }: { tag: string; beforeRecord?: () => void }) {
+  // Takes are kept in this tab's memory per data owner, so after switching accounts on a shared
+  // computer one person's recording is never offered to the next.
+  const tag = `${useStore().ownerKey}|${unitTag}`;
+  const [url, setUrl] = useState<string | null>(() => takes.get(tag) ?? null);
+  const [rec, setRec] = useState<MediaRecorder | null>(null);
+  const [secs, setSecs] = useState(0);
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'err' | 'info'; t: string } | null>(null);
+  const play = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => { setUrl(takes.get(tag) ?? null); setMsg(null); }, [tag]);
+  useEffect(() => { if (!rec) return; const t = window.setInterval(() => setSecs(s => s + 1), 1000); return () => clearInterval(t); }, [rec]);
+  useEffect(() => () => { rec?.stream.getTracks().forEach(t => t.stop()); }, [rec]);
+
+  const start = async () => {
+    setMsg(null); beforeRecord?.();
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { setMsg({ tone: 'err', t: 'متصفحك لا يدعم التسجيل. جرّب متصفحًا حديثًا أو تطبيق أندرويد.' }); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const r = new MediaRecorder(stream); const chunks: Blob[] = [];
+      r.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      r.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(chunks, { type: r.mimeType || 'audio/webm' });
+        if (blob.size < 2000) { setMsg({ tone: 'err', t: 'التسجيل قصير جدًا. حاول مرة أخرى.' }); return; }
+        const old = takes.get(tag); if (old) URL.revokeObjectURL(old);
+        const u = URL.createObjectURL(blob); takes.set(tag, u); setUrl(u);
+        setMsg({ tone: 'ok', t: 'سُجّلت تلاوتك في هذه الصفحة فقط (لا تُحفظ ولا تُرفع). استمع وقارن بتلاوة الشيخ.' });
+      };
+      r.start(); setSecs(0); setRec(r);
+      setMsg({ tone: 'info', t: 'جارٍ التسجيل… تلُ من حفظك ثم اضغط «إيقاف».' });
+    } catch (e) {
+      const n = (e as DOMException).name;
+      setMsg({ tone: 'err', t: n === 'NotAllowedError' ? 'لم يُسمح بالميكروفون. اسمح به من إعدادات المتصفح ثم حاول مجددًا.' : n === 'NotFoundError' ? 'لا يوجد ميكروفون متصل.' : 'تعذّر بدء التسجيل.' });
+    }
+  };
+  const stop = () => { rec?.stop(); setRec(null); };
+  useEffect(() => { if (rec && secs >= 180) stop(); }, [secs, rec]);
+  const remove = () => { play.current?.pause(); const u = takes.get(tag); if (u) URL.revokeObjectURL(u); takes.delete(tag); setUrl(null); setMsg({ tone: 'ok', t: 'حُذف التسجيل.' }); };
+  return <div className="rq-stack">
+    <div className="rq-row">
+      {!rec ? <button className="rq-btn rq-btn--primary" data-testid="rec-start" onClick={() => void start()}>{url ? '● أعد التسجيل' : '● سجّل تلاوتي'}</button>
+        : <button className="rq-btn" data-testid="rec-stop" onClick={stop}>■ إيقاف ({secs} ث)</button>}
+      {url && !rec && <button className="rq-btn" data-testid="rec-play" onClick={() => {
+        if (!play.current) play.current = new Audio();
+        const a = play.current; a.src = url;
+        a.onplaying = () => setMsg({ tone: 'ok', t: 'يُشغَّل تسجيلك…' });
+        a.onerror = () => setMsg({ tone: 'err', t: 'تعذّر تشغيل التسجيل.' });
+        void a.play().catch(() => setMsg({ tone: 'err', t: 'تعذّر تشغيل التسجيل.' }));
+      }}>▶ استمع لتسجيلي</button>}
+      {url && !rec && <button className="rq-btn rq-btn--ghost" data-testid="rec-delete" onClick={remove}>حذف</button>}
+    </div>
+    {msg && <p data-testid="rec-status" className={msg.tone === 'err' ? 'rq-error' : msg.tone === 'ok' ? 'rq-success' : 'rq-note'}>{msg.t}</p>}
+    <p className="rq-local">التسجيل خاص بك: يبقى في هذه الصفحة فقط ولا يُرفع. لا يوجد تقييم آلي للتلاوة.</p>
+  </div>;
+}

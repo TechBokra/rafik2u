@@ -1,0 +1,121 @@
+name: Rafiq Android emulator e2e (dev project)
+# Runs the Firebase-connected dev APK on an API-34 emulator against rafiq-dev-techbokra and proves
+# Android → web and web → Android sync with a random synthetic account (deleted at the end).
+# Uses only the APK artifact and the public web config: no GitHub environment, no WIF, no secrets.
+on:
+  workflow_call:
+    inputs:
+      run-id:
+        description: 'Run that produced the rafiq-android-dev-firebase artifact'
+        type: string
+        required: true
+  push:
+    branches: [feature/foundation-completion]
+    paths: ['e2e/**', '.github/workflows/android-e2e.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: rafiq-android-e2e-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Find the APK run
+        id: src
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run-id }}
+        run: |
+          if [ -z "$RUN_ID" ]; then
+            # Push of e2e-only changes. If this same commit also triggered the APK workflow, that workflow runs
+            # this e2e with its own fresh APK; testing an older APK here would test the wrong build.
+            SAME=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=30" \
+              -q '[.workflow_runs[] | select(.name=="Rafiq Android dev APK (Firebase-connected)")] | length')
+            if [ "${SAME:-0}" -gt 0 ]; then
+              echo "This commit is tested by its own APK workflow run; skipping (no stale APK)." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "skip=1" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            # Newest unexpired dev APK artifact built from this branch (a run can be 'failure' only because its e2e job failed).
+            RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=rafiq-android-dev-firebase&per_page=30" \
+              -q '[.artifacts[] | select(.expired|not) | select(.workflow_run.head_branch=="feature/foundation-completion")] | sort_by(.created_at) | last | .workflow_run.id // empty')
+          fi
+          [ -n "$RUN_ID" ] || { echo "No successful dev APK run found"; exit 1; }
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"; echo "APK from run $RUN_ID"
+      - uses: actions/download-artifact@v4
+        if: steps.src.outputs.skip != '1'
+        with:
+          name: rafiq-android-dev-firebase
+          path: apk
+          run-id: ${{ steps.src.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        if: steps.src.outputs.skip != '1'
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        if: steps.src.outputs.skip != '1'
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Enable KVM
+        if: steps.src.outputs.skip != '1'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install e2e deps and Maestro
+        if: steps.src.outputs.skip != '1'
+        run: |
+          (cd e2e && npm ci --no-audit --no-fund)
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+      - name: Generate a synthetic account for this run
+        if: steps.src.outputs.skip != '1'
+        run: |
+          echo "E2E_EMAIL=rafiq.android.$(date +%s).$RANDOM@example.com" >> "$GITHUB_ENV"
+          PW="E2e-$(openssl rand -hex 12)"; echo "::add-mask::$PW"; echo "E2E_PASSWORD=$PW" >> "$GITHUB_ENV"
+      - name: Run on emulator (API 34, x86_64)
+        if: steps.src.outputs.skip != '1'
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: bash e2e/android-e2e.sh "$GITHUB_WORKSPACE/apk/rafiq-dev-firebase.apk"
+      - name: Summary
+        if: steps.src.outputs.skip != '1' && (always())
+        run: |
+          {
+            echo "## Android emulator e2e (dev project, synthetic account, APK run ${{ steps.src.outputs.run_id }})"
+            cat apk/apk-report.md 2>/dev/null || true
+            for f in e2e/android-artifacts/results-*.json; do [ -f "$f" ] && { echo "### $(basename "$f")"; echo '```json'; cat "$f"; echo '```'; }; done
+            echo "Screenshots: $(ls e2e/android-artifacts/*.png 2>/dev/null | wc -l)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Screenshots in the log (compact JPEG, base64) for reviewers without artifact access
+        if: steps.src.outputs.skip != '1' && (always())
+        run: |
+          # Maestro's screenshot folder differs between versions: search the workspace and ~/.maestro.
+          mapfile -t shots < <(find "$GITHUB_WORKSPACE/e2e/android-artifacts" "$HOME/.maestro" -name 'v3-*.png' 2>/dev/null | awk -F/ '!seen[$NF]++' | sort -t/ -k1)
+          echo "found ${#shots[@]} screenshots: ${shots[0]:-none}"
+          mkdir -p e2e/android-artifacts && for f in "${shots[@]}"; do cp -f "$f" e2e/android-artifacts/ 2>/dev/null || true; done
+          for f in "${shots[@]}"; do
+            if command -v magick >/dev/null; then magick "$f" -resize 360x -quality 70 /tmp/s.jpg
+            elif command -v convert >/dev/null; then convert "$f" -resize 360x -quality 70 /tmp/s.jpg
+            else cp "$f" /tmp/s.jpg; fi
+            echo "=====SHOT $(basename "$f" .png)====="; base64 -w0 /tmp/s.jpg; echo; echo "=====END====="
+          done
+      - uses: actions/upload-artifact@v4
+        if: steps.src.outputs.skip != '1' && (always())
+        with:
+          name: rafiq-android-e2e
+          path: e2e/android-artifacts
+          if-no-files-found: ignore
+          retention-days: 30
