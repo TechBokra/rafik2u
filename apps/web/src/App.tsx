@@ -60,6 +60,6 @@ export function App() {
       <button className="rq-btn" onClick={player.toggle}>{player.state.status === 'playing' ? '❚❚' : '▶'} {player.label}</button>
     </div>}
     <main className="rq-main">{loaded && !st.loadError && <ImportOffer />}{body}</main>
-    <footer className="rq-footer">رفيق · Tech Bokra · نسخة تجريبية</footer>
+    <footer className="rq-footer">رفيق · Tech Bokra · نسخة تجريبية 0.4.0</footer>
   </div>;
 }
