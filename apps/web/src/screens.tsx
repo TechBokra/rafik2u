@@ -268,7 +268,7 @@ export function Onboarding({ haveAccount, freeStart }: { haveAccount?: () => voi
     {step === 0 && <div className="rq-stack"><h1>أهلًا بك في رفيق</h1>
       <p>كل يوم: تستمع إلى آيات قليلة بصوت قارئ متقن، تحفظها، تسمّعها لنفسك وتسجّل تلاوتك إن شئت، ثم تراجع ما حفظته في وقته.</p>
       <p className="rq-small">لا تحتاج حسابًا للبدء؛ تقدّمك يبقى في هذا المتصفح، ويمكنك حفظه في حساب لاحقًا.</p>
-      <div className="rq-row"><button className="rq-btn rq-btn--primary" onClick={() => setStep(1)} >ضع خطة حفظ</button><button className="rq-btn" data-testid="ob-free" onClick={freeStart}>ابدأ دون خطة</button>{haveAccount && <button className="rq-btn rq-btn--ghost" onClick={haveAccount}>لدي حساب بالفعل</button>}</div></div>}
+      <div className="rq-row"><button className="rq-btn rq-btn--primary" onClick={() => setStep(1)} >لنبدأ</button><button className="rq-btn" data-testid="ob-free" onClick={freeStart}>ابدأ دون خطة</button>{haveAccount && <button className="rq-btn rq-btn--ghost" onClick={haveAccount}>لدي حساب بالفعل</button>}</div></div>}
     {step === 1 && <div className="rq-stack"><h2>ماذا تريد أن تحفظ؟ وكم كل يوم؟</h2><PlanFields plan={plan} set={set} />
       <div className="rq-row"><button className="rq-btn" onClick={() => setStep(0)}>→ رجوع</button><button className="rq-btn rq-btn--primary" disabled={validatePlan(plan).length > 0} onClick={() => setStep(2)}>التالي</button></div></div>}
     {step === 2 && <div className="rq-stack"><h2>اختر القارئ</h2><Reciters /><Msg m={msg} />

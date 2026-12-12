@@ -46,7 +46,7 @@ export function Onboarding({ haveAccount, freeStart }: { haveAccount?: () => voi
       <Title sub="رفيقك اليومي في حفظ القرآن ومراجعته">أهلًا بك في رفيق</Title>
       <Body>كل يوم: تستمع إلى آيات قليلة بصوت قارئ متقن، تحفظها، تسمّعها لنفسك وتسجّل تلاوتك إن شئت، ثم تراجع ما حفظته في وقته.</Body>
       <Muted>لا تحتاج حسابًا للبدء؛ تقدّمك يبقى على جهازك، ويمكنك حفظه في السحابة لاحقًا.</Muted>
-      <Btn testID="ob-next" kind="primary" title="ضع خطة حفظ" onPress={() => setStep(1)} />
+      <Btn testID="ob-next" kind="primary" title="لنبدأ" onPress={() => setStep(1)} />
       <Btn testID="ob-free" title="ابدأ دون خطة" onPress={freeStart} />
       {haveAccount && <Btn testID="ob-have-account" kind="ghost" title="لدي حساب بالفعل" onPress={haveAccount} />}
     </>}
