@@ -77,3 +77,36 @@ jobs:
           java-version: '21'
       - run: npm ci --no-audit --no-fund
       - run: npm run verify
+
+  browser-guest:
+    if: github.ref == 'refs/heads/feature/rafiq-15c-learner-ui' || github.head_ref == 'feature/rafiq-15c-learner-ui'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build local guest UI (no Firebase connection)
+        working-directory: apps/web
+        env:
+          VITE_RAFIQ_FIREBASE_MODE: demo
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Run local web coverage tests
+        working-directory: e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          (cd ../apps/web && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort) > /tmp/rafiq-preview.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          node browser/inventory-guest.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rafiq-inventory-browser-evidence
+          path: e2e/browser/artifacts/inventory-*.png
+          if-no-files-found: ignore

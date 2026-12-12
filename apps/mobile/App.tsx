@@ -3,7 +3,7 @@ import { AppState, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Tex
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { configureAudioRelease, localToday } from '@rafiq/core';
+import { configureAudioRelease, localToday, countAyahRanges, decodeMemorizedInventory } from '@rafiq/core';
 import { loadQuran, type QuranData } from '@rafiq/quran-text';
 import quranData from '@rafiq/quran-text/data';
 import { colors } from './src/theme';
@@ -14,7 +14,7 @@ import { MushafScreen } from './src/screens/mushaf';
 import { ProgressScreen } from './src/screens/progress';
 import { AccountScreen, ImportOfferCard, MoreScreen, type Sub } from './src/screens/more';
 import { Onboarding } from './src/screens/goal';
-import { Loading, Notice } from './src/ui';
+import { Loading, Notice, Card, Body, Muted, Btn, arNum } from './src/ui';
 
 loadQuran(quranData as unknown as QuranData);
 // Release channel: 'production' only for a store release; it refuses audio sources without approved rights.
@@ -62,15 +62,21 @@ function Shell() {
   const go = (t: Tab) => { mark(t); setTab(t); if (t !== 'today') setInSession(false); if (t === 'more') setMoreSub(null); };
   const openPage = (p: number) => { void st.setPrefs({ lastPage: p }); go('mushaf'); };
 
+  const hasPlan = !!st.snap?.plan;
+  const freeMode = st.prefs.onboarded || !!st.snap?.memorizedInventory;
+  const freeStart = () => { void st.setPrefs({ onboarded: true }); go('more'); setMoreSub('inventory'); };
+  const freeHome = <Card title="رحلتك مع القرآن"><Body bold>{arNum(st.snap?.memorizedInventory ? countAyahRanges(decodeMemorizedInventory(st.snap.memorizedInventory)) : 0)} آية من المحفوظ المحدد</Body><Muted>يمكنك القراءة والتسميع دون خطة، أو إعداد هدف للحفظ في أي وقت.</Muted><Btn kind="primary" title="محفوظي والتسميع الحر" onPress={()=>{go('more');setMoreSub('inventory');}} /><Btn title="المصحف" onPress={()=>go('mushaf')} /><Btn title="ضع خطة حفظ" onPress={()=>{go('more');setMoreSub('goal');}} /></Card>;
   let body: React.ReactNode;
   if (!loaded) body = <Loading label="جارٍ التحميل…" />;
   else if (st.loadError) body = <Notice tone="error">{st.loadError}</Notice>;
-  else if (!st.snap!.plan) body = accountFirst ? <AccountScreen back={() => setAccountFirst(false)} /> : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} />;
+  else if (!hasPlan && !freeMode) body = accountFirst ? <AccountScreen back={() => setAccountFirst(false)} /> : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} freeStart={freeStart} />;
   else if (tab === 'mushaf') body = <MushafScreen />;
+  else if (tab === 'progress' && !hasPlan) body = freeHome;
   else if (tab === 'progress') body = <ProgressScreen openPage={openPage} startReview={() => { go('today'); mark('session'); setExtraSession(false); setInSession(true); }} />;
   else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} />;
+  else if (!hasPlan) body = freeHome;
   else body = inSession ? <SessionScreen initialExtra={extraSession} onSaved={() => scroll.current?.scrollTo({ y: 0, animated: true })} close={() => setInSession(false)} /> : <TodayHome openProgress={() => go('progress')} start={extra => { mark(extra ? 'session-extra' : 'session'); setExtraSession(!!extra); setInSession(true); }} />;
-  const showTabs = loaded && !!st.snap?.plan;
+  const showTabs = loaded && !st.loadError && (hasPlan || freeMode);
   // Screen transitions including completion of onboarding need a fresh scroll offset.
   const scrollKey = showTabs ? `${st.uid}-${tab}-${inSession}-${moreSub ?? ''}` : `${st.uid}-onboarding-${accountFirst}`;
 

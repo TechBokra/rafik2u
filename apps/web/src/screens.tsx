@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ayahRangeFromSurah, countAyahRanges, decodeMemorizedInventory, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, type AyahIdRange, type SurahAyahRange,
   attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildExtraMemorizationTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
   learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
   validatePlan, WEEKDAYS_AR, type AyahSegment, type MemorizationPlan, type Rating, type SessionInput,
@@ -257,7 +258,7 @@ function PlanFields({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<Me
     {validatePlan(plan).map(e => <p key={e} className="rq-error">{e}</p>)}
   </>;
 }
-export function Onboarding({ haveAccount }: { haveAccount?: () => void }) {
+export function Onboarding({ haveAccount, freeStart }: { haveAccount?: () => void; freeStart: () => void }) {
   const st = useStore(); const player = usePlayer();
   const [step, setStep] = useState(0);
   const [plan, setPlan] = useState<MemorizationPlan>(() => defaultPlan(localToday(), { ...GOALS[0].plan, newAyahsPerDay: 5, studyDays: [0, 1, 2, 3, 4, 5, 6] }));
@@ -267,7 +268,7 @@ export function Onboarding({ haveAccount }: { haveAccount?: () => void }) {
     {step === 0 && <div className="rq-stack"><h1>أهلًا بك في رفيق</h1>
       <p>كل يوم: تستمع إلى آيات قليلة بصوت قارئ متقن، تحفظها، تسمّعها لنفسك وتسجّل تلاوتك إن شئت، ثم تراجع ما حفظته في وقته.</p>
       <p className="rq-small">لا تحتاج حسابًا للبدء؛ تقدّمك يبقى في هذا المتصفح، ويمكنك حفظه في حساب لاحقًا.</p>
-      <div className="rq-row"><button className="rq-btn rq-btn--primary" onClick={() => setStep(1)}>لنبدأ</button>{haveAccount && <button className="rq-btn rq-btn--ghost" onClick={haveAccount}>لدي حساب بالفعل</button>}</div></div>}
+      <div className="rq-row"><button className="rq-btn rq-btn--primary" onClick={() => setStep(1)} >لنبدأ</button><button className="rq-btn" data-testid="ob-free" onClick={freeStart}>ابدأ دون خطة</button>{haveAccount && <button className="rq-btn rq-btn--ghost" onClick={haveAccount}>لدي حساب بالفعل</button>}</div></div>}
     {step === 1 && <div className="rq-stack"><h2>ماذا تريد أن تحفظ؟ وكم كل يوم؟</h2><PlanFields plan={plan} set={set} />
       <div className="rq-row"><button className="rq-btn" onClick={() => setStep(0)}>→ رجوع</button><button className="rq-btn rq-btn--primary" disabled={validatePlan(plan).length > 0} onClick={() => setStep(2)}>التالي</button></div></div>}
     {step === 2 && <div className="rq-stack"><h2>اختر القارئ</h2><Reciters /><Msg m={msg} />
@@ -286,22 +287,24 @@ function Reciters() {
 }
 
 // ─────────────── More ───────────────
-export type Sub = null | 'account' | 'reciter' | 'goal' | 'inventory' | 'tajweed' | 'about';
+export type Sub = null | 'account' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'tajweed' | 'about';
 export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   const st = useStore();
   const back = <button className="rq-btn rq-btn--ghost" style={{ justifySelf: 'start' }} onClick={() => setSub(null)}>→ رجوع</button>;
   if (sub === 'account') return <>{back}<Account /></>;
   if (sub === 'reciter') return <>{back}<Card title="القارئ"><Reciters /></Card></>;
   if (sub === 'goal') return <>{back}<GoalEditor /></>;
-  if (sub === 'inventory') return <>{back}<Inventory /></>;
+  if (sub === 'inventory') return <>{back}<Coverage key={st.uid} /></>;
+  if (sub === 'legacy-inventory' && st.snap?.plan) return <>{back}<Inventory /></>;
   if (sub === 'tajweed') return <>{back}<Tajweed /></>;
   if (sub === 'about') return <>{back}<About /></>;
   const r = reciterById(st.prefs.reciterId);
   const items: [Sub, string, string][] = [
     ['account', st.account.kind === 'account' ? 'حسابي والمزامنة' : 'احفظ تقدّمك في حساب', st.account.kind === 'account' ? st.account.email ?? '' : 'اختياري — للمزامنة مع أندرويد'],
     ['reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`], ['goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ'],
-    ['inventory', 'ما أحفظه من قبل', 'أضف سورًا تحفظها لتدخل في المراجعة'], ['tajweed', 'التجويد', 'قريبًا بعد مراجعة المعلمين'], ['about', 'عن رفيق', 'المصادر والحقوق والخصوصية'],
+    ['inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك'], ['tajweed', 'التجويد', 'قريبًا بعد مراجعة المعلمين'], ['about', 'عن رفيق', 'المصادر والحقوق والخصوصية'],
   ];
+  if (st.snap?.plan) items.splice(4,0,['legacy-inventory','محفوظ الصفحات (سابقًا)','إضافة صفحات إلى المراجعة وفق الخطة الحالية']);
   return <Card><ul className="rq-list">{items.map(([id, t, s]) => <li key={String(id)} onClick={() => setSub(id)} style={{ cursor: 'pointer' }}><div><div className="rq-list__t">{t}</div><div className="rq-list__s">{s}</div></div><span>←</span></li>)}</ul></Card>;
 }
 export function Account() {
@@ -403,4 +406,55 @@ export function ImportOffer() {
       <button className="rq-btn rq-btn--ghost" data-testid="import-decline" disabled={st.importing} onClick={st.declineImport}>احتفظ به في هذا المتصفح فقط</button>
     </div>
   </section>;
+}
+
+/** Same explicit inventory journey and bounded practice chunks as Android. */
+export function Coverage() {
+  const st=useStore(), player=usePlayer();
+  const [surah,setSurah]=useState(114), [from,setFrom]=useState('1'),[to,setTo]=useState('6');
+  const [draft,setDraft]=useState<AyahIdRange[]>([]);
+  const [busy,setBusy]=useState(false),[msg,setMsg]=useState<{ok:boolean;t:string}|null>(null);
+  const [practice,setPractice]=useState<SurahAyahRange|null>(null),[hidden,setHidden]=useState(true);
+  const saved=useMemo(()=>st.snap?.memorizedInventory?decodeMemorizedInventory(st.snap.memorizedInventory):[],[st.snap?.memorizedInventory]);
+  const savedSegments=rangesToSurahSegments(saved).filter(x=>x.surah===surah);
+  const newlyAdded=countAyahRanges(subtractAyahRanges(draft,saved));
+  const max=SURAH_AYAH_COUNTS[surah-1], range=inventoryRangeFromInput(surah,from,to);
+  const add=(r:AyahIdRange)=>{setDraft(d=>normalizeAyahRanges([...d,r]));setMsg(null);};
+  const startPractice=(x:SurahAyahRange)=>{player.stop();setHidden(true);setPractice(x);};
+  const practiceTo=practice?Math.min(practice.to,practice.from+19):0;
+  return <>
+    <Card title="محفوظي" aside={<Pill>تصريح ذاتي</Pill>}>
+      <h3>{arNum(countAyahRanges(saved))} من {arNum(TOTAL_AYAH_IDS)} آية</h3>
+      <p className="rq-muted">حدّد سورة كاملة أو آيات متفرّقة. لا تُعد هذه الإضافة تقييمًا للإتقان أو إنجازًا لورد اليوم.</p>
+      <label>السورة<select aria-label="السورة" value={surah} disabled={busy} onChange={e=>{const n=Number(e.target.value);player.stop();setPractice(null);setSurah(n);setFrom('1');setTo(String(SURAH_AYAH_COUNTS[n-1]));}}>{surahs().map(x=><option key={x.n} value={x.n}>{arNum(x.n)}. {x.name}</option>)}</select></label>
+      <div className="rq-row"><button className="rq-btn" disabled={busy} onClick={()=>add(ayahRangeFromSurah({surah,from:1,to:max}))}>السورة كاملة</button>
+        <button className="rq-btn" disabled={busy} onClick={()=>add({fromId:1,toId:TOTAL_AYAH_IDS})}>القرآن كاملًا</button></div>
+      <div className="rq-row"><label>من آية<input aria-label="من آية" data-testid="coverage-from" inputMode="numeric" maxLength={3} disabled={busy} value={from} onChange={e=>setFrom(e.target.value)} /></label>
+        <label>إلى آية ({arNum(max)})<input aria-label="إلى آية" data-testid="coverage-to" inputMode="numeric" maxLength={3} disabled={busy} value={to} onChange={e=>setTo(e.target.value)} /></label></div>
+      <button className="rq-btn" data-testid="coverage-add-range" disabled={busy||!range} onClick={()=>{if(range)add(range);}}>أضف المقطع إلى الاختيار</button>
+      <p>الاختيار: {arNum(countAyahRanges(draft))} آية · الجديدة: {arNum(newlyAdded)} آية</p>
+      {rangesToSurahSegments(draft).filter(x=>x.surah===surah).map(x=><div className="rq-row" key={x.from}><span>{surahName(surah)} {arNum(x.from)}–{arNum(x.to)}</span><button className="rq-btn rq-btn--ghost" disabled={busy} onClick={()=>setDraft(d=>subtractAyahRanges(d,[ayahRangeFromSurah(x)]))}>إزالة من الاختيار</button></div>)}
+      <Msg m={msg}/>
+      <div className="rq-row"><button className="rq-btn rq-btn--ghost" disabled={busy||!draft.length} onClick={()=>setDraft([])}>مسح الاختيار</button>
+        <button className="rq-btn rq-btn--primary" data-testid="coverage-save" disabled={busy||st.stale||!newlyAdded||!st.repo.declareMemorized} onClick={async()=>{
+          if(!st.repo.declareMemorized)return;
+          setBusy(true);setMsg(null);
+          try{const n=await st.repo.declareMemorized(st.uid,draft);setDraft([]);setMsg({ok:true,t:'تم حفظ '+arNum(n)+' آية.'});}
+          catch(e){setMsg({ok:false,t:errorAr(e)});}finally{setBusy(false);}
+        }}>{busy?'جارٍ الحفظ…':'تأكيد إضافة '+arNum(newlyAdded)+' آية'}</button></div>
+      <p className="rq-small">تسجّل هذه الشاشة المحفوظ المحدد؛ ربطه بالورد الآلي قيد التطوير.</p>
+    </Card>
+    <Card title={'المحفوظ من '+surahName(surah)}>
+      {savedSegments.length===0?<p className="rq-muted">لم تحدّد محفوظًا من هذه السورة بعد.</p>:savedSegments.map(x=><div className="rq-row" key={x.from}><span>{arNum(x.from)}–{arNum(x.to)}</span><button className="rq-btn" onClick={()=>startPractice(x)}>راجع بنفسك</button></div>)}
+    </Card>
+    {practice&&<Card title={'تسميع ذاتي — '+surahName(surah)+' '+arNum(practice.from)+'–'+arNum(practiceTo)}>
+      <p className="rq-muted">تدريب حر، لا يُحتسب ضمن الإنجاز اليومي ولا يعد تقييمًا آليًا.</p>
+      <Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden}/>
+      <button className="rq-btn" onClick={()=>setHidden(v=>!v)}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button>
+      <Listen surah={practice.surah} from={practice.from} to={practiceTo} compact />
+      <WebRecorder key={practice.surah+'-'+practice.from} tag={practice.surah+'-'+practice.from+'-'+practiceTo} beforeRecord={()=>player.stop()} />
+      {practiceTo<practice.to&&<button className="rq-btn rq-btn--primary" onClick={()=>startPractice({...practice,from:practiceTo+1})}>المقطع التالي</button>}
+      <button className="rq-btn rq-btn--ghost" onClick={()=>{player.stop();setPractice(null);}}>إنهاء التدريب</button>
+    </Card>}
+  </>;
 }

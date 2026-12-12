@@ -11,15 +11,17 @@ import { deleteAllRecordings, deleteRecording, listRecordings, type RecordingInf
 import { surahName } from '../quran';
 import { arNum, Back, Body, Btn, Card, Field, Muted, Notice, Pill, Row, Title, Toggle } from '../ui';
 import { GoalEditor, InventoryScreen, ReciterList } from './goal';
+import { CoverageScreen } from './coverage';
 
-export type Sub = null | 'reciter' | 'goal' | 'inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
+export type Sub = null | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
 
 /** The open sub-screen is kept by the Shell, so a reload (e.g. after signing in) returns to the same place. */
 export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   const st = useStore();
   const back = () => setSub(null);
   if (sub === 'goal') return <GoalEditor back={back} />;
-  if (sub === 'inventory') return <InventoryScreen back={back} />;
+  if (sub === 'inventory') return <CoverageScreen key={st.uid} back={back} />;
+  if (sub === 'legacy-inventory' && st.snap?.plan) return <InventoryScreen back={back} />;
   if (sub === 'reciter') return <><Back onPress={back} /><Card title="القارئ"><ReciterList /></Card></>;
   if (sub === 'account') return <AccountScreen back={back} />;
   if (sub === 'recordings') return <RecordingsScreen back={back} />;
@@ -35,7 +37,8 @@ export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void
     {item('account', st.account.kind === 'account' ? 'حسابي والمزامنة' : 'احفظ تقدّمك في حساب', st.account.kind === 'account' ? (st.account.email ?? '') : 'اختياري — للمزامنة مع الويب وعدم فقدان التقدّم')}
     {item('reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`)}
     {item('goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ')}
-    {item('inventory', 'ما أحفظه من قبل', 'أضف سورًا تحفظها لتدخل في المراجعة')}
+    {item('inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك')}
+    {st.snap?.plan && item('legacy-inventory', 'محفوظ الصفحات (سابقًا)', 'إضافة صفحات إلى المراجعة وفق الخطة الحالية')}
     {item('recordings', 'تسجيلاتي', 'على هذا الجهاز فقط')}
     {item('tajweed', 'التجويد', 'دروس مبسّطة — قريبًا بعد مراجعة المعلمين')}
     {item('about', 'عن رفيق', 'المصادر والحقوق والخصوصية')}

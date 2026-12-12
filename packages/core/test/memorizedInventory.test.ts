@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeMemorizedInventory, encodeMemorizedInventory, mergeMemorizedInventory, localRepo, memoryKV, guestDataHash, GuestDataError, GUEST_KEY, createLearnerSession, defaultPlan, type CloudRepo } from '../src';
+import { inventoryRangeFromInput, ayahRangeFromSurah, decodeMemorizedInventory, encodeMemorizedInventory, mergeMemorizedInventory, localRepo, memoryKV, guestDataHash, GuestDataError, GUEST_KEY, createLearnerSession, defaultPlan, type CloudRepo } from '../src';
 
 const a = [{ fromId: 8, toId: 12 }], b = [{ fromId: 24, toId: 31 }];
 const D = '2026-12-12';
@@ -138,5 +138,34 @@ describe('inventory sync and transfer controller', () => {
     expect(decodeMemorizedInventory((await A.load('A')).memorizedInventory)).toEqual(a);
     expect((await B.load('B')).memorizedInventory).toBeUndefined();
     expect(await guest.hasData()).toBe(false);
+  });
+});
+
+describe('shared inventory selection and web storage guard', () => {
+  it('accepts Arabic, Persian and ASCII digits; rejects out-of-range or non-integer values', () => {
+    expect(inventoryRangeFromInput(2,'١','٥')).toEqual(ayahRangeFromSurah({surah:2,from:1,to:5}));
+    expect(inventoryRangeFromInput(2,'۱۷','۲۴')).toEqual(ayahRangeFromSurah({surah:2,from:17,to:24}));
+    expect(inventoryRangeFromInput(114,'1','6')).toEqual(ayahRangeFromSurah({surah:114,from:1,to:6}));
+    for(const [f,t] of [['0','1'],['5','1'],['1','7'],['1.5','3'],['','4'],['1e2','4']]) expect(inventoryRangeFromInput(114,f,t)).toBeNull();
+  });
+  it('cross-context lock serializes independent repo adapters over the same key', async () => {
+    const storage=memoryKV();
+    let tail=Promise.resolve();
+    const exclusive=<T>(_key:string,op:()=>Promise<T>)=>{
+      const run=tail.then(op,op);
+      tail=run.then(()=>undefined,()=>undefined);
+      return run;
+    };
+    const adapter=()=>({...storage,exclusive,atomicInventory:true});
+    const first=localRepo(adapter()),second=localRepo(adapter());
+    await Promise.all([first.declareMemorized('guest',a),second.declareMemorized('guest',b)]);
+    expect(decodeMemorizedInventory((await first.load('guest')).memorizedInventory)).toEqual([...a,...b]);
+  });
+  it('unsafe browser adapter refuses v2 declarations and refuses to overwrite upgraded data', async () => {
+    const storage=memoryKV(), unsafe=localRepo({...storage,atomicInventory:false});
+    await expect(unsafe.declareMemorized('guest',a)).rejects.toThrow('cross-tab locking');
+    await localRepo(storage).declareMemorized('guest',a);
+    await expect(unsafe.savePlan('guest',defaultPlan(D))).rejects.toThrow('cross-tab locking');
+    expect(decodeMemorizedInventory((await localRepo(storage).load('guest')).memorizedInventory)).toEqual(a);
   });
 });

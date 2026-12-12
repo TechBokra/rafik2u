@@ -1,0 +1,65 @@
+// Local demo-only UI regression: never contacts hosted Firebase.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { mkdirSync } from 'node:fs';
+const URL = 'http://127.0.0.1:4173';
+const out = new globalThis.URL('./artifacts/',import.meta.url);
+mkdirSync(out,{recursive:true});
+const browser=await chromium.launch({args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--autoplay-policy=no-user-gesture-required']});
+const ctx=await browser.newContext({locale:'ar-EG',permissions:['microphone']});
+const count=async(p,n)=>p.getByRole('heading',{name:n+' من ٦٢٣٦ آية'}).waitFor({timeout:12000});
+const open=async(p)=>{
+  await p.goto(URL);
+  await p.getByRole('button',{name:'المزيد',exact:true}).click();
+  await p.getByText('محفوظي',{exact:true}).click();
+  await p.getByTestId('coverage-save').waitFor();
+};
+const prepare=async(p,from,to)=>{
+  await p.getByLabel('السورة',{exact:true}).selectOption('2');
+  await p.getByTestId('coverage-from').fill(from);
+  await p.getByTestId('coverage-to').fill(to);
+  await p.getByTestId('coverage-add-range').click();
+};
+const save=async p=>{await p.getByTestId('coverage-save').click();await p.getByText(/تم حفظ .* آية/).waitFor({timeout:12000});};
+try {
+  const a=await ctx.newPage();
+  const errors=[]; a.on('pageerror',e=>errors.push(String(e)));
+  await a.goto(URL);
+  await a.getByTestId('ob-free').click();
+  await a.getByTestId('coverage-save').waitFor();
+  await prepare(a,'١','٥'); await save(a); await count(a,'٥');
+  const b=await ctx.newPage();await open(b);await count(b,'٥');
+  await prepare(a,'١٧','٢٤');await prepare(b,'30','31');
+  await Promise.all([save(a),save(b)]);
+  await open(a);await count(a,'١٥');
+  await a.getByLabel('السورة',{exact:true}).selectOption('2');
+  assert.equal(await a.getByRole('button',{name:'راجع بنفسك',exact:true}).count(),3);
+  const data=await a.evaluate(()=>JSON.parse(localStorage.getItem('rafiq.guest.v1')));
+  assert.equal(data.plan,null); assert.deepEqual(data.days,[]); assert.deepEqual(data.sessions,[]);
+  const bits=data.memorizedInventory.bits;
+  const ids=Array.from({length:31},(_,i)=>i+1);
+  for(const n of ids) assert.equal(bits[7+n-1],n<=5||(n>=17&&n<=24)||(n>=30&&n<=31)?'1':'0');
+  console.log('PASS: no plan, Arabic number inputs, disjoint ranges, concurrent tabs, reload, no fake daily completion');
+  await a.getByRole('button',{name:'راجع بنفسك',exact:true}).first().click();
+  await a.getByRole('button',{name:'أظهر الآيات',exact:true}).click();
+  await a.getByRole('button',{name:'أخفِ الآيات',exact:true}).click();
+  await a.getByTestId('rec-start').click();
+  await a.getByTestId('rec-stop').waitFor();
+  await a.waitForTimeout(3500); await a.getByTestId('rec-stop').click();
+  await a.getByTestId('rec-status').filter({hasText:'سُجّلت تلاوتك'}).waitFor({timeout:10000});
+  await a.getByTestId('rec-play').click();
+  await a.getByTestId('rec-status').filter({hasText:'يُشغَّل تسجيلك'}).waitFor({timeout:10000});
+  await a.getByTestId('rec-delete').click();
+  await a.getByTestId('rec-status').filter({hasText:'حُذف التسجيل'}).waitFor();
+  await a.screenshot({path:new globalThis.URL('inventory-practice.png',out).pathname,fullPage:true});
+  console.log('PASS: hide/reveal, fake microphone record, playback and deletion');
+  const fresh=await browser.newContext({locale:'ar-EG'});
+  const p=await fresh.newPage();await p.goto(URL);await p.getByTestId('ob-free').click();
+  await p.getByRole('button',{name:'القرآن كاملًا',exact:true}).click();
+  await save(p);await count(p,'٦٢٣٦');
+  const full=await p.evaluate(()=>JSON.parse(localStorage.getItem('rafiq.guest.v1')));
+  assert.equal(full.memorizedInventory.bits,'1'.repeat(6236));assert.deepEqual(full.days,[]);assert.deepEqual(full.sessions,[]);assert.equal(full.plan,null);
+  assert.deepEqual(errors,[]);
+  console.log('PASS: full Quran declaration is not mastery, a plan, or completed reviews');
+  await fresh.close();
+} finally {await browser.close();}

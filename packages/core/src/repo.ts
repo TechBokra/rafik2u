@@ -36,7 +36,13 @@ export interface StudentRepo {
 }
 
 /** Minimal async key-value storage (localStorage, a file, or memory). */
-export interface KeyValue { get(key: string): Promise<string | null>; set(key: string, value: string): Promise<void>; remove(key: string): Promise<void> }
+export interface KeyValue {
+  get(key: string): Promise<string | null>; set(key: string, value: string): Promise<void>; remove(key: string): Promise<void>;
+  /** Optional cross-context lock (web tabs). It wraps the entire queued read-modify-write. */
+  exclusive?<T>(key: string, op: () => Promise<T>): Promise<T>;
+  /** False if this adapter cannot safely persist v2 inventory across independent browser tabs. */
+  atomicInventory?: boolean;
+}
 
 export const GUEST_KEY = 'rafiq.guest.v1';
 export const GUEST_STATE_VERSION = 1;
@@ -119,7 +125,8 @@ const repoQueues = new WeakMap<KeyValue, Map<string, Promise<unknown>>>();
 function serialized<T>(kv: KeyValue, key: string, op: () => Promise<T>): Promise<T> {
   let m = repoQueues.get(kv); if (!m) { m = new Map(); repoQueues.set(kv, m); }
   const prev = m.get(key) ?? Promise.resolve();
-  const run = prev.then(op, op);
+  const locked = () => kv.exclusive ? kv.exclusive(key, op) : op();
+  const run = prev.then(locked, locked);
   const tail = run.then(() => undefined, () => undefined);
   m.set(key, tail);
   void tail.then(() => { if (m!.get(key) === tail) m!.delete(key); });
@@ -140,7 +147,11 @@ export type LocalRepo = StudentRepo & {
 };
 
 export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key = GUEST_KEY): LocalRepo {
-  const read = async () => parseGuest(await kv.get(key));
+  const read = async () => {
+    const state = parseGuest(await kv.get(key));
+    if (kv.atomicInventory === false && state.memorizedInventory !== undefined) throw new Error('Inventory storage requires cross-tab locking');
+    return state;
+  };
   const write = (s: Stored) => kv.set(key, JSON.stringify(s));
   const strip = ({ v: _v, importedTo: _i, importState: _j, ...rest }: Stored): StudentSnapshot => structuredCloneSafe(rest);
   const api: LocalRepo = {
@@ -175,6 +186,7 @@ export function localRepo(kv: KeyValue, client: 'web' | 'android' = 'web', key =
       return docs.length;
     },
     async declareMemorized(_uid, ranges) {
+      if (kv.atomicInventory === false) throw new Error('Inventory storage requires cross-tab locking');
       const cur = await read();
       const { inventory, added } = mergeMemorizedInventory(cur.memorizedInventory, ranges);
       if (added > 0) {
