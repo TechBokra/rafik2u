@@ -20,7 +20,7 @@ export function Passage({ surah, from, to, playing, hidden, size = 26, onAyahPre
   for (let a = from; a <= to; a++) items.push({ ayah: a, text: getAyah(surah, a).text });
   const basmala = from === 1 && surah !== 1 && surah !== 9;
   return <View style={{ backgroundColor: '#FFFDF6', borderRadius: 16, borderWidth: 1, borderColor: '#E8DCB5', padding: 14 }}>
-    {basmala && <Text style={{ fontFamily: QURAN_FONT, fontSize: size - 4, color: colors.green, textAlign: 'center', lineHeight: size * 1.9 }}>{toDisplayText(getAyah(1, 1).text)}</Text>}
+    {!hidden && basmala && <Text style={{ fontFamily: QURAN_FONT, fontSize: size - 4, color: colors.green, textAlign: 'center', lineHeight: size * 1.9 }}>{toDisplayText(getAyah(1, 1).text)}</Text>}
     {hidden
       ? <Text testID="passage-hidden" style={{ textAlign: 'center', color: colors.muted, fontSize: 16, lineHeight: 28 }}>النص مخفي — تلُ من حفظك ﴿{arNum(from)}–{arNum(to)}﴾</Text>
       : <Text style={{ writingDirection: 'rtl', textAlign: 'center', fontSize: size, lineHeight: size * 2, color: '#1E2A24', fontFamily: QURAN_FONT }}>

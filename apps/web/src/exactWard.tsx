@@ -1,6 +1,6 @@
 import React,{useState} from 'react';
 import { Card, arNum } from '@rafiq/web-shared';
-import { ayahRangeFromSurah, countAyahRanges, emptyExactLedger, exactPolicyForPlan, exactScopeProgress, ledgerWard, newSessionId, RATING_LABELS_AR, TOTAL_AYAH_IDS, type Rating, type SurahAyahRange } from '@rafiq/core';
+import { ayahRangeFromSurah, countAyahRanges, rangesToSurahSegments, SURAH_AYAH_COUNTS, emptyExactLedger, exactPolicyForPlan, exactScopeProgress, ledgerWard, newSessionId, RATING_LABELS_AR, TOTAL_AYAH_IDS, type Rating, type SurahAyahRange } from '@rafiq/core';
 import { surahs } from '@rafiq/quran-text';
 import { useStore, errorAr } from './store';
 import { usePlayer, WebRecorder } from './media';
@@ -40,7 +40,7 @@ export function ExactWard({day,inventory,goal}:{day:string;inventory:()=>void;go
   {snap.exactLedger&&work&&<Card title={(work.kind==='new'?'حفظ جديد — ':'تسميع ومراجعة — ')+label(work.segment)}>
     <Passage {...work.segment} hidden={hidden}/><button className="rq-btn" disabled={busy} onClick={()=>setHidden(v=>!v)}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button>
     <Listen {...work.segment}/><WebRecorder key={work.id} tag={work.id} beforeRecord={()=>player.stop()}/>
-    <p className="rq-muted">التقييم ذاتي؛ لا يدّعي التطبيق تصحيح التلاوة تلقائيًا.</p>
+    <p className="rq-muted">{work.kind==='review'?'قيّم المقطع بعد التسميع: متقن = قرأته دون تعثر، فيه تردد = احتجت إلى تذكير، نسيت = لم تستطع إكماله. التقييم ذاتي.':'التأكيد ذاتي؛ لا يوجد تصحيح آلي للتلاوة.'}</p>
     {work.kind==='new'?<button className="rq-btn rq-btn--primary" data-testid="ward-save-new" disabled={busy||st.stale} onClick={()=>void save()}>حفظت هذا المقطع</button>:
       <div className="rq-row">{(['good','hard','forgot'] as Rating[]).map(r=><button key={r} className="rq-btn" data-testid={'ward-rate-'+r} disabled={busy||st.stale} onClick={()=>void save(r)}>{RATING_LABELS_AR[r]}</button>)}</div>}
     <button className="rq-btn rq-btn--ghost" disabled={busy} onClick={()=>{player.stop();setWork(null);}}>رجوع إلى الورد</button>
@@ -50,12 +50,21 @@ export function ExactWard({day,inventory,goal}:{day:string;inventory:()=>void;go
   </Card><Card title="المراجعة اليومية">
     {task.reviews.length?<><p>{task.reviews.slice(0,5).map(label).join('، ')}</p><button className="rq-btn rq-btn--primary" data-testid="ward-start-review" disabled={st.stale||busy} onClick={()=>start('review',task.reviews[0])}>ابدأ المراجعة</button></>:<p>{task.reviewedToday?'أتممت المراجعة المقررة اليوم.':'لا توجد آيات مستحقة للمراجعة اليوم.'}</p>}
   </Card>{task.learnedToday+task.reviewedToday>0&&<p className="rq-success">اليوم: حفظت {arNum(task.learnedToday)} آية وراجعت {arNum(task.reviewedToday)} آية.</p>}</>}
-  <Card title="تخصيص رحلتك"><button className="rq-btn" onClick={inventory}>محفوظي والتسميع الحر</button><button className="rq-btn" onClick={goal}>هدف الحفظ</button></Card>
+  <Card title="تخصيص رحلتك"><button className="rq-btn" onClick={inventory}>محفوظي والتسميع الحر</button><button className="rq-btn rq-btn--primary" onClick={goal}>هدف الحفظ</button></Card>
  </>;
 }
-export function ExactProgress({day}:{day:string}) {
+export function ExactProgress({day,openInventory}:{day:string;openInventory?:()=>void}) {
  const st=useStore(),snap=st.snap!,policy=exactPolicyForPlan(snap.plan,day),t=ledgerWard(snap,snap.exactLedger??emptyExactLedger(),day,policy),scope=exactScopeProgress(policy.scope,t.all);
- return <><Card title="تقدّمك في الحفظ"><h3>{arNum(countAyahRanges(t.all))} من {arNum(TOTAL_AYAH_IDS)} آية</h3><p className="rq-muted">المحفوظ المصرّح به والحفظ المسجل، دون ادّعاء الإتقان.</p>{scope.total>0&&<p>الهدف: {arNum(scope.done)} من {arNum(scope.total)} آية</p>}</Card><Card title="إنجاز اليوم"><p>حفظت {arNum(t.learnedToday)} آية · راجعت {arNum(t.reviewedToday)} آية</p></Card></>;
+ const [expanded,setExpanded]=useState(false);
+ const bySurah=new Map<number,number>();for(const x of rangesToSurahSegments(t.all))bySurah.set(x.surah,(bySurah.get(x.surah)??0)+x.to-x.from+1);
+ const entries=Array.from(bySurah.entries());
+ return <>
+ <Card title="تقدّمك في الحفظ"><h3>{arNum(countAyahRanges(t.all))} من {arNum(TOTAL_AYAH_IDS)} آية</h3><progress max={TOTAL_AYAH_IDS} value={countAyahRanges(t.all)} aria-label="المحفوظ من القرآن"/><p className="rq-muted">المحفوظ المصرّح به والحفظ المسجل، دون ادّعاء الإتقان.</p></Card>
+ <Card title="هدف الحفظ">{scope.total>0?<><p>{arNum(scope.done)} من {arNum(scope.total)} آية</p><progress max={scope.total} value={scope.done} aria-label="التقدّم في الهدف"/></>:<p>لا يوجد هدف محدد. المراجعة متاحة دون خطة.</p>}</Card>
+ <Card title="إنجاز اليوم"><p>حفظت {arNum(t.learnedToday)} آية · راجعت {arNum(t.reviewedToday)} آية</p></Card>
+ <Card title="المحفوظ حسب السورة">{!entries.length?<p>لم تحدّد محفوظًا بعد.</p>:entries.slice(0,expanded?entries.length:8).map(([n,v])=><div className="rq-stack" key={n}><strong>{surahs()[n-1].name}: {arNum(v)} من {arNum(SURAH_AYAH_COUNTS[n-1])} آية</strong><progress max={SURAH_AYAH_COUNTS[n-1]} value={v} aria-label={surahs()[n-1].name}/></div>)}{entries.length>8&&<button className="rq-btn" onClick={()=>setExpanded(v=>!v)}>{expanded?'عرض أقل':'عرض جميع السور المحفوظة'}</button>}
+ {openInventory&&<button className="rq-btn rq-btn--primary" onClick={openInventory}>محفوظي والتسميع</button>}</Card>
+ </>;
 }
 
 /** Existing page/prefix users choose when to switch; no automatic migration. */

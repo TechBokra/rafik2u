@@ -14,6 +14,7 @@ import { ExactWardScreen, ExactProgressScreen, ExactWardSwitchScreen } from './s
 import { MushafScreen } from './src/screens/mushaf';
 import { ProgressScreen } from './src/screens/progress';
 import { AccountScreen, ImportOfferCard, MoreScreen, type Sub } from './src/screens/more';
+import { CoverageScreen } from './src/screens/coverage';
 import { Onboarding } from './src/screens/goal';
 import { Loading, Notice } from './src/ui';
 
@@ -22,10 +23,10 @@ loadQuran(quranData as unknown as QuranData);
 configureAudioRelease(process.env.EXPO_PUBLIC_RAFIQ_RELEASE === 'production' ? 'production' : 'internal');
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
-type Tab = 'today' | 'mushaf' | 'progress' | 'more';
+type Tab = 'today' | 'mushaf' | 'hifz' | 'progress' | 'more';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'today', label: 'اليوم', icon: '☀' }, { id: 'mushaf', label: 'المصحف', icon: '📖' },
-  { id: 'progress', label: 'التقدّم', icon: '📈' }, { id: 'more', label: 'المزيد', icon: '☰' },
+  { id: 'hifz', label: 'الحفظ', icon: '✦' }, { id: 'progress', label: 'التقدّم', icon: '📈' }, { id: 'more', label: 'المزيد', icon: '☰' },
 ];
 
 function Shell() {
@@ -65,17 +66,18 @@ function Shell() {
 
   const hasPlan = !!st.snap?.plan;
   const freeMode = st.prefs.onboarded || !!st.snap?.memorizedInventory || !!st.snap?.exactLedger;
-  const freeStart = () => { void st.setPrefs({ onboarded: true }); go('more'); setMoreSub('inventory'); };
+  const freeStart = () => { void st.setPrefs({ onboarded: true }); go('hifz'); };
   let body: React.ReactNode;
   if (!loaded) body = <Loading label="جارٍ التحميل…" />;
   else if (st.loadError) body = <Notice tone="error">{st.loadError}</Notice>;
   else if (!hasPlan && !freeMode) body = accountFirst ? <AccountScreen back={() => setAccountFirst(false)} /> : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} freeStart={freeStart} />;
   else if (tab === 'mushaf') body = <MushafScreen />;
-  else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgressScreen day={day} />;
+  else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgressScreen day={day} openInventory={()=>go('hifz')} />;
   else if (tab === 'progress') body = <ProgressScreen openPage={openPage} startReview={() => { go('today'); mark('session'); setExtraSession(false); setInSession(true); }} />;
-  else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} />;
+  else if (tab === 'hifz') body = <CoverageScreen key={st.uid} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} goal={()=>{go('more');setMoreSub('goal');}} />;
+  else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} />;
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<SessionScreen initialExtra={extraSession} onSaved={()=>scroll.current?.scrollTo({y:0,animated:true})} close={()=>setInSession(false)}/>:<><TodayHome openProgress={()=>go('progress')} start={extra=>{mark(extra?'session-extra':'session');setExtraSession(!!extra);setInSession(true);}}/><ExactWardSwitchScreen/></>;
-  else body = <ExactWardScreen key={st.uid+'-'+day} day={day} inventory={()=>{go('more');setMoreSub('inventory');}} goal={()=>{go('more');setMoreSub('goal');}} />;
+  else body = <ExactWardScreen key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} />;
   const showTabs = loaded && !st.loadError && (hasPlan || freeMode);
   // Screen transitions including completion of onboarding need a fresh scroll offset.
   const scrollKey = showTabs ? `${st.uid}-${tab}-${inSession}-${moreSub ?? ''}` : `${st.uid}-onboarding-${accountFirst}`;
@@ -92,7 +94,7 @@ function Shell() {
     {player.state.status !== 'idle' && player.state.status !== 'ended' && tab !== 'mushaf' && !inSession && <Pressable onPress={player.toggle} style={st_.mini}>
       <Text style={{ color: colors.green, fontWeight: '700' }}>{player.state.status === 'playing' ? '❚❚' : '▶'}  {player.label}</Text>
     </Pressable>}
-    <ScrollView ref={scroll} key={scrollKey} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled"
+    <ScrollView ref={scroll} key={scrollKey} style={{flex:1}} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await st.reload(); setRefreshing(false); }} />}>
       {loaded && !st.loadError && <ImportOfferCard />}
       {body}

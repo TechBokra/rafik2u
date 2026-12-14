@@ -10,8 +10,7 @@ const ctx=await browser.newContext({locale:'ar-EG',permissions:['microphone']});
 const count=async(p,n)=>p.getByRole('heading',{name:n+' من ٦٢٣٦ آية'}).waitFor({timeout:12000});
 const open=async(p)=>{
   await p.goto(URL);
-  await p.getByRole('button',{name:'المزيد',exact:true}).click();
-  await p.getByText('محفوظي',{exact:true}).click();
+  await p.getByRole('button',{name:'الحفظ',exact:true}).click();
   await p.getByTestId('coverage-save').waitFor();
 };
 const prepare=async(p,from,to)=>{
@@ -27,7 +26,14 @@ try {
   await a.goto(URL);
   await a.getByTestId('ob-free').click();
   await a.getByTestId('coverage-save').waitFor();
-  await prepare(a,'١','٥'); await save(a); await count(a,'٥');
+  await a.getByLabel('السورة',{exact:true}).selectOption('2');
+  await a.getByRole('button',{name:'اختيار الآيات من المصحف',exact:true}).click();
+  await a.getByRole('button',{name:'اختيار الآية ١',exact:true}).click();
+  await a.getByRole('button',{name:'اختيار الآية ٥',exact:true}).click();
+  assert.equal(await a.getByTestId('coverage-from').inputValue(),'1');
+  assert.equal(await a.getByTestId('coverage-to').inputValue(),'5');
+  await a.getByRole('button',{name:'إغلاق المصحف',exact:true}).click();
+  await a.getByTestId('coverage-add-range').click(); await save(a); await count(a,'٥');
   const b=await ctx.newPage();await open(b);await count(b,'٥');
   await prepare(a,'١٧','٢٤');await prepare(b,'30','31');
   await Promise.all([save(a),save(b)]);
@@ -41,6 +47,8 @@ try {
   for(const n of ids) assert.equal(bits[7+n-1],n<=5||(n>=17&&n<=24)||(n>=30&&n<=31)?'1':'0');
   console.log('PASS: no plan, Arabic number inputs, disjoint ranges, concurrent tabs, reload, no fake daily completion');
   await a.getByRole('button',{name:'راجع بنفسك',exact:true}).first().click();
+  await a.getByTestId('coverage-reveal-next').click();
+  await a.getByText(/باقي المقطع مخفي/).waitFor();
   await a.getByRole('button',{name:'أظهر الآيات',exact:true}).click();
   await a.getByRole('button',{name:'أخفِ الآيات',exact:true}).click();
   await a.getByTestId('rec-start').click();
@@ -53,6 +61,10 @@ try {
   await a.getByTestId('rec-status').filter({hasText:'حُذف التسجيل'}).waitFor();
   await a.screenshot({path:new globalThis.URL('inventory-practice.png',out).pathname,fullPage:true});
   console.log('PASS: hide/reveal, fake microphone record, playback and deletion');
+  await a.getByRole('button',{name:'تقدّمي',exact:true}).click();
+  await a.getByText('المحفوظ حسب السورة',{exact:true}).waitFor();
+  await a.getByRole('button',{name:'محفوظي والتسميع',exact:true}).click();
+  await a.getByTestId('coverage-practice').waitFor();
   await a.getByRole('button',{name:'اليوم',exact:true}).click();
   await a.getByTestId('ward-activate').click();await a.getByTestId('ward-start-review').waitFor();
   await a.getByTestId('ward-start-review').click();

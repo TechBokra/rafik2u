@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ayahRangeFromSurah, exactCoverage, ledgerEvidence, unionAyahRanges, countAyahRanges, decodeMemorizedInventory, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, type AyahIdRange, type SurahAyahRange,
+  ayahRangeFromSurah, exactCoverage, ledgerEvidence, unionAyahRanges, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, type AyahIdRange, type SurahAyahRange,
   attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildExtraMemorizationTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
   learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
   validatePlan, WEEKDAYS_AR, type AyahSegment, type MemorizationPlan, type Rating, type SessionInput,
@@ -29,7 +29,7 @@ export function Passage({ surah, from, to, hidden, onAyah }: { surah: number; fr
   const items = []; for (let a = from; a <= to; a++) items.push(a);
   return <div className="rq-passage" lang="ar">
     {from === 1 && surah !== 1 && surah !== 9 && <div className="rq-passage__basmala">{toDisplayText(getAyah(1, 1).text)}</div>}
-    {items.map(a => <span key={a} className={`ayah${on && on.kind === 'ayah' && on.surah === surah && on.ayah === a ? ' on' : ''}`} onClick={onAyah ? () => onAyah(a) : undefined}>
+    {items.map(a => <span key={a} className={`ayah${on && on.kind === 'ayah' && on.surah === surah && on.ayah === a ? ' on' : ''}`} onClick={onAyah ? () => onAyah(a) : undefined} role={onAyah?'button':undefined} tabIndex={onAyah?0:undefined} aria-label={onAyah?'اختيار الآية '+arNum(a):undefined} onKeyDown={onAyah?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onAyah(a);}}:undefined} style={onAyah?{cursor:'pointer'}:undefined}>
       {toDisplayText(getAyah(surah, a).text)}<span className="no">﴿{arNum(a)}﴾</span>
     </span>)}
   </div>;
@@ -409,31 +409,64 @@ export function ImportOffer() {
 }
 
 /** Same explicit inventory journey and bounded practice chunks as Android. */
-export function Coverage() {
+export function Coverage({ goal }: { goal?: () => void } = {}) {
   const st=useStore(), player=usePlayer();
   const [surah,setSurah]=useState(114), [from,setFrom]=useState('1'),[to,setTo]=useState('6');
   const [draft,setDraft]=useState<AyahIdRange[]>([]);
+  const [picker,setPicker]=useState(false),[pickEnd,setPickEnd]=useState(false),[preview,setPreview]=useState(1),[showDraft,setShowDraft]=useState(false);
   const [busy,setBusy]=useState(false),[msg,setMsg]=useState<{ok:boolean;t:string}|null>(null);
-  const [practice,setPractice]=useState<SurahAyahRange|null>(null),[hidden,setHidden]=useState(true);
+  const [practice,setPractice]=useState<SurahAyahRange|null>(null),[hidden,setHidden]=useState(true),[revealed,setRevealed]=useState(0);
   const saved=useMemo(()=>st.snap?unionAyahRanges(exactCoverage(st.snap).all,st.snap.exactLedger?ledgerEvidence(st.snap.exactLedger,localToday()).learned:[]):[],[st.snap]);
-  const savedSegments=rangesToSurahSegments(saved).filter(x=>x.surah===surah);
+  const allSavedSegments=rangesToSurahSegments(saved);
+  const savedSegments=allSavedSegments.filter(x=>x.surah===surah);
   const newlyAdded=countAyahRanges(subtractAyahRanges(draft,saved));
   const max=SURAH_AYAH_COUNTS[surah-1], range=inventoryRangeFromInput(surah,from,to);
   const add=(r:AyahIdRange)=>{setDraft(d=>normalizeAyahRanges([...d,r]));setMsg(null);};
-  const startPractice=(x:SurahAyahRange)=>{player.stop();setHidden(true);setPractice(x);};
+  const startPractice=(x:SurahAyahRange)=>{player.stop();setHidden(true);setRevealed(0);setPractice(x);window.scrollTo(0,0);};
+  const endPractice=()=>{player.stop();setPractice(null);window.scrollTo(0,0);};
+  const draftCount=countAyahRanges(draft),fullDraft=draftCount===TOTAL_AYAH_IDS;
+  const draftSegments=fullDraft?[]:rangesToSurahSegments(draft);
+  const selectAyah=(a:number)=>{if(!pickEnd){setFrom(String(a));setTo(String(a));setPickEnd(true);}else{setTo(String(a));setPickEnd(false);}};
   const practiceTo=practice?Math.min(practice.to,practice.from+19):0;
+  if(practice)return <>
+    <button className="rq-btn rq-btn--ghost" onClick={endPractice}>→ محفوظي</button>
+    <Card title={'تسميع ذاتي — '+surahName(practice.surah)+' '+arNum(practice.from)+'–'+arNum(practiceTo)}>
+      <p>تلُ من حفظك. اكشف آية واحدة عند الحاجة أو أظهر المقطع كاملًا للمقارنة. هذا تدريب حر لا يُحتسب ضمن الورد.</p>
+      {hidden&&revealed>0?<><Passage surah={practice.surah} from={practice.from} to={practice.from+revealed-1}/><p className="rq-muted">باقي المقطع مخفي: {arNum(practice.from+revealed)}–{arNum(practiceTo)}</p></>:<Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden}/>}
+      <div className="rq-row">{hidden&&revealed<practiceTo-practice.from&&<button className="rq-btn" data-testid="coverage-reveal-next" onClick={()=>setRevealed(v=>v+1)}>اكشف الآية التالية</button>}
+        <button className="rq-btn" onClick={()=>{setHidden(v=>!v);setRevealed(0);}}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button></div>
+      <WebRecorder key={practice.surah+'-'+practice.from} tag={practice.surah+'-'+practice.from+'-'+practiceTo} beforeRecord={()=>player.stop()} />
+      <Listen surah={practice.surah} from={practice.from} to={practiceTo} compact />
+      {practiceTo<practice.to&&<button className="rq-btn rq-btn--primary" onClick={()=>startPractice({...practice,from:practiceTo+1})}>المقطع التالي</button>}
+      <button className="rq-btn rq-btn--ghost" onClick={endPractice}>إنهاء التدريب</button>
+    </Card>
+  </>;
   return <>
     <Card title="محفوظي" aside={<Pill>تصريح ذاتي</Pill>}>
       <h3>{arNum(countAyahRanges(saved))} من {arNum(TOTAL_AYAH_IDS)} آية</h3>
-      <p className="rq-muted">حدّد سورة كاملة أو آيات متفرّقة. لا تُعد هذه الإضافة تقييمًا للإتقان أو إنجازًا لورد اليوم.</p>
-      <label>السورة<select aria-label="السورة" value={surah} disabled={busy} onChange={e=>{const n=Number(e.target.value);player.stop();setPractice(null);setSurah(n);setFrom('1');setTo(String(SURAH_AYAH_COUNTS[n-1]));}}>{surahs().map(x=><option key={x.n} value={x.n}>{arNum(x.n)}. {x.name}</option>)}</select></label>
-      <div className="rq-row"><button className="rq-btn" disabled={busy} onClick={()=>add(ayahRangeFromSurah({surah,from:1,to:max}))}>السورة كاملة</button>
-        <button className="rq-btn" disabled={busy} onClick={()=>add({fromId:1,toId:TOTAL_AYAH_IDS})}>القرآن كاملًا</button></div>
+      <p className="rq-muted">حدّد ما تحفظه، أو اتركه لوقت آخر. تحديد المحفوظ لا يعني تقييم الإتقان.</p>
+      {allSavedSegments.length>0&&<button className="rq-btn rq-btn--primary" data-testid="coverage-practice" disabled={busy} onClick={()=>startPractice(savedSegments[0]??allSavedSegments[0])}>ابدأ التسميع من محفوظك</button>}
+      <button className="rq-btn rq-btn--primary" data-testid="coverage-full-quran" disabled={busy} onClick={()=>add({fromId:1,toId:TOTAL_AYAH_IDS})}>القرآن كاملًا</button>
+      {!fullDraft && <>
+      <label>السورة<select aria-label="السورة" value={surah} disabled={busy} onChange={e=>{const n=Number(e.target.value);player.stop();setPractice(null);setSurah(n);setFrom('1');setTo(String(SURAH_AYAH_COUNTS[n-1]));setPicker(false);setPreview(1);setPickEnd(false);}}>{surahs().map(x=><option key={x.n} value={x.n}>{arNum(x.n)}. {x.name}</option>)}</select></label>
+      <button className="rq-btn" data-testid="coverage-whole-surah" disabled={busy} onClick={()=>add(ayahRangeFromSurah({surah,from:1,to:max}))}>السورة كاملة</button>
       <div className="rq-row"><label>من آية<input aria-label="من آية" data-testid="coverage-from" inputMode="numeric" maxLength={3} disabled={busy} value={from} onChange={e=>setFrom(e.target.value)} /></label>
         <label>إلى آية ({arNum(max)})<input aria-label="إلى آية" data-testid="coverage-to" inputMode="numeric" maxLength={3} disabled={busy} value={to} onChange={e=>setTo(e.target.value)} /></label></div>
+      {!range&&<p className="rq-muted">اختر بداية ونهاية صحيحتين بين ١ و{arNum(max)}.</p>}
+      <button className="rq-btn" disabled={busy} onClick={()=>{setPicker(v=>!v);setPickEnd(false);}}>{picker?'إغلاق المصحف':'اختيار الآيات من المصحف'}</button>
+      {picker&&<>
+        <p><strong>{pickEnd?'اضغط آخر آية في المقطع':'اضغط أول آية في المقطع'}</strong></p>
+        <Passage surah={surah} from={preview} to={Math.min(max,preview+4)} onAyah={selectAyah}/>
+        <div className="rq-row"><button className="rq-btn" disabled={preview===1} onClick={()=>setPreview(v=>Math.max(1,v-5))}>الآيات السابقة</button>
+          <button className="rq-btn" disabled={preview+4>=max} onClick={()=>setPreview(v=>v+5)}>الآيات التالية</button></div>
+        <p>المقطع المحدد: {arNum(from)}–{arNum(to)}</p>
+      </>}
       <button className="rq-btn" data-testid="coverage-add-range" disabled={busy||!range} onClick={()=>{if(range)add(range);}}>أضف المقطع إلى الاختيار</button>
+      </>}
       <p>الاختيار: {arNum(countAyahRanges(draft))} آية · الجديدة: {arNum(newlyAdded)} آية</p>
-      {rangesToSurahSegments(draft).filter(x=>x.surah===surah).map(x=><div className="rq-row" key={x.from}><span>{surahName(surah)} {arNum(x.from)}–{arNum(x.to)}</span><button className="rq-btn rq-btn--ghost" disabled={busy} onClick={()=>setDraft(d=>subtractAyahRanges(d,[ayahRangeFromSurah(x)]))}>إزالة من الاختيار</button></div>)}
+      {fullDraft?<p><strong>القرآن كاملًا — جاهز للتأكيد</strong></p>:draftSegments.slice(0,showDraft?draftSegments.length:8).map(x=><div className="rq-row" key={x.surah+'-'+x.from}><span>{surahName(x.surah)} {arNum(x.from)}–{arNum(x.to)}</span><button className="rq-btn rq-btn--ghost" disabled={busy} onClick={()=>setDraft(d=>subtractAyahRanges(d,[ayahRangeFromSurah(x)]))}>إزالة من الاختيار</button></div>)}
+      {draftSegments.length>8&&<button className="rq-btn rq-btn--ghost" onClick={()=>setShowDraft(v=>!v)}>{showDraft?'عرض أقل':'عرض بقية الاختيار'}</button>}
+      {draftCount>0&&newlyAdded===0&&<p className="rq-note">هذا المقطع موجود بالفعل في محفوظك.</p>}
       <Msg m={msg}/>
       <div className="rq-row"><button className="rq-btn rq-btn--ghost" disabled={busy||!draft.length} onClick={()=>setDraft([])}>مسح الاختيار</button>
         <button className="rq-btn rq-btn--primary" data-testid="coverage-save" disabled={busy||st.stale||!newlyAdded||!st.repo.declareMemorized} onClick={async()=>{
@@ -447,14 +480,6 @@ export function Coverage() {
     <Card title={'المحفوظ من '+surahName(surah)}>
       {savedSegments.length===0?<p className="rq-muted">لم تحدّد محفوظًا من هذه السورة بعد.</p>:savedSegments.map(x=><div className="rq-row" key={x.from}><span>{arNum(x.from)}–{arNum(x.to)}</span><button className="rq-btn" onClick={()=>startPractice(x)}>راجع بنفسك</button></div>)}
     </Card>
-    {practice&&<Card title={'تسميع ذاتي — '+surahName(surah)+' '+arNum(practice.from)+'–'+arNum(practiceTo)}>
-      <p className="rq-muted">تدريب حر، لا يُحتسب ضمن الإنجاز اليومي ولا يعد تقييمًا آليًا.</p>
-      <Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden}/>
-      <button className="rq-btn" onClick={()=>setHidden(v=>!v)}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button>
-      <Listen surah={practice.surah} from={practice.from} to={practiceTo} compact />
-      <WebRecorder key={practice.surah+'-'+practice.from} tag={practice.surah+'-'+practice.from+'-'+practiceTo} beforeRecord={()=>player.stop()} />
-      {practiceTo<practice.to&&<button className="rq-btn rq-btn--primary" onClick={()=>startPractice({...practice,from:practiceTo+1})}>المقطع التالي</button>}
-      <button className="rq-btn rq-btn--ghost" onClick={()=>{player.stop();setPractice(null);}}>إنهاء التدريب</button>
-    </Card>}
+    {goal&&<Card title="هدف الحفظ"><p>اختياري — يمكنك الحفظ الجديد أو المراجعة فقط.</p><button className="rq-btn rq-btn--primary" onClick={goal}>ضبط هدف الحفظ</button></Card>}
   </>;
 }

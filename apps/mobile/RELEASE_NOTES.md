@@ -3,6 +3,11 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.4.1 — Omar learner usability review
+- Direct Hifz tab and prominent whole-Quran/surah choices; tap ayah range selection.
+- Separate self-recitation, manual progressive reveal, clear self-ratings and actual per-surah progress.
+- No compulsory account, no automated recitation claims; existing development data remains untouched.
+
 ## 0.4.0 — Unified learner ward (RAFIQ-15)
 - Optional plan, free start, whole Quran or precise disjoint memorized ayah ranges.
 - Daily ward uses exact coverage for review and excludes already covered verses from new work. Page targets can continue a partial page without opening another prematurely.

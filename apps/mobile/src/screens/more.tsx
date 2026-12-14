@@ -16,11 +16,11 @@ import { CoverageScreen } from './coverage';
 export type Sub = null | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
 
 /** The open sub-screen is kept by the Shell, so a reload (e.g. after signing in) returns to the same place. */
-export function MoreScreen({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
+export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s: Sub) => void; scrollToTop?: () => void }) {
   const st = useStore();
   const back = () => setSub(null);
   if (sub === 'goal') return <GoalEditor back={back} />;
-  if (sub === 'inventory') return <CoverageScreen key={st.uid} back={back} />;
+  if (sub === 'inventory') return <CoverageScreen key={st.uid} back={back} scrollToTop={scrollToTop} />;
   if (sub === 'legacy-inventory' && st.snap?.plan && !st.snap.exactLedger) return <InventoryScreen back={back} />;
   if (sub === 'reciter') return <><Back onPress={back} /><Card title="القارئ"><ReciterList /></Card></>;
   if (sub === 'account') return <AccountScreen back={back} />;

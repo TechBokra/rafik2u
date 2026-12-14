@@ -6,8 +6,11 @@ appId: com.techbokra.rafiq.dev
     permissions: { all: deny }
 - extendedWaitUntil: { visible: { id: "ob-free" }, timeout: 90000 }
 - tapOn: { id: "ob-free" }
-- scrollUntilVisible: { element: { text: "السورة كاملة" }, timeout: 20000 }
-- tapOn: "السورة كاملة"
+- assertVisible: { id: "nav-hifz" }
+- tapOn: { id: "nav-today" }
+- tapOn: { id: "nav-hifz" }
+- extendedWaitUntil: { visible: { id: "coverage-whole-surah" }, timeout: 20000 }
+- tapOn: { id: "coverage-whole-surah" }
 - scrollUntilVisible: { element: { id: "coverage-save" }, timeout: 20000 }
 - tapOn: { id: "coverage-save" }
 - extendedWaitUntil: { visible: { text: "تم حفظ.*آية.*" }, timeout: 30000 }
