@@ -3,6 +3,11 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.5.0 — Written learner practice
+- Separate Test Yourself tab on Android and learner web: full written ayah, missing word, next/previous ayah, from saved coverage or a selected surah.
+- Comparison uses the existing shared orthography-aware Quran text engine, exact reference and word-level differences; no audio or tajweed assessment.
+- Session-only attempts/matches; no account required and no effect on daily progress or mastery. No schema change.
+
 ## 0.4.1 — Omar learner usability review
 - Direct Hifz tab and prominent whole-Quran/surah choices; tap ayah range selection.
 - Separate self-recitation, manual progressive reveal, clear self-ratings and actual per-surah progress.

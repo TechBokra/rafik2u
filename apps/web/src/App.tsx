@@ -4,10 +4,11 @@ import { Brand, ensureQuran } from '@rafiq/web-shared';
 import { useStore } from './store';
 import { usePlayer } from './media';
 import { Account, Coverage, Home, ImportOffer, More, Mushaf, Onboarding, Progress, Session, type Sub } from './screens';
+import { Quiz } from './quiz';
 import { ExactWard, ExactProgress, ExactWardSwitch } from './exactWard';
 
-type Tab = 'today' | 'mushaf' | 'hifz' | 'progress' | 'more';
-const TABS: { id: Tab; label: string }[] = [{ id: 'today', label: 'اليوم' }, { id: 'mushaf', label: 'المصحف' }, { id: 'hifz', label: 'الحفظ' }, { id: 'progress', label: 'تقدّمي' }, { id: 'more', label: 'المزيد' }];
+type Tab = 'today' | 'mushaf' | 'hifz' | 'quiz' | 'progress' | 'more';
+const TABS: { id: Tab; label: string }[] = [{ id: 'today', label: 'اليوم' }, { id: 'mushaf', label: 'المصحف' }, { id: 'hifz', label: 'الحفظ' }, { id: 'quiz', label: 'اختبر نفسك' }, { id: 'progress', label: 'تقدّمي' }, { id: 'more', label: 'المزيد' }];
 
 export function App() {
   const st = useStore();
@@ -46,6 +47,7 @@ export function App() {
   else if (tab === 'mushaf') body = <Mushaf />;
   else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgress day={day} openInventory={()=>go('hifz')} />;
   else if (tab === 'progress') body = <Progress openPage={openPage} />;
+  else if (tab === 'quiz') body = <Quiz key={st.uid} inventory={()=>go('hifz')} />;
   else if (tab === 'hifz') body = <Coverage key={st.uid} goal={()=>{go('more');setMoreSub('goal');}} />;
   else if (tab === 'more') body = <More sub={moreSub} setSub={setMoreSub} />;
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<Session initialExtra={extraSession} close={()=>setInSession(false)}/>:<><Home start={extra=>{setExtraSession(!!extra);setInSession(true);window.scrollTo(0,0);}}/><ExactWardSwitch/></>;
@@ -61,6 +63,6 @@ export function App() {
       <button className="rq-btn" onClick={player.toggle}>{player.state.status === 'playing' ? '❚❚' : '▶'} {player.label}</button>
     </div>}
     <main className="rq-main">{loaded && !st.loadError && <ImportOffer />}{body}</main>
-    <footer className="rq-footer">رفيق · Tech Bokra · نسخة تجريبية 0.4.1</footer>
+    <footer className="rq-footer">رفيق · Tech Bokra · نسخة تجريبية 0.5.0</footer>
   </div>;
 }

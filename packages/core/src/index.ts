@@ -19,3 +19,4 @@ export * from './ayahRanges';
 export * from './memorizedInventory';
 export * from './exactWard';
 export * from './exactWardLedger';
+export * from './learnerQuiz';

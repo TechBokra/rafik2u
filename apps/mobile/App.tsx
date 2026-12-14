@@ -14,6 +14,7 @@ import { ExactWardScreen, ExactProgressScreen, ExactWardSwitchScreen } from './s
 import { MushafScreen } from './src/screens/mushaf';
 import { ProgressScreen } from './src/screens/progress';
 import { AccountScreen, ImportOfferCard, MoreScreen, type Sub } from './src/screens/more';
+import { QuizScreen } from './src/screens/quiz';
 import { CoverageScreen } from './src/screens/coverage';
 import { Onboarding } from './src/screens/goal';
 import { Loading, Notice } from './src/ui';
@@ -23,10 +24,10 @@ loadQuran(quranData as unknown as QuranData);
 configureAudioRelease(process.env.EXPO_PUBLIC_RAFIQ_RELEASE === 'production' ? 'production' : 'internal');
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
-type Tab = 'today' | 'mushaf' | 'hifz' | 'progress' | 'more';
+type Tab = 'today' | 'mushaf' | 'hifz' | 'quiz' | 'progress' | 'more';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'today', label: 'اليوم', icon: '☀' }, { id: 'mushaf', label: 'المصحف', icon: '📖' },
-  { id: 'hifz', label: 'الحفظ', icon: '✦' }, { id: 'progress', label: 'التقدّم', icon: '📈' }, { id: 'more', label: 'المزيد', icon: '☰' },
+  { id: 'hifz', label: 'الحفظ', icon: '✦' }, { id: 'quiz', label: 'اختبرني', icon: '?' }, { id: 'progress', label: 'التقدّم', icon: '📈' }, { id: 'more', label: 'المزيد', icon: '☰' },
 ];
 
 function Shell() {
@@ -74,6 +75,7 @@ function Shell() {
   else if (tab === 'mushaf') body = <MushafScreen />;
   else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgressScreen day={day} openInventory={()=>go('hifz')} />;
   else if (tab === 'progress') body = <ProgressScreen openPage={openPage} startReview={() => { go('today'); mark('session'); setExtraSession(false); setInSession(true); }} />;
+  else if (tab === 'quiz') body = <QuizScreen key={st.uid} inventory={()=>go('hifz')} />;
   else if (tab === 'hifz') body = <CoverageScreen key={st.uid} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} goal={()=>{go('more');setMoreSub('goal');}} />;
   else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} />;
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<SessionScreen initialExtra={extraSession} onSaved={()=>scroll.current?.scrollTo({y:0,animated:true})} close={()=>setInSession(false)}/>:<><TodayHome openProgress={()=>go('progress')} start={extra=>{mark(extra?'session-extra':'session');setExtraSession(!!extra);setInSession(true);}}/><ExactWardSwitchScreen/></>;
