@@ -3,6 +3,12 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.6.0 — Review fixes, comprehensive exam, reminders and lock-screen listening
+- Test Yourself («اختبرني»): new comprehensive exam — 5, 10 or 20 questions spread over everything memorized, mixing every type (written by the ayah's opening words, missing word, next/previous, and the new «من أي سورة؟»). Optional time per question (60/120 s). Result by type, a list of ayahs to review, and «اختبرني فيها مجددًا». Results stay on the device and never change the ward or memorized records. Single-type practice is still available.
+- Hifz tab: every memorized segment is listed with a «سمّع» button (hidden-text self-recitation); a numbered guide explains adding several separate ranges before confirming; adding an existing range says it will not be counted twice. Same on web.
+- Android: optional daily reminder (local notification, off by default, permission asked only when turned on; every day in free mode, study days with a goal). Listening continues with the screen locked, with lock-screen controls (setting on by default; recording never runs in the background). Settings: More → «التذكير اليومي والاستماع».
+- Includes everything in 0.5.1 below.
+
 ## 0.5.1 — Fixes from the 0.5.0 device reviews
 - Keyboard: the answer field (and any text field) is scrolled above the keyboard; the keyboard no longer hides what you type (Android 15+ edge-to-edge).
 - Test Yourself: «تخطَّ إلى سؤال آخر» is available before answering, on Android and web («سؤال آخر» after checking is unchanged).

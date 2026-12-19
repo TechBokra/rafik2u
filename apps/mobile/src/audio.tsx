@@ -1,18 +1,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef } from 'react';
 import { AppState } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { useStore } from './store';
+import { surahName } from './quran';
 import {
   AUDIO_ERROR_AR, currentItem, initialQueue, queueReducer,
   type PlayItem, type QueueState,
 } from '@rafiq/core';
 
 /**
- * One app-wide Quran player (streaming, foreground only). The queue logic is the tested pure
+ * One app-wide Quran player (streaming). Since 0.6 listening may continue with the screen locked or in
+ * another app (preference "backgroundPlay", on by default) using the lock-screen media controls; recording
+ * never runs in the background. The queue logic is the tested pure
  * reducer in @rafiq/core; this file only connects it to expo-audio:
  *  - each queue item is one ayah file, so the highlighted ayah is exactly what is playing;
  *  - one silent retry on a failed load, then a visible error with "retry" (never skips an ayah);
  *  - a 20 s load timeout counts as a failure (slow or no network);
- *  - leaving the app, a call or losing audio focus pauses playback.
+ *  - a call or losing audio focus pauses playback; leaving the app pauses it only when background listening is off.
  */
 interface PlayerApi {
   state: QueueState;
@@ -26,6 +30,8 @@ interface PlayerApi {
   errorText: string | null;
 }
 const Ctx = createContext<PlayerApi | null>(null);
+const toAr = (n: number) => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+export const lockTitle = (it: PlayItem) => it.kind === 'basmala' ? 'البسملة' : `سورة ${surahName(it.surah)} — آية ${toAr(it.ayah)}`;
 
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const player = useRef<AudioPlayer | null>(null);
@@ -33,9 +39,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const label = useRef('');
   const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const background = useStore().prefs.backgroundPlay !== false;
+  const bg = useRef(background);
+  bg.current = background;
   useEffect(() => {
-    void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: false, interruptionMode: 'doNotMix', allowsRecording: false }).catch(() => undefined);
-  }, []);
+    void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: background, interruptionMode: 'doNotMix', allowsRecording: false }).catch(() => undefined);
+  }, [background]);
 
   // A separate native player per occurrence (including repetitions and retries). Stale events from
   // a previous source cannot start or finish the next ayah. Release each retired player.
@@ -47,6 +56,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     try { p = createAudioPlayer({ uri: it.url }, { updateInterval: 250 }); }
     catch (e) { dispatch({ type: 'failed', message: String(e), generation }); return; }
     player.current = p;
+    // Android needs the lock-screen media session for sustained background playback (each ayah is a new player).
+    if (bg.current) { try { p.setActiveForLockScreen(true, { title: lockTitle(it), artist: label.current || 'رفيق', albumTitle: 'رفيق' }, { showSeekForward: false, showSeekBackward: false }); } catch { /* not available in this build */ } }
     const sub = p.addListener('playbackStatusUpdate', status => {
       if (player.current !== p) return;
       if (status.playing) dispatch({ type: 'started', generation });
@@ -56,6 +67,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     return () => {
       player.current = null;
       sub.remove();
+      try { p.setActiveForLockScreen(false); } catch { /* released */ }
       try { p.pause(); } catch { /* released */ }
       try { p.remove(); } catch { /* released */ }
     };
@@ -76,9 +88,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [state.status, state.generation]);
 
   useEffect(() => {
-    const sub = AppState.addEventListener('change', s => { if (s !== 'active') dispatch({ type: 'interrupted' }); });
+    const sub = AppState.addEventListener('change', s => { if (s !== 'active' && !background) dispatch({ type: 'interrupted' }); });
     return () => sub.remove();
-  }, []);
+  }, [background]);
 
   const api: PlayerApi = {
     state, item: state.status === 'playing' ? currentItem(state) : null, label: label.current,

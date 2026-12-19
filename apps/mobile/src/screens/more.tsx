@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { doc, getDoc, setDoc } from '@react-native-firebase/firestore';
-import { AUDIO_HOST_CREDIT, learnerVisibleLessons, reciterById, TAJWEED_LESSONS } from '@rafiq/core';
+import { AUDIO_HOST_CREDIT, DEFAULT_REMINDER, type ReminderPrefs, learnerVisibleLessons, reciterById, TAJWEED_LESSONS } from '@rafiq/core';
 import { sourcesInfo } from '@rafiq/quran-text';
 import { useAudioPlayer } from 'expo-audio';
 import { colors } from '../theme';
@@ -12,8 +12,9 @@ import { surahName } from '../quran';
 import { arNum, Back, Body, Btn, Card, Field, Muted, Notice, Pill, Row, Title, Toggle } from '../ui';
 import { GoalEditor, InventoryScreen, ReciterList } from './goal';
 import { CoverageScreen } from './coverage';
+import { requestReminderPermission } from '../reminders';
 
-export type Sub = null | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
+export type Sub = null | 'listening' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
 
 /** The open sub-screen is kept by the Shell, so a reload (e.g. after signing in) returns to the same place. */
 export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s: Sub) => void; scrollToTop?: () => void }) {
@@ -22,6 +23,7 @@ export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s:
   if (sub === 'goal') return <GoalEditor back={back} />;
   if (sub === 'inventory') return <CoverageScreen key={st.uid} back={back} scrollToTop={scrollToTop} />;
   if (sub === 'legacy-inventory' && st.snap?.plan && !st.snap.exactLedger) return <InventoryScreen back={back} />;
+  if (sub === 'listening') return <ListeningSettings back={back} />;
   if (sub === 'reciter') return <><Back onPress={back} /><Card title="القارئ"><ReciterList /></Card></>;
   if (sub === 'account') return <AccountScreen back={back} />;
   if (sub === 'recordings') return <RecordingsScreen back={back} />;
@@ -36,6 +38,7 @@ export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s:
   return <Card>
     {item('account', st.account.kind === 'account' ? 'حسابي والمزامنة' : 'احفظ تقدّمك في حساب', st.account.kind === 'account' ? (st.account.email ?? '') : 'اختياري — للمزامنة مع الويب وعدم فقدان التقدّم')}
     {item('reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`)}
+    {item('listening', 'التذكير اليومي والاستماع', st.prefs.reminder?.enabled ? 'التذكير مفعّل' : 'تذكير بالورد، والتلاوة مع قفل الشاشة')}
     {item('goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ')}
     {item('inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك')}
     {st.snap?.plan && !st.snap.exactLedger && item('legacy-inventory', 'محفوظ الصفحات (سابقًا)', 'إضافة صفحات إلى المراجعة وفق الخطة الحالية')}
@@ -249,4 +252,38 @@ export function ImportOfferCard() {
       <Btn testID="import-decline" kind="ghost" title="احتفظ به على الجهاز فقط" disabled={st.importing} onPress={st.declineImport} />
     </Row>
   </Card>;
+}
+
+const REMINDER_TIMES: [number, number][] = [[5, 30], [7, 0], [13, 0], [17, 0], [20, 0], [21, 30]];
+/** 0.6 (from v0.4): background listening and an optional local daily reminder. */
+function ListeningSettings({ back }: { back: () => void }) {
+  const st = useStore();
+  const r = st.prefs.reminder ?? DEFAULT_REMINDER;
+  const [msg, setMsg] = React.useState<string | null>(null);
+  const setReminder = (p: Partial<ReminderPrefs>) => st.setPrefs({ reminder: { ...r, ...p } });
+  const time = (h: number, m: number) => `${arNum(h > 12 ? h - 12 : h)}:${m ? arNum(m) : '٠٠'} ${h < 12 ? 'صباحًا' : 'مساءً'}`;
+  return <>
+    <Back onPress={back} />
+    <Card title="الاستماع">
+      <Row><Toggle testID="bg-play" title="متابعة التلاوة مع قفل الشاشة" selected={st.prefs.backgroundPlay !== false} onPress={() => void st.setPrefs({ backgroundPlay: st.prefs.backgroundPlay === false })} /></Row>
+      <Muted>عند التشغيل تظهر أزرار التشغيل والإيقاف على شاشة القفل. التسجيل لا يعمل في الخلفية أبدًا.</Muted>
+    </Card>
+    <Card title="تذكير يومي (اختياري)">
+      <Row><Toggle testID="reminder-toggle" title={r.enabled ? 'التذكير مفعّل' : 'التذكير متوقف'} selected={r.enabled} onPress={async () => {
+        setMsg(null);
+        if (r.enabled) { await setReminder({ enabled: false }); return; }
+        const denied = 'لم يُسمح بالإشعارات. يمكنك السماح بها من إعدادات الهاتف ← التطبيقات ← رفيق ← الإشعارات، ثم المحاولة مجددًا.';
+        try {
+          const p = await requestReminderPermission();
+          if (p === 'granted') await setReminder({ enabled: true });
+          else setMsg(denied);
+        } catch (e) { console.warn('[reminders] permission request failed', String(e)); setMsg(denied); }
+      }} /></Row>
+      {r.enabled && <><Muted>وقت التذكير:</Muted><Row>
+        {REMINDER_TIMES.map(([h, m]) => <Toggle key={`${h}-${m}`} testID={`reminder-${h}-${m}`} title={time(h, m)} selected={r.hour === h && r.minute === m} onPress={() => void setReminder({ hour: h, minute: m })} />)}
+      </Row></>}
+      <Muted>تذكير واحد في اليوم (في أيام الحفظ فقط إن ضبطت هدفًا). يعمل من هاتفك دون أي خادم ولا يُرسل شيئًا.</Muted>
+      {msg && <Notice tone="error">{msg}</Notice>}
+    </Card>
+  </>;
 }
