@@ -13,7 +13,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const audio = useRef<HTMLAudioElement | null>(null);
   const [state, dispatch] = useReducer(queueReducer, undefined, initialQueue);
   const [label, setLabel] = useState('');
-  const { canListen } = useStore();
+  const { canListen, prefs } = useStore();
+  const rate = useRef(1);
+  rate.current = [0.75, 1, 1.25].includes(prefs.rate) ? prefs.rate : 1;
   useEffect(() => { if (!canListen) { audio.current?.pause(); dispatch({ type: 'stop' }); } }, [canListen]);
   const timer = useRef<number | null>(null);
 
@@ -29,7 +31,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const it = currentItem(state);
     if (state.status !== 'loading' || !it) return;
     const generation = state.generation;
-    const a = new Audio(); a.preload = 'auto'; audio.current = a;
+    const a = new Audio(); a.preload = 'auto'; a.playbackRate = rate.current; a.defaultPlaybackRate = rate.current; audio.current = a;
     const started = () => dispatch({ type: 'started', generation });
     const ended = () => dispatch({ type: 'finished', generation });
     const failed = () => dispatch({ type: 'failed', generation, message: navigator.onLine ? 'media error' : 'offline' });

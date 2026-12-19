@@ -13,6 +13,7 @@ export default defineConfig({
       'react-native': stub,
       '@react-native-firebase/firestore': stub,
       'expo-audio': stub,
+      'expo-notifications': stub,
     },
   },
   test: { include: ['test/**/*.test.tsx'], environment: 'node' },

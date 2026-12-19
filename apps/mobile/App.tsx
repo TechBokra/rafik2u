@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { configureAudioRelease, localToday } from '@rafiq/core';
+import { configureAudioRelease, localToday, type SurahAyahRange } from '@rafiq/core';
 import { loadQuran, type QuranData } from '@rafiq/quran-text';
 import quranData from '@rafiq/quran-text/data';
 import { colors } from './src/theme';
@@ -37,6 +37,23 @@ function Shell() {
   const [inSession, setInSession] = useState(false);
   const [extraSession,setExtraSession]=useState(false);
   const scroll = useRef<ScrollView>(null);
+  // RAFIQ-18 (Omar 0.5 review): with Android 15+ edge-to-edge the window no longer resizes for the keyboard, so the
+  // keyboard covered the answer field. Give the content room under the keyboard and scroll the focused field into view.
+  const scrollY = useRef(0);
+  const [keyboardH, setKeyboardH] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', e => {
+      const kbTop = e.endCoordinates.screenY;
+      setKeyboardH(e.endCoordinates.height);
+      const input = TextInput.State.currentlyFocusedInput?.() as unknown as { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null;
+      input?.measureInWindow?.((_x, y, _w, h) => {
+        const overlap = y + h + 24 - kbTop;
+        if (overlap > 0) requestAnimationFrame(() => scroll.current?.scrollTo({ y: scrollY.current + overlap, animated: true }));
+      });
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardH(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const [day, setDay] = useState(localToday);
   const lastDay = useRef(day);
   useEffect(() => {
@@ -62,7 +79,8 @@ function Shell() {
     const n = navT0.current; if (!n) return; navT0.current = null;
     requestAnimationFrame(() => requestAnimationFrame(() => console.log(`[nav] ${n.to} ${Date.now() - n.t} ms`)));
   }, [tab, inSession, moreSub]);
-  const go = (t: Tab) => { mark(t); setTab(t); if (t !== 'today') setInSession(false); if (t === 'more') setMoreSub(null); };
+  const [quizPreset, setQuizPreset] = useState<SurahAyahRange | null>(null);
+  const go = (t: Tab) => { mark(t); setTab(t); setQuizPreset(null); if (t !== 'today') setInSession(false); if (t === 'more') setMoreSub(null); };
   const openPage = (p: number) => { void st.setPrefs({ lastPage: p }); go('mushaf'); };
 
   const hasPlan = !!st.snap?.plan;
@@ -75,11 +93,11 @@ function Shell() {
   else if (tab === 'mushaf') body = <MushafScreen />;
   else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgressScreen day={day} openInventory={()=>go('hifz')} />;
   else if (tab === 'progress') body = <ProgressScreen openPage={openPage} startReview={() => { go('today'); mark('session'); setExtraSession(false); setInSession(true); }} />;
-  else if (tab === 'quiz') body = <QuizScreen key={st.uid} inventory={()=>go('hifz')} />;
+  else if (tab === 'quiz') body = <QuizScreen key={st.uid+(quizPreset?`-${quizPreset.surah}-${quizPreset.from}`:'')} preset={quizPreset} inventory={()=>go('hifz')} />;
   else if (tab === 'hifz') body = <CoverageScreen key={st.uid} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} goal={()=>{go('more');setMoreSub('goal');}} />;
   else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} />;
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<SessionScreen initialExtra={extraSession} onSaved={()=>scroll.current?.scrollTo({y:0,animated:true})} close={()=>setInSession(false)}/>:<><TodayHome openProgress={()=>go('progress')} start={extra=>{mark(extra?'session-extra':'session');setExtraSession(!!extra);setInSession(true);}}/><ExactWardSwitchScreen/></>;
-  else body = <ExactWardScreen key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} />;
+  else body = <ExactWardScreen key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset(s);}} />;
   const showTabs = loaded && !st.loadError && (hasPlan || freeMode);
   // Screen transitions including completion of onboarding need a fresh scroll offset.
   const scrollKey = showTabs ? `${st.uid}-${tab}-${inSession}-${moreSub ?? ''}` : `${st.uid}-onboarding-${accountFirst}`;
@@ -96,7 +114,8 @@ function Shell() {
     {player.state.status !== 'idle' && player.state.status !== 'ended' && tab !== 'mushaf' && !inSession && <Pressable onPress={player.toggle} style={st_.mini}>
       <Text style={{ color: colors.green, fontWeight: '700' }}>{player.state.status === 'playing' ? '❚❚' : '▶'}  {player.label}</Text>
     </Pressable>}
-    <ScrollView ref={scroll} key={scrollKey} style={{flex:1}} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled"
+    <ScrollView ref={scroll} key={scrollKey} style={{flex:1}} contentContainerStyle={[st_.content, keyboardH ? { paddingBottom: 36 + keyboardH } : null]} keyboardShouldPersistTaps="handled"
+      onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await st.reload(); setRefreshing(false); }} />}>
       {loaded && !st.loadError && <ImportOfferCard />}
       {body}

@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
+  HIDE_LEVEL_AR,
+  maskAyahWords,
   ayahRangeFromSurah, exactCoverage, ledgerEvidence, unionAyahRanges, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, type AyahIdRange, type SurahAyahRange,
   attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildExtraMemorizationTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
   learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
@@ -22,7 +24,7 @@ const Bar = ({ v }: { v: number }) => <div className="rq-bar" role="progressbar"
 const Msg = ({ m }: { m: { ok: boolean; t: string } | null }) => (m ? <p className={m.ok ? 'rq-success' : 'rq-error'} role="status">{m.t}</p> : null);
 
 // ─────────────── Passage + listening ───────────────
-export function Passage({ surah, from, to, hidden, onAyah }: { surah: number; from: number; to: number; hidden?: boolean; onAyah?: (a: number) => void }) {
+export function Passage({ surah, from, to, hidden, onAyah, hideLevel = 0 }: { surah: number; from: number; to: number; hidden?: boolean; onAyah?: (a: number) => void; hideLevel?: number }) {
   const p = usePlayer();
   const on = p.item && (p.state.status === 'playing' || p.state.status === 'loading') ? p.item : null;
   if (hidden) return <div className="rq-passage rq-passage--hidden">النص مخفي — تلُ من حفظك ﴿{arNum(from)}–{arNum(to)}﴾</div>;
@@ -30,7 +32,7 @@ export function Passage({ surah, from, to, hidden, onAyah }: { surah: number; fr
   return <div className="rq-passage" lang="ar">
     {from === 1 && surah !== 1 && surah !== 9 && <div className="rq-passage__basmala">{toDisplayText(getAyah(1, 1).text)}</div>}
     {items.map(a => <span key={a} className={`ayah${on && on.kind === 'ayah' && on.surah === surah && on.ayah === a ? ' on' : ''}`} onClick={onAyah ? () => onAyah(a) : undefined} role={onAyah?'button':undefined} tabIndex={onAyah?0:undefined} aria-label={onAyah?'اختيار الآية '+arNum(a):undefined} onKeyDown={onAyah?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onAyah(a);}}:undefined} style={onAyah?{cursor:'pointer'}:undefined}>
-      {toDisplayText(getAyah(surah, a).text)}<span className="no">﴿{arNum(a)}﴾</span>
+      {hideLevel > 0 ? maskAyahWords(getAyah(surah, a).text, hideLevel).map(w => w.hidden ? '﹏﹏' : toDisplayText(w.text)).join(' ') : toDisplayText(getAyah(surah, a).text)}<span className="no">﴿{arNum(a)}﴾</span>
     </span>)}
   </div>;
 }
@@ -50,6 +52,8 @@ export function Listen({ surah, from, to, compact }: { surah: number; from: numb
       {!compact && <>
         <span className="rq-small">تكرار كل آية:</span>
         <div className="rq-seg">{[1, 3, 5, 7, 10].map(n => <button key={n} aria-pressed={st.prefs.repeatEach === n} onClick={() => st.setPrefs({ repeatEach: n })}>{arNum(n)}×</button>)}</div>
+        <span className="rq-small">سرعة التلاوة:</span>
+        <div className="rq-seg">{[0.75, 1, 1.25].map(n => <button key={n} aria-pressed={(st.prefs.rate ?? 1) === n} onClick={() => st.setPrefs({ rate: n })}>{n === 1 ? 'عادية' : n < 1 ? 'أبطأ' : 'أسرع'}</button>)}</div>
         <span className="rq-small">تكرار المقطع:</span>
         <div className="rq-seg">{[1, 2, 3].map(n => <button key={n} aria-pressed={st.prefs.repeatRange === n} onClick={() => st.setPrefs({ repeatRange: n })}>{arNum(n)}×</button>)}</div>
       </>}
@@ -415,7 +419,7 @@ export function Coverage({ goal }: { goal?: () => void } = {}) {
   const [draft,setDraft]=useState<AyahIdRange[]>([]);
   const [picker,setPicker]=useState(false),[pickEnd,setPickEnd]=useState(false),[preview,setPreview]=useState(1),[showDraft,setShowDraft]=useState(false);
   const [busy,setBusy]=useState(false),[msg,setMsg]=useState<{ok:boolean;t:string}|null>(null);
-  const [practice,setPractice]=useState<SurahAyahRange|null>(null),[hidden,setHidden]=useState(true),[revealed,setRevealed]=useState(0);
+  const [practice,setPractice]=useState<SurahAyahRange|null>(null),[hidden,setHidden]=useState(true),[revealed,setRevealed]=useState(0),[showSaved,setShowSaved]=useState(false),[level,setLevel]=useState(0);
   const saved=useMemo(()=>st.snap?unionAyahRanges(exactCoverage(st.snap).all,st.snap.exactLedger?ledgerEvidence(st.snap.exactLedger,localToday()).learned:[]):[],[st.snap]);
   const allSavedSegments=rangesToSurahSegments(saved);
   const savedSegments=allSavedSegments.filter(x=>x.surah===surah);
@@ -432,9 +436,10 @@ export function Coverage({ goal }: { goal?: () => void } = {}) {
     <button className="rq-btn rq-btn--ghost" onClick={endPractice}>→ محفوظي</button>
     <Card title={'تسميع ذاتي — '+surahName(practice.surah)+' '+arNum(practice.from)+'–'+arNum(practiceTo)}>
       <p>تلُ من حفظك. اكشف آية واحدة عند الحاجة أو أظهر المقطع كاملًا للمقارنة. هذا تدريب حر لا يُحتسب ضمن الورد.</p>
-      {hidden&&revealed>0?<><Passage surah={practice.surah} from={practice.from} to={practice.from+revealed-1}/><p className="rq-muted">باقي المقطع مخفي: {arNum(practice.from+revealed)}–{arNum(practiceTo)}</p></>:<Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden}/>}
+      {hidden&&revealed>0?<><Passage surah={practice.surah} from={practice.from} to={practice.from+revealed-1}/><p className="rq-muted">باقي المقطع مخفي: {arNum(practice.from+revealed)}–{arNum(practiceTo)}</p></>:<Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden} hideLevel={level}/>}
+      {!hidden&&<><p className="rq-muted">إخفاء تدريجي: {HIDE_LEVEL_AR[level]}</p><div className="rq-row"><button className="rq-btn" data-testid="hide-more" disabled={level>=4} onClick={()=>setLevel(v=>Math.min(4,v+1))}>أخفِ كلمات أكثر</button><button className="rq-btn" data-testid="hide-less" disabled={level<=0} onClick={()=>setLevel(v=>Math.max(0,v-1))}>أظهر كلمات أكثر</button></div></>}
       <div className="rq-row">{hidden&&revealed<practiceTo-practice.from&&<button className="rq-btn" data-testid="coverage-reveal-next" onClick={()=>setRevealed(v=>v+1)}>اكشف الآية التالية</button>}
-        <button className="rq-btn" onClick={()=>{setHidden(v=>!v);setRevealed(0);}}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button></div>
+        <button className="rq-btn" onClick={()=>{setHidden(v=>!v);setRevealed(0);setLevel(0);}}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button></div>
       <WebRecorder key={practice.surah+'-'+practice.from} tag={practice.surah+'-'+practice.from+'-'+practiceTo} beforeRecord={()=>player.stop()} />
       <Listen surah={practice.surah} from={practice.from} to={practiceTo} compact />
       {practiceTo<practice.to&&<button className="rq-btn rq-btn--primary" onClick={()=>startPractice({...practice,from:practiceTo+1})}>المقطع التالي</button>}
@@ -442,11 +447,18 @@ export function Coverage({ goal }: { goal?: () => void } = {}) {
     </Card>
   </>;
   return <>
-    <Card title="محفوظي" aside={<Pill>تصريح ذاتي</Pill>}>
+    <Card title="سمّع من محفوظك">
       <h3>{arNum(countAyahRanges(saved))} من {arNum(TOTAL_AYAH_IDS)} آية</h3>
-      <p className="rq-muted">حدّد ما تحفظه، أو اتركه لوقت آخر. تحديد المحفوظ لا يعني تقييم الإتقان.</p>
-      {allSavedSegments.length>0&&<button className="rq-btn rq-btn--primary" data-testid="coverage-practice" disabled={busy} onClick={()=>startPractice(savedSegments[0]??allSavedSegments[0])}>ابدأ التسميع من محفوظك</button>}
-      <button className="rq-btn rq-btn--primary" data-testid="coverage-full-quran" disabled={busy} onClick={()=>add({fromId:1,toId:TOTAL_AYAH_IDS})}>القرآن كاملًا</button>
+      {allSavedSegments.length===0?<p className="rq-muted">أضف محفوظك أولًا من البطاقة التالية، ثم ستجد هنا مقاطعك جاهزة للتسميع والمصحف مخفي.</p>:<>
+        <p className="rq-muted">اختر مقطعًا: يُخفى النص فتتلو من حفظك، ويمكنك كشف آية واحدة أو تسجيل تلاوتك.</p>
+        <button className="rq-btn rq-btn--primary" data-testid="coverage-practice" disabled={busy} onClick={()=>startPractice(savedSegments[0]??allSavedSegments[0])}>ابدأ التسميع من محفوظك</button>
+        {allSavedSegments.slice(0,showSaved?allSavedSegments.length:6).map(x=><div className="rq-row" key={x.surah+'-'+x.from}><span>{surahName(x.surah)} {arNum(x.from)}–{arNum(x.to)}</span><button className="rq-btn" data-testid={'coverage-recite-'+x.surah+'-'+x.from} onClick={()=>startPractice(x)}>سمّع</button></div>)}
+        {allSavedSegments.length>6&&<button className="rq-btn rq-btn--ghost" onClick={()=>setShowSaved(v=>!v)}>{showSaved?'عرض أقل':'عرض كل المقاطع ('+arNum(allSavedSegments.length)+')'}</button>}
+      </>}
+    </Card>
+    <Card title="أضف إلى محفوظك" aside={<Pill>تصريح ذاتي</Pill>}>
+      <p className="rq-muted">١) اختر السورة ٢) اكتب من آية وإلى آية ٣) اضغط «أضف المقطع» ٤) اضغط «تأكيد». يمكنك إضافة أكثر من مقطع منفصل من السورة نفسها (مثل ١–٥ ثم ١٧–٢٤) قبل التأكيد. تحديد المحفوظ لا يعني تقييم الإتقان.</p>
+      <button className="rq-btn" data-testid="coverage-full-quran" disabled={busy} onClick={()=>add({fromId:1,toId:TOTAL_AYAH_IDS})}>أحفظ القرآن كاملًا</button>
       {!fullDraft && <>
       <label>السورة<select aria-label="السورة" value={surah} disabled={busy} onChange={e=>{const n=Number(e.target.value);player.stop();setPractice(null);setSurah(n);setFrom('1');setTo(String(SURAH_AYAH_COUNTS[n-1]));setPicker(false);setPreview(1);setPickEnd(false);}}>{surahs().map(x=><option key={x.n} value={x.n}>{arNum(x.n)}. {x.name}</option>)}</select></label>
       <button className="rq-btn" data-testid="coverage-whole-surah" disabled={busy} onClick={()=>add(ayahRangeFromSurah({surah,from:1,to:max}))}>السورة كاملة</button>
@@ -461,12 +473,12 @@ export function Coverage({ goal }: { goal?: () => void } = {}) {
           <button className="rq-btn" disabled={preview+4>=max} onClick={()=>setPreview(v=>v+5)}>الآيات التالية</button></div>
         <p>المقطع المحدد: {arNum(from)}–{arNum(to)}</p>
       </>}
-      <button className="rq-btn" data-testid="coverage-add-range" disabled={busy||!range} onClick={()=>{if(range)add(range);}}>أضف المقطع إلى الاختيار</button>
+      <button className="rq-btn rq-btn--primary" data-testid="coverage-add-range" disabled={busy||!range} onClick={()=>{if(range)add(range);}}>أضف المقطع</button>
       </>}
       <p>الاختيار: {arNum(countAyahRanges(draft))} آية · الجديدة: {arNum(newlyAdded)} آية</p>
       {fullDraft?<p><strong>القرآن كاملًا — جاهز للتأكيد</strong></p>:draftSegments.slice(0,showDraft?draftSegments.length:8).map(x=><div className="rq-row" key={x.surah+'-'+x.from}><span>{surahName(x.surah)} {arNum(x.from)}–{arNum(x.to)}</span><button className="rq-btn rq-btn--ghost" disabled={busy} onClick={()=>setDraft(d=>subtractAyahRanges(d,[ayahRangeFromSurah(x)]))}>إزالة من الاختيار</button></div>)}
       {draftSegments.length>8&&<button className="rq-btn rq-btn--ghost" onClick={()=>setShowDraft(v=>!v)}>{showDraft?'عرض أقل':'عرض بقية الاختيار'}</button>}
-      {draftCount>0&&newlyAdded===0&&<p className="rq-note">هذا المقطع موجود بالفعل في محفوظك.</p>}
+      {draftCount>0&&newlyAdded===0&&<p className="rq-note">هذا المقطع موجود بالفعل في محفوظك؛ لن يتكرر ولن يزيد العدد.</p>}
       <Msg m={msg}/>
       <div className="rq-row"><button className="rq-btn rq-btn--ghost" disabled={busy||!draft.length} onClick={()=>setDraft([])}>مسح الاختيار</button>
         <button className="rq-btn rq-btn--primary" data-testid="coverage-save" disabled={busy||st.stale||!newlyAdded||!st.repo.declareMemorized} onClick={async()=>{
@@ -476,9 +488,6 @@ export function Coverage({ goal }: { goal?: () => void } = {}) {
           catch(e){setMsg({ok:false,t:errorAr(e)});}finally{setBusy(false);}
         }}>{busy?'جارٍ الحفظ…':'تأكيد إضافة '+arNum(newlyAdded)+' آية'}</button></div>
       <p className="rq-small">يُستخدم المحفوظ المحدد والحفظ المسجّل لإعداد الورد اليومي دون تكرار.</p>
-    </Card>
-    <Card title={'المحفوظ من '+surahName(surah)}>
-      {savedSegments.length===0?<p className="rq-muted">لم تحدّد محفوظًا من هذه السورة بعد.</p>:savedSegments.map(x=><div className="rq-row" key={x.from}><span>{arNum(x.from)}–{arNum(x.to)}</span><button className="rq-btn" onClick={()=>startPractice(x)}>راجع بنفسك</button></div>)}
     </Card>
     {goal&&<Card title="هدف الحفظ"><p>اختياري — يمكنك الحفظ الجديد أو المراجعة فقط.</p><button className="rq-btn rq-btn--primary" onClick={goal}>ضبط هدف الحفظ</button></Card>}
   </>;

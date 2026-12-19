@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { exactCoverage, ledgerEvidence, localToday, unionAyahRanges, ayahRangeFromSurah, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, SURAH_AYAH_COUNTS, type AyahIdRange, type SurahAyahRange } from '@rafiq/core';
+import {
+  HIDE_LEVEL_AR, exactCoverage, ledgerEvidence, localToday, unionAyahRanges, ayahRangeFromSurah, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, SURAH_AYAH_COUNTS, type AyahIdRange, type SurahAyahRange } from '@rafiq/core';
 import { surahs } from '@rafiq/quran-text';
 import { useStore, authErrorAr } from '../store';
 import { usePlayer } from '../audio';
@@ -14,10 +15,10 @@ export function CoverageScreen({ back, goal, scrollToTop }: { back?: () => void;
   const [surah, setSurah] = useState(114), [query, setQuery] = useState(''), [all, setAll] = useState(false);
   const [from, setFrom] = useState('1'), [to, setTo] = useState('6');
   const [picker, setPicker] = useState(false), [pickEnd, setPickEnd] = useState(false), [preview, setPreview] = useState(1);
-  const [showDraft, setShowDraft] = useState(false), [choiceLimit,setChoiceLimit] = useState(12);
+  const [showDraft, setShowDraft] = useState(false), [choiceLimit,setChoiceLimit] = useState(12), [showSaved, setShowSaved] = useState(false);
   const [draft, setDraft] = useState<AyahIdRange[]>([]);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ok:boolean;t:string}|null>(null);
-  const [practice, setPractice] = useState<SurahAyahRange|null>(null), [hidden, setHidden] = useState(true), [revealed, setRevealed] = useState(0);
+  const [practice, setPractice] = useState<SurahAyahRange|null>(null), [hidden, setHidden] = useState(true), [revealed, setRevealed] = useState(0), [level, setLevel] = useState(0);
   const saved=useMemo(()=>st.snap?unionAyahRanges(exactCoverage(st.snap).all,st.snap.exactLedger?ledgerEvidence(st.snap.exactLedger,localToday()).learned:[]):[],[st.snap]);
   const allSavedSegments = rangesToSurahSegments(saved);
   const savedSegments = allSavedSegments.filter(x=>x.surah===surah);
@@ -41,9 +42,12 @@ export function CoverageScreen({ back, goal, scrollToTop }: { back?: () => void;
       {hidden && revealed > 0 ? <>
         <Passage surah={practice.surah} from={practice.from} to={practice.from+revealed-1} playing={player.item} />
         <Muted>باقي المقطع مخفي: {arNum(practice.from+revealed)}–{arNum(practiceTo)}</Muted>
-      </> : <Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden} playing={player.item} />}
+      </> : <Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden} hideLevel={level} playing={player.item} />}
+      {!hidden && <><Muted>إخفاء تدريجي: {HIDE_LEVEL_AR[level]}</Muted><Row>
+        <Btn testID="hide-more" small title="أخفِ كلمات أكثر" disabled={level>=4} onPress={()=>setLevel(v=>Math.min(4,v+1))} />
+        <Btn testID="hide-less" small title="أظهر كلمات أكثر" disabled={level<=0} onPress={()=>setLevel(v=>Math.max(0,v-1))} /></Row></>}
       <Row>{hidden && revealed < practiceTo-practice.from && <Btn testID="coverage-reveal-next" title="اكشف الآية التالية" onPress={()=>setRevealed(v=>v+1)} />}
-        <Btn title={hidden?'أظهر الآيات':'أخفِ الآيات'} onPress={()=>{setHidden(v=>!v);setRevealed(0);}} /></Row>
+        <Btn title={hidden?'أظهر الآيات':'أخفِ الآيات'} onPress={()=>{setHidden(v=>!v);setRevealed(0);setLevel(0);}} /></Row>
       <RecordPanel key={practice.surah+'-'+practice.from} tag={practice.surah+'-'+practice.from+'-'+practiceTo} beforeRecord={()=>player.stop()} />
       <ListenControls surah={practice.surah} from={practice.from} to={practiceTo} compact />
       {practiceTo<practice.to && <Btn kind="primary" title="المقطع التالي" onPress={()=>startPractice({...practice,from:practiceTo+1})} />}
@@ -52,11 +56,17 @@ export function CoverageScreen({ back, goal, scrollToTop }: { back?: () => void;
   </>;
   return <>
     {back && <Back onPress={()=>{player.stop();back();}} />}
-    <Card title="محفوظي" aside={<Pill label="تصريح ذاتي" />}>
-      <Body bold>{arNum(countAyahRanges(saved))} من {arNum(TOTAL_AYAH_IDS)} آية</Body>
-      <Muted>حدّد ما تحفظه، أو اتركه لوقت آخر. تحديد المحفوظ لا يعني تقييم الإتقان.</Muted>
-      {allSavedSegments.length>0 && <Btn testID="coverage-practice" kind="primary" title="ابدأ التسميع من محفوظك" disabled={busy} onPress={()=>startPractice(savedSegments[0]??allSavedSegments[0])} />}
-      <Btn testID="coverage-full-quran" kind="primary" title="القرآن كاملًا" disabled={busy} onPress={()=>add({fromId:1,toId:TOTAL_AYAH_IDS})} />
+    <Card title="سمّع من محفوظك" aside={<Pill label={arNum(countAyahRanges(saved))+' آية'} />}>
+      {allSavedSegments.length===0 ? <Muted>أضف محفوظك أولًا من البطاقة التالية، ثم ستجد هنا مقاطعك جاهزة للتسميع والمصحف مخفي.</Muted> : <>
+        <Muted>اختر مقطعًا: يُخفى النص فتتلو من حفظك، ويمكنك كشف آية واحدة أو تسجيل تلاوتك.</Muted>
+        <Btn testID="coverage-practice" kind="primary" title="ابدأ التسميع من محفوظك" disabled={busy} onPress={()=>startPractice(savedSegments[0]??allSavedSegments[0])} />
+        {allSavedSegments.slice(0,showSaved?allSavedSegments.length:6).map(x=><Row key={x.surah+'-'+x.from}><Body>{surahs()[x.surah-1].name} {arNum(x.from)}–{arNum(x.to)}</Body><Btn small testID={'coverage-recite-'+x.surah+'-'+x.from} title="سمّع" onPress={()=>startPractice(x)} /></Row>)}
+        {allSavedSegments.length>6 && <Btn small kind="ghost" title={showSaved?'عرض أقل':'عرض كل المقاطع ('+arNum(allSavedSegments.length)+')'} onPress={()=>setShowSaved(v=>!v)} />}
+      </>}
+    </Card>
+    <Card title="أضف إلى محفوظك" aside={<Pill label="تصريح ذاتي" />}>
+      <Muted>١) اختر السورة  ٢) اكتب من آية وإلى آية  ٣) اضغط «أضف المقطع»  ٤) اضغط «تأكيد». يمكنك إضافة أكثر من مقطع منفصل من السورة نفسها (مثل ١–٥ ثم ١٧–٢٤) قبل التأكيد. تحديد المحفوظ لا يعني تقييم الإتقان.</Muted>
+      <Btn testID="coverage-full-quran" title="أحفظ القرآن كاملًا" disabled={busy} onPress={()=>add({fromId:1,toId:TOTAL_AYAH_IDS})} />
       {!fullDraft && <>
       <Body bold>{selected.name} · {arNum(max)} آية</Body>
       <Row><Btn testID="coverage-whole-surah" title="السورة كاملة" disabled={busy} onPress={()=>add(ayahRangeFromSurah({surah,from:1,to:max}))} />
@@ -79,12 +89,12 @@ export function CoverageScreen({ back, goal, scrollToTop }: { back?: () => void;
           <Btn small title="الآيات التالية" disabled={preview+4>=max} onPress={()=>setPreview(v=>v+5)} /></Row>
         <Muted>المقطع المحدد: {arNum(from)}–{arNum(to)}</Muted>
       </>}
-      <Btn title="أضف المقطع إلى الاختيار" disabled={busy||!range} testID="coverage-add-range" onPress={()=>{if(range)add(range);}} />
+      <Btn kind="primary" title="أضف المقطع" disabled={busy||!range} testID="coverage-add-range" onPress={()=>{if(range)add(range);}} />
       </>}
       <Body>الاختيار: {arNum(countAyahRanges(draft))} آية · الجديدة: {arNum(newlyAdded)} آية</Body>
       {fullDraft ? <Body bold>القرآن كاملًا — جاهز للتأكيد</Body> : draftSegments.slice(0,showDraft?draftSegments.length:8).map(x=><Row key={x.surah+'-'+x.from}><Body>{surahs()[x.surah-1].name} {arNum(x.from)}–{arNum(x.to)}</Body><Btn small kind="ghost" title="إزالة من الاختيار" disabled={busy} onPress={()=>setDraft(d=>subtractAyahRanges(d,[ayahRangeFromSurah(x)]))} /></Row>)}
       {draftSegments.length>8 && <Btn small kind="ghost" title={showDraft?'عرض أقل':'عرض بقية الاختيار'} onPress={()=>setShowDraft(v=>!v)} />}
-      {draftCount>0 && newlyAdded===0 && <Notice>هذا المقطع موجود بالفعل في محفوظك.</Notice>}
+      {draftCount>0 && newlyAdded===0 && <Notice>هذا المقطع موجود بالفعل في محفوظك؛ لن يتكرر ولن يزيد العدد.</Notice>}
       {msg && <Notice tone={msg.ok?'ok':'error'}>{msg.t}</Notice>}
       <Row><Btn title="مسح الاختيار" kind="ghost" disabled={busy||!draft.length} onPress={()=>setDraft([])} />
         <Btn testID="coverage-save" kind="primary" title={busy?'جارٍ الحفظ…':'تأكيد إضافة '+arNum(newlyAdded)+' آية'} disabled={busy||st.stale||!newlyAdded||!st.repo.declareMemorized} onPress={async()=>{
@@ -94,9 +104,6 @@ export function CoverageScreen({ back, goal, scrollToTop }: { back?: () => void;
           catch(e){setMsg({ok:false,t:authErrorAr(e)});}finally{setBusy(false);}
         }} /></Row>
       <Muted>يُستخدم المحفوظ المحدد والحفظ المسجّل لإعداد الورد اليومي دون تكرار.</Muted>
-    </Card>
-    <Card title={'المحفوظ من '+selected.name}>
-      {savedSegments.length===0?<Muted>لم تحدّد محفوظًا من هذه السورة بعد.</Muted>:savedSegments.map(x=><Row key={x.from}><Body>{arNum(x.from)}–{arNum(x.to)}</Body><Btn small title="راجع بنفسك" onPress={()=>startPractice(x)} /></Row>)}
     </Card>
     {goal && <Card title="هدف الحفظ"><Muted>اختياري — يمكنك الحفظ الجديد أو المراجعة فقط.</Muted><Btn kind="primary" title="ضبط هدف الحفظ" onPress={goal} /></Card>}
   </>;

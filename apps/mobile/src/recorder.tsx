@@ -6,6 +6,8 @@ import {
 } from 'expo-audio';
 import { Directory, File, Paths } from 'expo-file-system';
 import { arNum, Btn, Muted, Notice, Row } from './ui';
+import { fileKV } from './kv';
+const MIC_TIP_KEY = 'rafiq.mic-tip.v1';
 
 /**
  * Self-recitation recorder. Recordings are PRIVATE and LOCAL: they are kept in the app's own document
@@ -110,7 +112,8 @@ export function RecordPanel({ tag, onRecorded, beforeRecord }: { tag: string; on
       beforeRecord?.();
       try { player.pause(); } catch { /* nothing playing */ }
       let perm = await getRecordingPermissionsAsync();
-      if (!perm.granted && !permissionDeniedThisRun && perm.canAskAgain) perm = await requestRecordingPermissionsAsync();
+      let justAsked = false;
+      if (!perm.granted && !permissionDeniedThisRun && perm.canAskAgain) { perm = await requestRecordingPermissionsAsync(); justAsked = true; }
       if (!perm.granted) {
         permissionDeniedThisRun = true;
         setMsg({ tone: 'error', t: 'إذن الميكروفون غير متاح. افتح إعدادات التطبيق واسمح بالميكروفون إن أردت التسجيل.', settings: true });
@@ -123,7 +126,11 @@ export function RecordPanel({ tag, onRecorded, beforeRecord }: { tag: string; on
       await recorder.prepareToRecordAsync();
       recorder.record();
       active.current = true;
-      setMsg({ tone: 'info', t: 'جارٍ التسجيل… تلُ من حفظك ثم اضغط «إيقاف».' });
+      // RAFIQ-18 (Omar): Android asks again every session if «Only this time» was chosen; we cannot stop that, so we
+      // explain it once, the first time the permission is granted.
+      const tip = justAsked && !(await fileKV.get(MIC_TIP_KEY).catch(() => null));
+      if (tip) await fileKV.set(MIC_TIP_KEY, JSON.stringify({ at: Date.now() })).catch(() => undefined);
+      setMsg({ tone: 'info', t: 'جارٍ التسجيل… تلُ من حفظك ثم اضغط «إيقاف».' + (tip ? ' ملاحظة: حتى لا يتكرر سؤال الميكروفون، اختر «أثناء استخدام التطبيق» إن سألك الهاتف مرة أخرى.' : '') });
     } catch {
       active.current = false;
       await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
@@ -140,10 +147,25 @@ export function RecordPanel({ tag, onRecorded, beforeRecord }: { tag: string; on
     return () => { mounted.current = false; sub.remove(); if (active.current) { active.current = false; void recorder.stop().catch(() => undefined); } void setAudioModeAsync({ allowsRecording: false }).catch(() => undefined); };
   }, []);
 
+  // 0.6 (Abdelrahman, Samsung: "listening to your recitation doesn't work"): set the full playback mode (loudspeaker,
+  // not the earpiece), wait until the file is loaded, start from 0, and say so visibly if nothing plays.
   const listen = async () => {
     if (!clip) return;
-    await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
-    player.replace({ uri: clip.uri }); player.play();
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true, interruptionMode: 'doNotMix', shouldPlayInBackground: false }).catch(() => undefined);
+    try {
+      player.replace({ uri: clip.uri });
+      for (let i = 0; i < 30 && !player.isLoaded; i++) await new Promise(r => setTimeout(r, 100));
+      try { await player.seekTo(0); } catch { /* not seekable yet */ }
+      player.play();
+      setTimeout(() => {
+        if (!mounted.current || player.playing || player.currentTime > 0) return;
+        console.warn('[recorder] playback did not start', JSON.stringify({ loaded: player.isLoaded, duration: player.duration }));
+        setMsg({ tone: 'error', t: 'لم يبدأ تشغيل التسجيل' + (player.isLoaded ? '' : ' (لم يُحمَّل الملف)') + '. ارفع صوت الوسائط وحاول مجددًا، وإن تكرر فأخبرنا باسم هاتفك.' });
+      }, 2500);
+    } catch (e) {
+      console.warn('[recorder] playback failed', String(e));
+      setMsg({ tone: 'error', t: 'تعذّر تشغيل التسجيل: ' + String(e).slice(0, 80) });
+    }
   };
   const remove = () => { try { player.pause(); player.replace(null); } catch { /* */ } if (clip) deleteRecording(clip.uri); setClip(null); setMsg({ tone: 'ok', t: 'حُذف التسجيل من جهازك.' }); };
   const secs = Math.floor(rec.durationMillis / 1000);

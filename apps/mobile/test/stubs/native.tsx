@@ -13,3 +13,14 @@ export const Linking = { openSettings: async () => undefined };
 export const doc = () => ({}); export const getDoc = async () => ({ exists: () => false }); export const setDoc = async () => undefined;
 export const useAudioPlayer = () => ({ play() {}, pause() {} });
 export default {};
+// expo-notifications (0.6 local reminders)
+export const setNotificationHandler = () => undefined;
+export const getPermissionsAsync = async () => ({ granted: false, canAskAgain: true });
+export const requestPermissionsAsync = getPermissionsAsync;
+export const setNotificationChannelAsync = async () => undefined;
+export const getAllScheduledNotificationsAsync = async () => [];
+export const cancelScheduledNotificationAsync = async () => undefined;
+export const cancelAllScheduledNotificationsAsync = async () => undefined;
+export const scheduleNotificationAsync = async () => '';
+export const AndroidImportance = { DEFAULT: 3 };
+export const SchedulableTriggerInputTypes = { DATE: 'date' };

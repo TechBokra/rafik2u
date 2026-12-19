@@ -6,16 +6,17 @@ import {
 import { doc, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc } from '@react-native-firebase/firestore';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import {
-  createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday,
+  createLearnerSession, DEFAULT_RECITER_ID, DEFAULT_REMINDER, type ReminderPrefs, guardedRepo, localRepo, localToday,
   type GuestStatus, type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
 } from '@rafiq/core';
 import { clients, firebaseEnabled, mode } from './firebase';
 import { fileKV } from './kv';
 import { firestoreRepo } from './repo';
 import { setRecordingOwner } from './recorder';
+import { syncReminders } from './reminders';
 
-export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean }
-const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, continuous: false };
+export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean; backgroundPlay: boolean; reminder: ReminderPrefs; rate: number }
+const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, continuous: false, backgroundPlay: true, reminder: DEFAULT_REMINDER, rate: 1 };
 const PREFS_KEY = 'rafiq.prefs.v1';
 const googleClientId = process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_WEB_CLIENT_ID;
 export const googleEnabled = mode === 'dev' && process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_TEST === '1' && !!googleClientId;
@@ -100,6 +101,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+
+  // Local reminders: rebuilt when the owner, plan or reminder preference changes (off unless the learner enabled them).
+  useEffect(() => {
+    if (!prefs || !started) return;
+    void syncReminders(snap?.plan ?? null, prefs.reminder ?? DEFAULT_REMINDER, localToday());
+  }, [started, ownerUid, snap?.plan?.startDate, snap?.plan?.studyDays?.join(','), prefs?.reminder?.enabled, prefs?.reminder?.hour, prefs?.reminder?.minute]);
 
   const setPrefs = useCallback(async (p: Partial<Prefs>) => {
     setPrefsState(prev => {

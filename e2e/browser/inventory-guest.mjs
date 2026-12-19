@@ -39,17 +39,23 @@ try {
   await Promise.all([save(a),save(b)]);
   await open(a);await count(a,'١٥');
   await a.getByLabel('السورة',{exact:true}).selectOption('2');
-  assert.equal(await a.getByRole('button',{name:'راجع بنفسك',exact:true}).count(),3);
+  assert.equal(await a.getByRole('button',{name:'سمّع',exact:true}).count(),3);
   const data=await a.evaluate(()=>JSON.parse(localStorage.getItem('rafiq.guest.v1')));
   assert.equal(data.plan,null); assert.deepEqual(data.days,[]); assert.deepEqual(data.sessions,[]);
   const bits=data.memorizedInventory.bits;
   const ids=Array.from({length:31},(_,i)=>i+1);
   for(const n of ids) assert.equal(bits[7+n-1],n<=5||(n>=17&&n<=24)||(n>=30&&n<=31)?'1':'0');
   console.log('PASS: no plan, Arabic number inputs, disjoint ranges, concurrent tabs, reload, no fake daily completion');
-  await a.getByRole('button',{name:'راجع بنفسك',exact:true}).first().click();
+  await a.getByRole('button',{name:'سمّع',exact:true}).first().click();
   await a.getByTestId('coverage-reveal-next').click();
   await a.getByText(/باقي المقطع مخفي/).waitFor();
   await a.getByRole('button',{name:'أظهر الآيات',exact:true}).click();
+  // 0.6 gradual hiding: more words covered at each step, the first word kept until the last level.
+  assert.equal(await a.locator('.rq-passage').first().innerText().then(t=>t.includes('﹏﹏')),false);
+  await a.getByTestId('hide-more').click();await a.getByTestId('hide-more').click();
+  await a.getByText('إخفاء تدريجي: إخفاء النصف الأخير').waitFor();
+  assert.ok((await a.locator('.rq-passage').first().innerText()).includes('﹏﹏'));
+  await a.getByTestId('hide-less').click();await a.getByTestId('hide-less').click();
   await a.getByRole('button',{name:'أخفِ الآيات',exact:true}).click();
   await a.getByTestId('rec-start').click();
   await a.getByTestId('rec-stop').waitFor();
@@ -91,10 +97,14 @@ try {
   for (let i=0;i<5;i++) assert.equal(learned[7+i],'0000');
   for (let i=5;i<10;i++) assert.notEqual(learned[7+i],'0000');
   assert.match(await a.getByTestId('ward-counts').innerText(),/جديد: ٠ آية/);
+  // 0.6: memorize → test now (a short exam limited to the segment just saved).
+  await a.getByTestId('ward-test-now').click();
+  await a.getByText(/سؤال ١ من [١-٥]/).first().waitFor();
+  await a.getByRole('button',{name:'اليوم',exact:true}).click();
   console.log('PASS: optional goal after review-only start, gap-safe new memorization, same-day cap');
   const fresh=await browser.newContext({locale:'ar-EG'});
   const p=await fresh.newPage();await p.goto(URL);await p.getByTestId('ob-free').click();
-  await p.getByRole('button',{name:'القرآن كاملًا',exact:true}).click();
+  await p.getByRole('button',{name:'أحفظ القرآن كاملًا',exact:true}).click();
   await save(p);await count(p,'٦٢٣٦');
   const full=await p.evaluate(()=>JSON.parse(localStorage.getItem('rafiq.guest.v1')));
   assert.equal(full.memorizedInventory.bits,'1'.repeat(6236));assert.deepEqual(full.days,[]);assert.deepEqual(full.sessions,[]);assert.equal(full.plan,null);
@@ -109,7 +119,9 @@ try {
   await q.getByTestId('coverage-add-range').click();await save(q);
   const beforeQuiz=await q.evaluate(()=>localStorage.getItem('rafiq.guest.v1'));
   await q.getByRole('button',{name:'اختبر نفسك',exact:true}).click();
+  await q.getByTestId('quiz-kind-practice').click();
   await q.getByTestId('quiz-start').click();
+  await q.getByTestId('quiz-opening').waitFor();
   await q.getByTestId('quiz-ref').filter({hasText:'الإخلاص'}).waitFor();
   await q.getByTestId('quiz-answer').fill('قل الله أحد');await q.getByTestId('quiz-submit').click();
   await q.getByTestId('quiz-result').filter({hasText:'راجع الاختلافات'}).waitFor();
@@ -123,6 +135,14 @@ try {
   await q.getByText('اكتب الكلمة الناقصة.',{exact:true}).waitFor();
   await q.getByTestId('quiz-answer').fill('اختبار');await q.getByTestId('quiz-submit').click();
   await q.getByTestId('quiz-result').filter({hasText:'راجع الاختلافات'}).waitFor();
+  // 0.6: comprehensive exam (fixed length, mixed types); a one-ayah scope yields one question.
+  await q.getByRole('button',{name:'تغيير نوع الاختبار',exact:true}).click();
+  await q.getByTestId('quiz-kind-exam').click();await q.getByTestId('exam-size-5').click();await q.getByTestId('quiz-start').click();
+  await q.getByText('سؤال ١ من ١',{exact:false}).waitFor();
+  if(await q.getByTestId('quiz-option-112').count())await q.getByTestId('quiz-option-112').click();
+  else{await q.getByTestId('quiz-answer').fill('قل هو الله احد');await q.getByTestId('quiz-submit').click();}
+  await q.getByTestId('quiz-next').click();
+  await q.getByTestId('exam-score').filter({hasText:'من ١'}).waitFor();
   assert.equal(await q.evaluate(()=>localStorage.getItem('rafiq.guest.v1')),beforeQuiz);
   console.log('PASS: written quiz correction, accepted keyboard variants, missing word, gap-safe adjacency, no saved progress changes');
   await q.screenshot({path:new globalThis.URL('inventory-quiz.png',out).pathname,fullPage:true});

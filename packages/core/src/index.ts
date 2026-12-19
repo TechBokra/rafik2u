@@ -20,3 +20,5 @@ export * from './memorizedInventory';
 export * from './exactWard';
 export * from './exactWardLedger';
 export * from './learnerQuiz';
+export * from './reminders';
+export * from './progressiveHide';

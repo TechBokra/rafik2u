@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { localToday } from '@rafiq/core';
+import { localToday, type SurahAyahRange } from '@rafiq/core';
 import { Brand, ensureQuran } from '@rafiq/web-shared';
 import { useStore } from './store';
 import { usePlayer } from './media';
@@ -33,7 +33,8 @@ export function App() {
   const [accountFirst, setAccountFirst] = useState(false);
   const [moreSub, setMoreSub] = useState<Sub>(null);
   useEffect(() => { void ensureQuran().then(() => setQuran(true)); }, []);
-  const go = (t: Tab) => { setTab(t); setInSession(false); if (t === 'more') setMoreSub(null); window.scrollTo(0, 0); };
+  const [quizPreset, setQuizPreset] = useState<SurahAyahRange | null>(null);
+  const go = (t: Tab) => { setTab(t); setQuizPreset(null); setInSession(false); if (t === 'more') setMoreSub(null); window.scrollTo(0, 0); };
   const openPage = (p: number) => { st.setPrefs({ lastPage: p }); go('mushaf'); };
   const loaded = quran && st.ready && (st.snap !== null || st.loadError !== null);
   const hasPlan = !!st.snap?.plan;
@@ -47,11 +48,11 @@ export function App() {
   else if (tab === 'mushaf') body = <Mushaf />;
   else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgress day={day} openInventory={()=>go('hifz')} />;
   else if (tab === 'progress') body = <Progress openPage={openPage} />;
-  else if (tab === 'quiz') body = <Quiz key={st.uid} inventory={()=>go('hifz')} />;
+  else if (tab === 'quiz') body = <Quiz key={st.uid+(quizPreset?`-${quizPreset.surah}-${quizPreset.from}`:'')} preset={quizPreset} inventory={()=>go('hifz')} />;
   else if (tab === 'hifz') body = <Coverage key={st.uid} goal={()=>{go('more');setMoreSub('goal');}} />;
   else if (tab === 'more') body = <More sub={moreSub} setSub={setMoreSub} />;
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<Session initialExtra={extraSession} close={()=>setInSession(false)}/>:<><Home start={extra=>{setExtraSession(!!extra);setInSession(true);window.scrollTo(0,0);}}/><ExactWardSwitch/></>;
-  else body = <ExactWard key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} />;
+  else body = <ExactWard key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset(s);}} />;
 
   return <div className="rq-app">
     <header className="rq-top"><div className="rq-top__inner">
@@ -63,6 +64,6 @@ export function App() {
       <button className="rq-btn" onClick={player.toggle}>{player.state.status === 'playing' ? '❚❚' : '▶'} {player.label}</button>
     </div>}
     <main className="rq-main">{loaded && !st.loadError && <ImportOffer />}{body}</main>
-    <footer className="rq-footer">رفيق · Tech Bokra · نسخة تجريبية 0.5.0</footer>
+    <footer className="rq-footer">رفيق · Tech Bokra · نسخة تجريبية 0.6.0</footer>
   </div>;
 }
