@@ -12,7 +12,7 @@ import { surahName } from '../quran';
 import { arNum, Back, Body, Btn, Card, Field, Muted, Notice, Pill, Row, Title, Toggle } from '../ui';
 import { GoalEditor, InventoryScreen, ReciterList } from './goal';
 import { CoverageScreen } from './coverage';
-import { requestReminderPermission } from '../reminders';
+import { requestReminderPermission, scheduleTestReminder } from '../reminders';
 
 export type Sub = null | 'listening' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
 
@@ -259,7 +259,7 @@ const REMINDER_TIMES: [number, number][] = [[5, 30], [7, 0], [13, 0], [17, 0], [
 function ListeningSettings({ back }: { back: () => void }) {
   const st = useStore();
   const r = st.prefs.reminder ?? DEFAULT_REMINDER;
-  const [msg, setMsg] = React.useState<string | null>(null);
+  const [msg, setMsg] = React.useState<string | null>(null), [note, setNote] = React.useState<string | null>(null);
   const setReminder = (p: Partial<ReminderPrefs>) => st.setPrefs({ reminder: { ...r, ...p } });
   const time = (h: number, m: number) => `${arNum(h > 12 ? h - 12 : h)}:${m ? arNum(m) : '٠٠'} ${h < 12 ? 'صباحًا' : 'مساءً'}`;
   return <>
@@ -281,7 +281,9 @@ function ListeningSettings({ back }: { back: () => void }) {
       }} /></Row>
       {r.enabled && <><Muted>وقت التذكير:</Muted><Row>
         {REMINDER_TIMES.map(([h, m]) => <Toggle key={`${h}-${m}`} testID={`reminder-${h}-${m}`} title={time(h, m)} selected={r.hour === h && r.minute === m} onPress={() => void setReminder({ hour: h, minute: m })} />)}
-      </Row></>}
+      </Row>
+      <Btn testID="reminder-test" small title="جرّب: تذكير بعد دقيقة" onPress={async () => { setMsg(null); setNote((await scheduleTestReminder().catch(() => false)) ? 'سيصلك تذكير تجريبي بعد دقيقة تقريبًا، حتى لو أغلقت التطبيق.' : null); }} />
+      {note && <Notice tone="ok">{note}</Notice>}</>}
       <Muted>تذكير واحد في اليوم (في أيام الحفظ فقط إن ضبطت هدفًا). يعمل من هاتفك دون أي خادم ولا يُرسل شيئًا.</Muted>
       {msg && <Notice tone="error">{msg}</Notice>}
     </Card>

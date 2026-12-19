@@ -62,3 +62,14 @@ export async function syncReminders(plan: MemorizationPlan | null, prefs: Remind
     return slots.length;
   } catch (e) { console.warn('[reminders] sync failed', String(e)); return 0; }
 }
+
+/** For device reviews: one reminder about a minute from now, so testers need not wait for the chosen time. */
+export async function scheduleTestReminder(): Promise<boolean> {
+  if ((await reminderPermission()) !== 'granted') return false;
+  await Notifications.scheduleNotificationAsync({
+    identifier: 'rafiq-test-reminder',
+    content: { title: REMINDER_TITLE_AR, body: REMINDER_BODY_AR },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(Date.now() + 60_000), channelId: CHANNEL },
+  });
+  return true;
+}
