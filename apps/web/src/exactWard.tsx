@@ -9,12 +9,12 @@ import { Passage, Listen } from './screens';
 const label=(x:SurahAyahRange)=>surahs()[x.surah-1].name+' '+arNum(x.from)+'–'+arNum(x.to);
 const count=(xs:SurahAyahRange[])=>xs.reduce((n,x)=>n+x.to-x.from+1,0);
 type Work={kind:'new'|'review';segment:SurahAyahRange;id:string};
-export function ExactWard({day,inventory,goal}:{day:string;inventory:()=>void;goal:()=>void}) {
+export function ExactWard({day,inventory,goal,testNow}:{day:string;inventory:()=>void;goal:()=>void;testNow?:(s:SurahAyahRange)=>void}) {
  const st=useStore(),player=usePlayer(),snap=st.snap!;
  const policy=exactPolicyForPlan(snap.plan,day);
  const task=ledgerWard(snap,snap.exactLedger??emptyExactLedger(),day,policy);
- const [work,setWork]=useState<Work|null>(null),[hidden,setHidden]=useState(true),[busy,setBusy]=useState(false),[msg,setMsg]=useState<{ok:boolean;t:string}|null>(null);
- const start=(kind:Work['kind'],segment:SurahAyahRange)=>{
+ const [learned,setLearned]=useState<SurahAyahRange|null>(null),[work,setWork]=useState<Work|null>(null),[hidden,setHidden]=useState(true),[busy,setBusy]=useState(false),[msg,setMsg]=useState<{ok:boolean;t:string}|null>(null);
+ const start=(kind:Work['kind'],segment:SurahAyahRange)=>{setLearned(null);
   player.stop();setMsg(null);setHidden(kind==='review');setWork({kind,segment:{...segment,to:Math.min(segment.to,segment.from+19)},id:newSessionId()});
  };
  const activate=async()=>{
@@ -28,7 +28,7 @@ export function ExactWard({day,inventory,goal}:{day:string;inventory:()=>void;go
   setBusy(true);setMsg(null);player.stop();
   try {
    await st.repo.commitExactSession(st.uid,day,policy,{newRanges:work.kind==='new'?[range]:[],reviews:work.kind==='review'&&rating?[{range,rating}]:[]},work.id);
-   setWork(null);setMsg({ok:true,t:'تم حفظ نتيجة المقطع. بارك الله فيك.'});
+   setWork(null);setLearned(work.kind==='new'?work.segment:null);setMsg({ok:true,t:'تم حفظ نتيجة المقطع. بارك الله فيك.'});
   } catch(e){setMsg({ok:false,t:errorAr(e)});}finally{setBusy(false);}
  };
  return <>
@@ -37,6 +37,7 @@ export function ExactWard({day,inventory,goal}:{day:string;inventory:()=>void;go
   {!snap.exactLedger&&<><p>ابدأ الورد الموحد. ستظل بياناتك السابقة محفوظة ويُحسب كل مقطع مرة واحدة.</p><button className="rq-btn" data-testid="ward-activate" disabled={busy||st.stale} onClick={()=>void activate()}>تفعيل الورد</button></>}
   </section>
   {msg&&<p role="status" className={msg.ok?'rq-success':'rq-error'}>{msg.t}</p>}
+  {learned&&testNow&&!work&&<button className="rq-btn rq-btn--primary" data-testid="ward-test-now" onClick={()=>testNow(learned)}>اختبرني الآن في {label(learned)}</button>}
   {snap.exactLedger&&work&&<Card title={(work.kind==='new'?'حفظ جديد — ':'تسميع ومراجعة — ')+label(work.segment)}>
     <Passage {...work.segment} hidden={hidden}/><button className="rq-btn" disabled={busy} onClick={()=>setHidden(v=>!v)}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button>
     <Listen {...work.segment}/><WebRecorder key={work.id} tag={work.id} beforeRecord={()=>player.stop()}/>

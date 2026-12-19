@@ -7,6 +7,10 @@ Synthetic test data only — not for real students.
 - Test Yourself («اختبرني»): new comprehensive exam — 5, 10 or 20 questions spread over everything memorized, mixing every type (written by the ayah's opening words, missing word, next/previous, and the new «من أي سورة؟»). Optional time per question (60/120 s). Result by type, a list of ayahs to review, and «اختبرني فيها مجددًا». Results stay on the device and never change the ward or memorized records. Single-type practice is still available.
 - Hifz tab: every memorized segment is listed with a «سمّع» button (hidden-text self-recitation); a numbered guide explains adding several separate ranges before confirming; adding an existing range says it will not be counted twice. Same on web.
 - Android: optional daily reminder (local notification, off by default, permission asked only when turned on; every day in free mode, study days with a goal). Listening continues with the screen locked, with lock-screen controls (setting on by default; recording never runs in the background). Settings: More → «التذكير اليومي والاستماع».
+- Ayahs answered wrongly in an exam are carried into the next exams (up to half of the questions) until answered correctly (Omar's decision, 19 Dec). Still local; the ward is unchanged.
+- Memorize → listen → test: after saving a new segment in the daily ward, «اختبرني الآن في …» opens a short exam on exactly that segment (Android + web).
+- Listening speed: slower / normal / faster (0.75×, 1×, 1.25×) on Android and web.
+- Own-recording playback: full playback audio mode (loudspeaker), waits for the file to load and starts from 0; if nothing plays within 2.5 s, a visible message instead of silence (Abdelrahman's report).
 - Includes everything in 0.5.1 below.
 
 ## 0.5.1 — Fixes from the 0.5.0 device reviews

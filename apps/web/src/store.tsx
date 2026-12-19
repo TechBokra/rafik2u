@@ -16,8 +16,8 @@ import { browserKV, firestoreRepo, getFirebaseClients, GOOGLE_ERRORS_AR, signInG
  *    after explicit confirmation (create-only), then archived so no other account is offered it.
  *  All data ownership/stale-load handling lives in packages/core/src/learnerSession.ts.
  */
-export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number }
-const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582 };
+export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; rate: number }
+const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, rate: 1 };
 const PREFS_KEY = 'rafiq.prefs.v1';
 export type Account = { kind: 'guest' } | { kind: 'account'; uid: string; email: string | null; displayName: string | null };
 

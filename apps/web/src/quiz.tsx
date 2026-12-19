@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import { exactCoverage,ledgerEvidence,localToday,unionAyahRanges,rangesToSurahSegments,makeQuizQuestion,gradeQuizAnswer,gradeSurahChoice,buildExam,summarizeExam,EXAM_SIZES,QUIZ_MODES,QUIZ_MODE_AR,QUIZ_WORD_STATUS_AR,QUIZ_INPUT_LIMIT,SURAH_AYAH_COUNTS,type ExamAnswer,type ExamSummary,type QuizQuestion,type QuizMode,type QuranCharComparisonResult,type SurahAyahRange } from '@rafiq/core';
+import { exactCoverage,ledgerEvidence,localToday,unionAyahRanges,rangesToSurahSegments,makeQuizQuestion,gradeQuizAnswer,gradeSurahChoice,buildExam,summarizeExam,updateWeakAyahs,EXAM_SIZES,QUIZ_MODES,QUIZ_MODE_AR,QUIZ_WORD_STATUS_AR,QUIZ_INPUT_LIMIT,SURAH_AYAH_COUNTS,type ExamAnswer,type ExamSummary,type QuizQuestion,type QuizMode,type QuranCharComparisonResult,type SurahAyahRange } from '@rafiq/core';
 import { getAyah,surahs,toDisplayText } from '@rafiq/quran-text';
 import { Card,arNum } from '@rafiq/web-shared';
 import { useStore } from './store';
@@ -30,7 +30,7 @@ function Feedback({q,result,choice}:{q:QuizQuestion;result:QuranCharComparisonRe
  </>;
 }
 
-export function Quiz({inventory}:{inventory:()=>void}){
+export function Quiz({inventory,preset}:{inventory:()=>void;preset?:SurahAyahRange|null}){
  const st=useStore();
  const saved=useMemo(()=>st.snap?rangesToSurahSegments(unionAyahRanges(exactCoverage(st.snap).all,st.snap.exactLedger?ledgerEvidence(st.snap.exactLedger,localToday()).learned:[])):[],[st.snap]);
  const [kind,setKind]=useState<Kind>(saved.length?'exam':'practice');
@@ -49,7 +49,7 @@ export function Quiz({inventory}:{inventory:()=>void}){
   show(question);
  };
  const startExam=(from:readonly SurahAyahRange[]=segments())=>{
-  const list=buildExam(from,read,size,Math.floor(Math.random()*1e9));
+  const list=buildExam(from,read,size,Math.floor(Math.random()*1e9),undefined,last?.weak??[]);
   if(!list.length){setMsg('لا توجد آيات كافية لبناء اختبار. حدّد محفوظك أو اختر سورة.');return;}
   setExam(list);setIdx(0);setAnswers([]);setSummary(null);setStartedAt(Date.now());show(list[0]);
  };
@@ -71,9 +71,11 @@ export function Quiz({inventory}:{inventory:()=>void}){
   if(!exam)return;
   if(idx+1<exam.length){setIdx(idx+1);show(exam[idx+1]);return;}
   const s=summarizeExam(answers);setSummary(s);setQ(null);
-  const l={at:Date.now(),total:s.total,correct:s.correct,weak:s.weak};setLast(l);
+  const l={at:Date.now(),total:s.total,correct:s.correct,weak:updateWeakAyahs(last?.weak??[],answers)};setLast(l);
   try{localStorage.setItem(lastKey(st.uid),JSON.stringify(l));}catch{/* storage unavailable */}
  };
+ // 0.6 (Omar: memorize → listen → quiz): opened from the ward right after saving a segment.
+ useEffect(()=>{if(preset){setKind('exam');startExam([preset]);}},[]); // eslint-disable-line react-hooks/exhaustive-deps
  const setup=()=>{setQ(null);setExam(null);setSummary(null);setAnswer('');setResult(null);setMsg('');};
  const minutes=Math.max(1,Math.round((Date.now()-startedAt)/60000));
 
@@ -81,7 +83,7 @@ export function Quiz({inventory}:{inventory:()=>void}){
   <Card title="نتيجة الاختبار الشامل">
    <h3 data-testid="exam-score">{arNum(summary.correct)} من {arNum(summary.total)} · نحو {arNum(minutes)} دقيقة</h3>
    {QUIZ_MODES.filter(m=>summary.byMode[m]).map(m=><p key={m}>{QUIZ_MODE_AR[m]}: {arNum(summary.byMode[m]!.correct)} من {arNum(summary.byMode[m]!.total)}</p>)}
-   <p className="rq-muted">مقارنة نصية فقط، وليست تقييمًا للتجويد. النتيجة تبقى على جهازك ولا تغيّر وردك أو محفوظك.</p>
+   <p className="rq-muted">مقارنة نصية فقط، وليست تقييمًا للتجويد. الآيات التي أخطأت فيها تدخل اختبارك القادم حتى تجيبها صحيحة. النتيجة تبقى على جهازك ولا تغيّر وردك أو محفوظك.</p>
   </Card>
   {summary.weak.length>0&&<Card title="آيات تحتاج مراجعة">{summary.weak.slice(0,12).map(x=><p key={x.surah+'-'+x.from}>{segLabel(x)}</p>)}
    <button className="rq-btn rq-btn--primary" data-testid="exam-retry-weak" onClick={()=>startExam(summary.weak)}>اختبرني فيها مجددًا</button></Card>}
@@ -100,8 +102,8 @@ export function Quiz({inventory}:{inventory:()=>void}){
    :<><strong>نوع الاختبار</strong><div className="rq-seg">{QUIZ_MODES.map(m=><button key={m} data-testid={'quiz-mode-'+m} aria-pressed={mode===m} onClick={()=>{setMode(m);setMsg('');}}>{QUIZ_MODE_AR[m]}</button>)}</div></>}
   <strong>وقت كل سؤال</strong><div className="rq-seg">{TIMERS.map(t=><button key={t} data-testid={'quiz-timer-'+t} aria-pressed={timer===t} onClick={()=>setTimer(t)}>{t?arNum(t)+' ثانية':'بلا وقت'}</button>)}</div>
   <button className="rq-btn rq-btn--primary" data-testid="quiz-start" onClick={()=>kind==='exam'?startExam():start()}>{kind==='exam'?'ابدأ الاختبار الشامل':'ابدأ التدريب'}</button>
-  {last&&kind==='exam'&&<><p className="rq-muted">آخر اختبار: {arNum(last.correct)} من {arNum(last.total)}{last.weak.length?' · للمراجعة: '+last.weak.slice(0,3).map(segLabel).join('، '):''}</p>
-   {last.weak.length>0&&<button className="rq-btn rq-btn--ghost" onClick={()=>startExam(last.weak)}>اختبرني في آيات آخر اختبار</button>}</>}
+  {last&&kind==='exam'&&<><p className="rq-muted">آخر اختبار: {arNum(last.correct)} من {arNum(last.total)}{last.weak.length?' · آيات أخطأت فيها وستدخل اختبارك القادم: '+last.weak.slice(0,3).map(segLabel).join('، ')+(last.weak.length>3?'…':''):''}</p>
+   {last.weak.length>0&&<button className="rq-btn rq-btn--ghost" onClick={()=>startExam(last.weak)}>اختبرني في أخطائي فقط</button>}</>}
  </Card>:<Card title={(exam?'سؤال '+arNum(idx+1)+' من '+arNum(exam.length)+' — ':'')+QUIZ_MODE_AR[q.mode]}>
   <strong data-testid="quiz-ref">{refLine(q,done)}</strong>
   {timer>0&&!done&&<p className="rq-muted" role="timer">الوقت المتبقي: {arNum(Math.max(0,left))} ثانية</p>}

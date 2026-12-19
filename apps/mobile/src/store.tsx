@@ -15,8 +15,8 @@ import { firestoreRepo } from './repo';
 import { setRecordingOwner } from './recorder';
 import { syncReminders } from './reminders';
 
-export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean; backgroundPlay: boolean; reminder: ReminderPrefs }
-const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, continuous: false, backgroundPlay: true, reminder: DEFAULT_REMINDER };
+export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean; backgroundPlay: boolean; reminder: ReminderPrefs; rate: number }
+const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, continuous: false, backgroundPlay: true, reminder: DEFAULT_REMINDER, rate: 1 };
 const PREFS_KEY = 'rafiq.prefs.v1';
 const googleClientId = process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_WEB_CLIENT_ID;
 export const googleEnabled = mode === 'dev' && process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_TEST === '1' && !!googleClientId;

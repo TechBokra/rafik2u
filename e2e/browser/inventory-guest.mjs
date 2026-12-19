@@ -91,6 +91,10 @@ try {
   for (let i=0;i<5;i++) assert.equal(learned[7+i],'0000');
   for (let i=5;i<10;i++) assert.notEqual(learned[7+i],'0000');
   assert.match(await a.getByTestId('ward-counts').innerText(),/جديد: ٠ آية/);
+  // 0.6: memorize → test now (a short exam limited to the segment just saved).
+  await a.getByTestId('ward-test-now').click();
+  await a.getByText(/سؤال ١ من [١-٥]/).first().waitFor();
+  await a.getByRole('button',{name:'اليوم',exact:true}).click();
   console.log('PASS: optional goal after review-only start, gap-safe new memorization, same-day cap');
   const fresh=await browser.newContext({locale:'ar-EG'});
   const p=await fresh.newPage();await p.goto(URL);await p.getByTestId('ob-free').click();

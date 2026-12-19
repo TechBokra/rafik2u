@@ -1,6 +1,6 @@
 import {describe,it,expect,beforeAll} from 'vitest';
 import data from '../../quran-text/data/quran-hafs.json';
-import {buildExam,makeQuizQuestion,summarizeExam,gradeSurahChoice,ayahOpening,reminderSlots,QUIZ_MODES} from '../src';
+import {buildExam,updateWeakAyahs,makeQuizQuestion,summarizeExam,gradeSurahChoice,ayahOpening,reminderSlots,QUIZ_MODES} from '../src';
 import {getAyah,loadQuran} from '@rafiq/quran-text';
 beforeAll(()=>loadQuran(data as never));
 const read=(s:number,a:number)=>getAyah(s,a).text;
@@ -43,5 +43,22 @@ describe('reminders without a plan',()=>{
   expect(reminderSlots(null,on,'2026-12-19',21*60)[0].date).toBe('2026-12-20');
   expect(reminderSlots(null,{...on,enabled:false},'2026-12-19',0)).toEqual([]);
   expect(reminderSlots({startDate:'2026-12-19',studyDays:[6]},on,'2026-12-19',0).every(s=>new Date(s.date+'T12:00:00Z').getUTCDay()===6)).toBe(true);
+ });
+});
+describe('weak ayahs carry into the next exam',()=>{
+ it('takes up to half the exam from earlier mistakes, inside declared segments only',()=>{
+  const weak=[{surah:67,from:10,to:11},{surah:112,from:3,to:3},{surah:3,from:1,to:5}];
+  for(let seed=0;seed<30;seed++){
+   const ex=buildExam(seg,read,10,seed,undefined,weak);
+   const hits=ex.filter(q=>(q.surah===67&&(q.ayah===10||q.ayah===11))||(q.surah===112&&q.ayah===3));
+   expect(hits.length).toBe(3);
+   expect(ex.length).toBe(10);
+   expect(ex.some(q=>q.surah===3)).toBe(false);
+  }
+ });
+ it('adds wrong answers and removes ayahs answered correctly',()=>{
+  const prev=[{surah:2,from:3,to:5}];
+  const next=updateWeakAyahs(prev,[{key:'a',mode:'written',surah:2,ayah:4,correct:true},{key:'b',mode:'surah',surah:67,ayah:1,correct:false}]);
+  expect(next).toEqual([{surah:2,from:3,to:3},{surah:2,from:5,to:5},{surah:67,from:1,to:1}]);
  });
 });

@@ -1,5 +1,5 @@
 import { compareAyahWithCharacterDiff, type QuranCharComparisonResult } from './quran/textDiff';
-import { ayahRangeFromSurah, normalizeAyahRanges, rangesToSurahSegments, type SurahAyahRange } from './ayahRanges';
+import { ayahRangeFromSurah, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, type SurahAyahRange } from './ayahRanges';
 export const QUIZ_MODES = ['written','missing','next','previous','surah'] as const;
 export type QuizMode = typeof QUIZ_MODES[number];
 export const QUIZ_MODE_AR: Record<QuizMode,string> = {written:'تسميع كتابي',missing:'كلمة ناقصة',next:'الآية التالية',previous:'الآية السابقة',surah:'من أي سورة؟'};
@@ -74,31 +74,45 @@ export const EXAM_SIZES = [5,10,20] as const;
 /**
  * A fixed-length exam spread evenly over every declared segment, rotating through every question type so that
  * each type appears whenever the exam is at least as long as the type list. Deterministic for a given seed.
+ * `priority`: ayahs answered wrongly before; up to half of the exam is taken from them first (only where they lie
+ * inside the declared segments), the rest is spread over everything.
  */
-export function buildExam(segments:readonly SurahAyahRange[], textAt:(surah:number,ayah:number)=>string, count:number, seed:number, modes:readonly QuizMode[]=QUIZ_MODES):QuizQuestion[]{
+export function buildExam(segments:readonly SurahAyahRange[], textAt:(surah:number,ayah:number)=>string, count:number, seed:number, modes:readonly QuizMode[]=QUIZ_MODES, priority:readonly SurahAyahRange[]=[]):QuizQuestion[]{
   if(!Number.isFinite(seed)||!Number.isFinite(count))throw new RangeError('Invalid exam input');
   const ranges=segmentsOf(segments);
   const all:{surah:number;ayah:number}[]=[];
   for(const r of ranges)for(let a=r.from;a<=r.to;a++)all.push({surah:r.surah,ayah:a});
   const n=Math.max(0,Math.min(Math.floor(count),all.length));
   if(!n||!modes.length)return [];
-  const out:QuizQuestion[]=[], keys=new Set<string>(), used=new Set<number>();
-  const stride=all.length/n, shift=rand(seed,7)%modes.length;
-  for(let i=0;i<n;i++){
-    const base=Math.floor(i*stride)+rand(seed,i)%Math.max(1,Math.floor(stride));
+  const pri=segmentsOf(priority);
+  const priIdx=all.map((x,i)=>pri.some(r=>r.surah===x.surah&&r.from<=x.ayah&&r.to>=x.ayah)?i:-1).filter(i=>i>=0);
+  const fromPri=Math.min(priIdx.length,Math.ceil(n/2));
+  const out:QuizQuestion[]=[], keys=new Set<string>(), used=new Set<number>(), shift=rand(seed,7)%modes.length;
+  const take=(i:number,order:readonly number[],base:number)=>{
     for(let t=0;t<modes.length;t++){
       const mode=modes[(i+shift+t)%modes.length];
-      let picked:QuizQuestion|null=null;
-      for(let k=0;k<all.length&&!picked;k++){
-        const idx=(base+k)%all.length;
+      for(let k=0;k<order.length;k++){
+        const idx=order[(base+k)%order.length];
         if(used.has(idx))continue;
         const r=questionAt(ranges,mode,all[idx].surah,all[idx].ayah,textAt,seed,i);
-        if(r&&r.exact&&!keys.has(r.q.key)){picked=r.q;used.add(idx);}
+        if(r&&r.exact&&!keys.has(r.q.key)){out.push(r.q);keys.add(r.q.key);used.add(idx);return true;}
       }
-      if(picked){out.push(picked);keys.add(picked.key);break;}
     }
-  }
+    return false;
+  };
+  const priStride=priIdx.length/Math.max(1,fromPri);
+  for(let i=0;i<fromPri;i++)take(i,priIdx,Math.floor(i*priStride));
+  const allIdx=all.map((_,i)=>i), rest=n-out.length, stride=all.length/Math.max(1,rest);
+  for(let j=0;j<rest;j++){const i=out.length;take(i,allIdx,Math.floor(j*stride)+rand(seed,i)%Math.max(1,Math.floor(stride)));}
   return out;
+}
+/** Carried list of ayahs to re-test: wrong answers are added, correctly answered ayahs leave it. */
+export function updateWeakAyahs(previous:readonly SurahAyahRange[],answers:readonly ExamAnswer[]):SurahAyahRange[]{
+  const one=(a:ExamAnswer)=>ayahRangeFromSurah({surah:a.surah,from:a.ayah,to:a.ayah});
+  const ok=normalizeAyahRanges(answers.filter(a=>a.correct).map(one));
+  const kept=subtractAyahRanges(normalizeAyahRanges(previous.map(ayahRangeFromSurah)),ok);
+  const wrong=answers.filter(a=>!a.correct).map(one);
+  return rangesToSurahSegments(normalizeAyahRanges([...kept,...wrong]));
 }
 export const gradeSurahChoice=(q:QuizQuestion,surah:number)=>q.mode==='surah'&&String(surah)===q.expected;
 export type ExamAnswer = { key:string; mode:QuizMode; surah:number; ayah:number; correct:boolean };

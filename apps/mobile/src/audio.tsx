@@ -39,7 +39,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const label = useRef('');
   const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const background = useStore().prefs.backgroundPlay !== false;
+  const prefs = useStore().prefs;
+  const background = prefs.backgroundPlay !== false;
+  const rate = useRef(1);
+  rate.current = [0.75, 1, 1.25].includes(prefs.rate) ? prefs.rate : 1;
   const bg = useRef(background);
   bg.current = background;
   useEffect(() => {
@@ -56,6 +59,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     try { p = createAudioPlayer({ uri: it.url }, { updateInterval: 250 }); }
     catch (e) { dispatch({ type: 'failed', message: String(e), generation }); return; }
     player.current = p;
+    if (rate.current !== 1) { try { p.shouldCorrectPitch = true; p.setPlaybackRate(rate.current, 'high'); } catch { /* not supported */ } }
     // Android needs the lock-screen media session for sustained background playback (each ayah is a new player).
     if (bg.current) { try { p.setActiveForLockScreen(true, { title: lockTitle(it), artist: label.current || 'رفيق', albumTitle: 'رفيق' }, { showSeekForward: false, showSeekBackward: false }); } catch { /* not available in this build */ } }
     const sub = p.addListener('playbackStatusUpdate', status => {

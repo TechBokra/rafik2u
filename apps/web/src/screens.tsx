@@ -50,6 +50,8 @@ export function Listen({ surah, from, to, compact }: { surah: number; from: numb
       {!compact && <>
         <span className="rq-small">تكرار كل آية:</span>
         <div className="rq-seg">{[1, 3, 5, 7, 10].map(n => <button key={n} aria-pressed={st.prefs.repeatEach === n} onClick={() => st.setPrefs({ repeatEach: n })}>{arNum(n)}×</button>)}</div>
+        <span className="rq-small">سرعة التلاوة:</span>
+        <div className="rq-seg">{[0.75, 1, 1.25].map(n => <button key={n} aria-pressed={(st.prefs.rate ?? 1) === n} onClick={() => st.setPrefs({ rate: n })}>{n === 1 ? 'عادية' : n < 1 ? 'أبطأ' : 'أسرع'}</button>)}</div>
         <span className="rq-small">تكرار المقطع:</span>
         <div className="rq-seg">{[1, 2, 3].map(n => <button key={n} aria-pressed={st.prefs.repeatRange === n} onClick={() => st.setPrefs({ repeatRange: n })}>{arNum(n)}×</button>)}</div>
       </>}

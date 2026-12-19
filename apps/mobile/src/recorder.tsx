@@ -147,10 +147,25 @@ export function RecordPanel({ tag, onRecorded, beforeRecord }: { tag: string; on
     return () => { mounted.current = false; sub.remove(); if (active.current) { active.current = false; void recorder.stop().catch(() => undefined); } void setAudioModeAsync({ allowsRecording: false }).catch(() => undefined); };
   }, []);
 
+  // 0.6 (Abdelrahman, Samsung: "listening to your recitation doesn't work"): set the full playback mode (loudspeaker,
+  // not the earpiece), wait until the file is loaded, start from 0, and say so visibly if nothing plays.
   const listen = async () => {
     if (!clip) return;
-    await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
-    player.replace({ uri: clip.uri }); player.play();
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true, interruptionMode: 'doNotMix', shouldPlayInBackground: false }).catch(() => undefined);
+    try {
+      player.replace({ uri: clip.uri });
+      for (let i = 0; i < 30 && !player.isLoaded; i++) await new Promise(r => setTimeout(r, 100));
+      try { await player.seekTo(0); } catch { /* not seekable yet */ }
+      player.play();
+      setTimeout(() => {
+        if (!mounted.current || player.playing || player.currentTime > 0) return;
+        console.warn('[recorder] playback did not start', JSON.stringify({ loaded: player.isLoaded, duration: player.duration }));
+        setMsg({ tone: 'error', t: 'لم يبدأ تشغيل التسجيل' + (player.isLoaded ? '' : ' (لم يُحمَّل الملف)') + '. ارفع صوت الوسائط وحاول مجددًا، وإن تكرر فأخبرنا باسم هاتفك.' });
+      }, 2500);
+    } catch (e) {
+      console.warn('[recorder] playback failed', String(e));
+      setMsg({ tone: 'error', t: 'تعذّر تشغيل التسجيل: ' + String(e).slice(0, 80) });
+    }
   };
   const remove = () => { try { player.pause(); player.replace(null); } catch { /* */ } if (clip) deleteRecording(clip.uri); setClip(null); setMsg({ tone: 'ok', t: 'حُذف التسجيل من جهازك.' }); };
   const secs = Math.floor(rec.durationMillis / 1000);

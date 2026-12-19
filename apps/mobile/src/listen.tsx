@@ -30,6 +30,10 @@ export function ListenControls({ surah, from, to, compact }: { surah: number; fr
       {REPEATS.map(n => <Btn key={n} small testID={`repeat-${n}`} kind={st.prefs.repeatEach === n ? 'primary' : 'default'} title={`${arNum(n)}×`} onPress={() => void st.setPrefs({ repeatEach: n })} />)}
     </Row>}
     {!compact && <Row>
+      <Muted>سرعة التلاوة:</Muted>
+      {[0.75, 1, 1.25].map(n => <Btn key={n} small testID={`rate-${n}`} kind={(st.prefs.rate ?? 1) === n ? 'primary' : 'default'} title={n === 1 ? 'عادية' : n < 1 ? 'أبطأ' : 'أسرع'} onPress={() => void st.setPrefs({ rate: n })} />)}
+    </Row>}
+    {!compact && <Row>
       <Muted>تكرار المقطع كاملًا:</Muted>
       {[1, 2, 3].map(n => <Btn key={n} small kind={st.prefs.repeatRange === n ? 'primary' : 'default'} title={`${arNum(n)}×`} onPress={() => void st.setPrefs({ repeatRange: n })} />)}
     </Row>}
