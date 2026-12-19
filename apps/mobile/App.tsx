@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -37,6 +37,23 @@ function Shell() {
   const [inSession, setInSession] = useState(false);
   const [extraSession,setExtraSession]=useState(false);
   const scroll = useRef<ScrollView>(null);
+  // RAFIQ-18 (Omar 0.5 review): with Android 15+ edge-to-edge the window no longer resizes for the keyboard, so the
+  // keyboard covered the answer field. Give the content room under the keyboard and scroll the focused field into view.
+  const scrollY = useRef(0);
+  const [keyboardH, setKeyboardH] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', e => {
+      const kbTop = e.endCoordinates.screenY;
+      setKeyboardH(e.endCoordinates.height);
+      const input = TextInput.State.currentlyFocusedInput?.() as unknown as { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null;
+      input?.measureInWindow?.((_x, y, _w, h) => {
+        const overlap = y + h + 24 - kbTop;
+        if (overlap > 0) requestAnimationFrame(() => scroll.current?.scrollTo({ y: scrollY.current + overlap, animated: true }));
+      });
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardH(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const [day, setDay] = useState(localToday);
   const lastDay = useRef(day);
   useEffect(() => {
@@ -96,7 +113,8 @@ function Shell() {
     {player.state.status !== 'idle' && player.state.status !== 'ended' && tab !== 'mushaf' && !inSession && <Pressable onPress={player.toggle} style={st_.mini}>
       <Text style={{ color: colors.green, fontWeight: '700' }}>{player.state.status === 'playing' ? '❚❚' : '▶'}  {player.label}</Text>
     </Pressable>}
-    <ScrollView ref={scroll} key={scrollKey} style={{flex:1}} contentContainerStyle={st_.content} keyboardShouldPersistTaps="handled"
+    <ScrollView ref={scroll} key={scrollKey} style={{flex:1}} contentContainerStyle={[st_.content, keyboardH ? { paddingBottom: 36 + keyboardH } : null]} keyboardShouldPersistTaps="handled"
+      onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await st.reload(); setRefreshing(false); }} />}>
       {loaded && !st.loadError && <ImportOfferCard />}
       {body}

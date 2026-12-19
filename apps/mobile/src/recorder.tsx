@@ -6,6 +6,8 @@ import {
 } from 'expo-audio';
 import { Directory, File, Paths } from 'expo-file-system';
 import { arNum, Btn, Muted, Notice, Row } from './ui';
+import { fileKV } from './kv';
+const MIC_TIP_KEY = 'rafiq.mic-tip.v1';
 
 /**
  * Self-recitation recorder. Recordings are PRIVATE and LOCAL: they are kept in the app's own document
@@ -110,7 +112,8 @@ export function RecordPanel({ tag, onRecorded, beforeRecord }: { tag: string; on
       beforeRecord?.();
       try { player.pause(); } catch { /* nothing playing */ }
       let perm = await getRecordingPermissionsAsync();
-      if (!perm.granted && !permissionDeniedThisRun && perm.canAskAgain) perm = await requestRecordingPermissionsAsync();
+      let justAsked = false;
+      if (!perm.granted && !permissionDeniedThisRun && perm.canAskAgain) { perm = await requestRecordingPermissionsAsync(); justAsked = true; }
       if (!perm.granted) {
         permissionDeniedThisRun = true;
         setMsg({ tone: 'error', t: 'إذن الميكروفون غير متاح. افتح إعدادات التطبيق واسمح بالميكروفون إن أردت التسجيل.', settings: true });
@@ -123,7 +126,11 @@ export function RecordPanel({ tag, onRecorded, beforeRecord }: { tag: string; on
       await recorder.prepareToRecordAsync();
       recorder.record();
       active.current = true;
-      setMsg({ tone: 'info', t: 'جارٍ التسجيل… تلُ من حفظك ثم اضغط «إيقاف».' });
+      // RAFIQ-18 (Omar): Android asks again every session if «Only this time» was chosen; we cannot stop that, so we
+      // explain it once, the first time the permission is granted.
+      const tip = justAsked && !(await fileKV.get(MIC_TIP_KEY).catch(() => null));
+      if (tip) await fileKV.set(MIC_TIP_KEY, JSON.stringify({ at: Date.now() })).catch(() => undefined);
+      setMsg({ tone: 'info', t: 'جارٍ التسجيل… تلُ من حفظك ثم اضغط «إيقاف».' + (tip ? ' ملاحظة: حتى لا يتكرر سؤال الميكروفون، اختر «أثناء استخدام التطبيق» إن سألك الهاتف مرة أخرى.' : '') });
     } catch {
       active.current = false;
       await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);

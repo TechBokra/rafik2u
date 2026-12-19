@@ -3,6 +3,11 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.5.1 — Fixes from the 0.5.0 device reviews
+- Keyboard: the answer field (and any text field) is scrolled above the keyboard; the keyboard no longer hides what you type (Android 15+ edge-to-edge).
+- Test Yourself: «تخطَّ إلى سؤال آخر» is available before answering, on Android and web («سؤال آخر» after checking is unchanged).
+- Microphone: the first time the permission is granted, Rafiq explains once that choosing «أثناء استخدام التطبيق» stops Android from asking again (Android repeats the question each session after «هذه المرة فقط»; an app cannot prevent that).
+
 ## 0.5.0 — Written learner practice
 - Separate Test Yourself tab on Android and learner web: full written ayah, missing word, next/previous ayah, from saved coverage or a selected surah.
 - Comparison uses the existing shared orthography-aware Quran text engine, exact reference and word-level differences; no audio or tajweed assessment.

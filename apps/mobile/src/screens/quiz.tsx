@@ -36,7 +36,7 @@ export function QuizScreen({inventory}:{inventory:()=>void}){
   <Body bold>{surahName(q.surah)} · {q.promptAyah?('من الآية '+arNum(q.promptAyah)):('الآية '+arNum(q.ayah))}</Body>
   {q.mode==='written'?<Body>اكتب الآية من حفظك.</Body>:q.mode==='missing'?<><Body>اكتب الكلمة الناقصة.</Body><Text style={{fontFamily:QURAN_FONT,fontSize:26,lineHeight:48,color:colors.ink,textAlign:'center'}}>{toDisplayText(q.before??'')}  _____  {toDisplayText(q.after??'')}</Text></>:<><Body>{q.mode==='next'?'اكتب الآية التالية لهذا النص.':'اكتب الآية السابقة لهذا النص.'}</Body><Passage surah={q.surah} from={q.promptAyah!} to={q.promptAyah!}/></>}
   <Field label="إجابتك دون تشكيل" testID="quiz-answer" value={answer} onChangeText={setAnswer} editable={!result} multiline maxLength={QUIZ_INPUT_LIMIT} autoCorrect={false} />
-  {!result?<Btn testID="quiz-submit" kind="primary" title="تحقق من الإجابة" disabled={!answer.trim()} onPress={submit}/>:<>
+  {!result?<Row><Btn testID="quiz-submit" kind="primary" title="تحقق من الإجابة" disabled={!answer.trim()} onPress={submit}/><Btn testID="quiz-skip" title="تخطَّ إلى سؤال آخر" onPress={()=>start(q.key)}/></Row>:<>
    <Notice tone={result.isMemorizationCorrect?'ok':'info'}>{result.isMemorizationCorrect?'مطابقة نصية وفق قواعد المقارنة.':'راجع الاختلافات في إجابتك.'}</Notice>
    <Body bold>النص المرجعي (حفص)</Body><Passage surah={q.surah} from={q.ayah} to={q.ayah}/>
    {result.alignedWords.filter(w=>w.status!=='correct').map(w=><Card key={w.id}><Body bold>{QUIZ_WORD_STATUS_AR[w.status]??w.status}</Body><Body>كتبت: {w.userWordDisplay||'—'}</Body><Text style={{fontFamily:QURAN_FONT,fontSize:24,color:colors.ink,textAlign:'right'}}>المرجع: {toDisplayText(w.expectedWordDisplay)||'—'}</Text></Card>)}
