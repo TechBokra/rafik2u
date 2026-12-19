@@ -78,6 +78,11 @@ appId: com.techbokra.rafiq.dev
 - takeScreenshot: v3-11-saved-guest
 # ── Recordings list (local) ──
 - tapOn: { id: "nav-more" }
+# 0.6 added «التذكير اليومي والاستماع» above it, so the item may be below the fold on small screens.
+- scrollUntilVisible:
+    element: { id: "more-recordings" }
+    direction: DOWN
+    timeout: 20000
 - tapOn: { id: "more-recordings" }
 - assertVisible: ".*على هذا الجهاز فقط.*"
 - takeScreenshot: v3-12-recordings
@@ -92,6 +97,10 @@ appId: com.techbokra.rafiq.dev
 - takeScreenshot: v3-14-progress
 # ── Create an account: the app OFFERS to move the device progress (0.3.1: never automatic), we confirm ──
 - tapOn: { id: "nav-more" }
+- scrollUntilVisible:
+    element: { id: "more-account" }
+    direction: DOWN
+    timeout: 20000
 - tapOn: { id: "more-account" }
 - tapOn: { id: "name" }
 - inputText: "QA Android"
