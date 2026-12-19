@@ -109,7 +109,9 @@ try {
   await q.getByTestId('coverage-add-range').click();await save(q);
   const beforeQuiz=await q.evaluate(()=>localStorage.getItem('rafiq.guest.v1'));
   await q.getByRole('button',{name:'اختبر نفسك',exact:true}).click();
+  await q.getByTestId('quiz-kind-practice').click();
   await q.getByTestId('quiz-start').click();
+  await q.getByTestId('quiz-opening').waitFor();
   await q.getByTestId('quiz-ref').filter({hasText:'الإخلاص'}).waitFor();
   await q.getByTestId('quiz-answer').fill('قل الله أحد');await q.getByTestId('quiz-submit').click();
   await q.getByTestId('quiz-result').filter({hasText:'راجع الاختلافات'}).waitFor();
@@ -123,6 +125,14 @@ try {
   await q.getByText('اكتب الكلمة الناقصة.',{exact:true}).waitFor();
   await q.getByTestId('quiz-answer').fill('اختبار');await q.getByTestId('quiz-submit').click();
   await q.getByTestId('quiz-result').filter({hasText:'راجع الاختلافات'}).waitFor();
+  // 0.6: comprehensive exam (fixed length, mixed types); a one-ayah scope yields one question.
+  await q.getByRole('button',{name:'تغيير نوع الاختبار',exact:true}).click();
+  await q.getByTestId('quiz-kind-exam').click();await q.getByTestId('exam-size-5').click();await q.getByTestId('quiz-start').click();
+  await q.getByText('سؤال ١ من ١',{exact:false}).waitFor();
+  if(await q.getByTestId('quiz-option-112').count())await q.getByTestId('quiz-option-112').click();
+  else{await q.getByTestId('quiz-answer').fill('قل هو الله احد');await q.getByTestId('quiz-submit').click();}
+  await q.getByTestId('quiz-next').click();
+  await q.getByTestId('exam-score').filter({hasText:'من ١'}).waitFor();
   assert.equal(await q.evaluate(()=>localStorage.getItem('rafiq.guest.v1')),beforeQuiz);
   console.log('PASS: written quiz correction, accepted keyboard variants, missing word, gap-safe adjacency, no saved progress changes');
   await q.screenshot({path:new globalThis.URL('inventory-quiz.png',out).pathname,fullPage:true});
