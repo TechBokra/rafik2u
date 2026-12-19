@@ -1,0 +1,22 @@
+{
+  "file": "quran-hafs.json",
+  "sha256": "bdb90db0e8c46d43c6f39641cb6b84a06ee18bf52f2bd37bc9a51ed2674d8d0a",
+  "bytes": 1360288,
+  "ayahs": 6236,
+  "surahs": 114,
+  "pages": 604,
+  "sources": {
+    "text": {
+      "package": "quran-json@3.1.2",
+      "integrity": "sha512-K0RURQSueVUMpDkZCnfXhck6YCX2lEJCar0SsI2naNDgei/crtrVfRHavZk14tw0TJlGQd/zl3tABSOGQrJLYQ==",
+      "origin": "The Noble Qur'an Encyclopedia (quranenc.com), King Fahd Complex Uthmani text",
+      "license": "CC BY-SA 4.0"
+    },
+    "metadata": {
+      "package": "quran-meta@7.1.0",
+      "integrity": "sha512-FW/lZsGvB3wgj/k1IMj+ALkTcvYQpHu0lNqZxhj9ICdmPQijGXWKAe33+tk16o83DD2DTfylluXY6jlBNZz4ng==",
+      "license": "MIT"
+    }
+  },
+  "generatedBy": "scripts/build-data.mjs"
+}

@@ -1,0 +1,125 @@
+# v0.3 flow 1 — guest journey with real audio + microphone, then account creation and an explicitly confirmed guest → cloud import.
+appId: com.techbokra.rafiq.dev
+---
+- launchApp:
+    clearState: true
+    permissions: { all: deny }
+- extendedWaitUntil:
+    visible: { id: "ob-next" }
+    timeout: 90000
+- takeScreenshot: v3-01-welcome
+- tapOn: { id: "ob-next" }
+- takeScreenshot: v3-02-goal
+- tapOn: { id: "ob-next" }
+- takeScreenshot: v3-03-amount
+- scrollUntilVisible: { element: { id: "ob-next" } }
+- tapOn: { id: "ob-next" }
+- takeScreenshot: v3-04-reciter
+- scrollUntilVisible: { element: { id: "ob-finish" } }
+- tapOn: { id: "ob-finish" }
+- extendedWaitUntil:
+    visible: { id: "start-today" }
+    timeout: 30000
+- takeScreenshot: v3-05-home
+- tapOn: { id: "start-today" }
+# ── Listening: the repetition indicator only appears while audio actually plays ──
+- extendedWaitUntil:
+    visible: { id: "listen-play" }
+    timeout: 20000
+- tapOn: { id: "listen-play" }
+- extendedWaitUntil:
+    visible: ".*التكرار.*"
+    timeout: 45000
+- takeScreenshot: v3-06-listening
+- scrollUntilVisible: { element: { id: "step-next" } }
+- tapOn: { id: "step-next" }
+- scrollUntilVisible: { element: { id: "step-next" } }
+- tapOn: { id: "step-next" }
+# ── Self-recitation: record, play back, re-record, delete, record again ──
+- extendedWaitUntil:
+    visible: { id: "rec-start" }
+    timeout: 10000
+- tapOn: { id: "rec-start" }
+- tapOn: { text: "While using the app", optional: true }
+- tapOn: { text: "Only this time", optional: true }
+- takeScreenshot: v3-07-mic-permission-after
+# STRICT: the first tap must start recording right after the permission is granted (the 0.2 bug) — no second tap.
+- extendedWaitUntil:
+    visible: { id: "rec-stop" }
+    timeout: 15000
+- takeScreenshot: v3-08-recording
+- extendedWaitUntil: { visible: ".*٣ ث.*", timeout: 15000 }
+- tapOn: { id: "rec-stop" }
+- extendedWaitUntil:
+    visible: ".*حُفظ التسجيل.*"
+    timeout: 15000
+- tapOn: { id: "rec-play" }
+- takeScreenshot: v3-09-recorded-playing
+- tapOn: { id: "rec-start" }
+- extendedWaitUntil: { visible: { id: "rec-stop" }, timeout: 15000 }
+- extendedWaitUntil: { visible: ".*٢ ث.*", timeout: 15000 }
+- tapOn: { id: "rec-stop" }
+- extendedWaitUntil: { visible: ".*حُفظ التسجيل.*", timeout: 15000 }
+- tapOn: { id: "rec-delete" }
+- extendedWaitUntil: { visible: ".*حُذف التسجيل.*", timeout: 10000 }
+- takeScreenshot: v3-10-deleted
+- tapOn: { id: "rec-start" }
+- extendedWaitUntil: { visible: { id: "rec-stop" }, timeout: 15000 }
+- extendedWaitUntil: { visible: ".*٢ ث.*", timeout: 15000 }
+- tapOn: { id: "rec-stop" }
+- extendedWaitUntil: { visible: ".*حُفظ التسجيل.*", timeout: 15000 }
+- scrollUntilVisible: { element: { id: "step-next" } }
+- tapOn: { id: "step-next" }
+- scrollUntilVisible: { element: { id: "confirm-memorized" } }
+- tapOn: { id: "confirm-memorized" }
+- extendedWaitUntil:
+    visible: "أحسنت.*"
+    timeout: 20000
+- takeScreenshot: v3-11-saved-guest
+# ── Recordings list (local) ──
+- tapOn: { id: "nav-more" }
+- tapOn: { id: "more-recordings" }
+- assertVisible: ".*على هذا الجهاز فقط.*"
+- takeScreenshot: v3-12-recordings
+- tapOn: { id: "back" }
+# ── Mushaf with tap-to-listen ──
+- tapOn: { id: "nav-mushaf" }
+- extendedWaitUntil: { visible: { id: "play-page" }, timeout: 10000 }
+- tapOn: { id: "play-page" }
+- extendedWaitUntil: { visible: ".*يُتلى الآن.*", timeout: 45000 }
+- takeScreenshot: v3-13-mushaf-listening
+- tapOn: { id: "nav-progress" }
+- takeScreenshot: v3-14-progress
+# ── Create an account: the app OFFERS to move the device progress (0.3.1: never automatic), we confirm ──
+- tapOn: { id: "nav-more" }
+- tapOn: { id: "more-account" }
+- tapOn: { id: "name" }
+- inputText: "QA Android"
+- hideKeyboard
+- scrollUntilVisible: { element: { id: "email" } }
+- tapOn: { id: "email" }
+- inputText: ${E2E_EMAIL}
+- hideKeyboard
+- scrollUntilVisible: { element: { id: "password" } }
+- tapOn: { id: "password" }
+- inputText: ${E2E_PASSWORD}
+- hideKeyboard
+- scrollUntilVisible: { element: { id: "auth-submit" } }
+- tapOn: { id: "auth-submit" }
+- extendedWaitUntil:
+    visible: { id: "import-confirm" }
+    timeout: 30000
+    optional: true
+- takeScreenshot: v3-15a-after-signup
+# The offer card sits at the top of the screen; the view may still be scrolled down at the form.
+- scrollUntilVisible:
+    element: { id: "import-confirm" }
+    direction: UP
+    timeout: 30000
+- takeScreenshot: v3-15b-import-offer
+- tapOn: { id: "import-confirm" }
+- scrollUntilVisible:
+    element: ".*نُقل تقدّمك.*"
+    direction: DOWN
+    timeout: 60000
+- takeScreenshot: v3-15-account-imported

@@ -1,1 +1,16 @@
-{"extends":"expo/tsconfig.base","compilerOptions":{"strict":true,"noEmit":true},"include":["**/*.ts","**/*.tsx"]}
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "paths": {
+      "@rafiq/core": ["../../packages/core/src/index.ts"],
+      "@rafiq/shared-types": ["../../packages/shared-types/src/index.ts"],
+      "@rafiq/design-tokens": ["../../packages/design-tokens/src/index.ts"],
+      "@rafiq/quran-text": ["../../packages/quran-text/src/index.ts"],
+      "@rafiq/quran-text/data": ["../../packages/quran-text/data/quran-hafs.json"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx"]
+}

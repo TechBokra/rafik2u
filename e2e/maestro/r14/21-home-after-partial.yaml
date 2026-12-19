@@ -1,0 +1,11 @@
+# RAFIQ-14 A/B: back to the home screen after the partial save, then the progress tab.
+appId: com.techbokra.rafiq.dev
+---
+- scrollUntilVisible: { element: { id: "back" }, direction: UP }
+- tapOn: { id: "back" }
+- extendedWaitUntil: { visible: { id: "start-today" }, timeout: 20000 }
+- takeScreenshot: r14-05-home-after-partial
+- scrollUntilVisible: { element: { id: "home-open-progress" } }
+- tapOn: { id: "home-open-progress" }   # RAFIQ-14 B: the home screen links to progress and review
+- waitForAnimationToEnd
+- takeScreenshot: r14-06-progress-after-partial

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-128 -118 1280 1280">
+  <!-- Rafiq mark: an open mushaf under a pointed arch with an eight-point star. Original artwork, Tech Bokra. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- arch -->
+    <path d="M352 560 V430 C352 330 430 262 512 214 C594 262 672 330 672 430 V560" stroke="#F1F2E9" stroke-width="34"/>
+  </g>
+  <!-- eight-point star -->
+  <g transform="translate(512 408)" fill="#E9D5A7">
+    <rect x="-56" y="-56" width="112" height="112" rx="10"/>
+    <rect x="-56" y="-56" width="112" height="112" rx="10" transform="rotate(45)"/>
+    <circle r="26" fill="#164638"/>
+  </g>
+  <!-- open book: two pages meeting at the spine -->
+  <path d="M512 626 C440 584 334 572 226 590 V780 C334 762 440 774 512 818 Z" fill="#E9D5A7"/>
+  <path d="M512 626 C584 584 690 572 798 590 V780 C690 762 584 774 512 818 Z" fill="#D9BC7C"/>
+  <path d="M512 626 V818" stroke="#164638" stroke-width="10"/>
+  <!-- page lines -->
+  <g stroke="#9A7B34" stroke-width="9" stroke-linecap="round" opacity=".7">
+    <path d="M286 650 C350 640 410 646 462 664"/><path d="M286 700 C350 690 410 696 462 714"/>
+    <path d="M738 650 C674 640 614 646 562 664"/><path d="M738 700 C674 690 614 696 562 714"/>
+  </g>
+</svg>

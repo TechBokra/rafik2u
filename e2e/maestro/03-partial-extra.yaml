@@ -1,0 +1,62 @@
+# 0.3.3: fresh guest, partial confirmation and explicitly optional extra memorization.
+appId: com.techbokra.rafiq.dev
+---
+- launchApp:
+    clearState: true
+    permissions: { all: deny }
+- extendedWaitUntil:
+    visible: { id: "ob-next" }
+    timeout: 90000
+- tapOn: { id: "ob-next" }
+- tapOn: { id: "ob-next" }
+- scrollUntilVisible: { element: { id: "ob-next" } }
+- tapOn: { id: "ob-next" }
+- scrollUntilVisible: { element: { id: "ob-finish" } }
+- tapOn: { id: "ob-finish" }
+- extendedWaitUntil:
+    visible: { id: "start-today" }
+    timeout: 30000
+- assertNotVisible: { id: "start-extra" }
+- tapOn: { id: "start-today" }
+- repeat:
+    times: 3
+    commands:
+      - scrollUntilVisible: { element: { id: "step-next" }, timeout: 20000 }
+      - tapOn: { id: "step-next" }
+- scrollUntilVisible: { element: { id: "confirm-up-to-3" } }
+- tapOn: { id: "confirm-up-to-3" }
+- scrollUntilVisible: { element: { id: "confirm-memorized" } }
+- tapOn: { id: "confirm-memorized" }
+- extendedWaitUntil: { visible: ".*المتبقي من ورد اليوم: الناس ٤–٥.*", timeout: 30000 }   # RAFIQ-14: Omar test 7
+- takeScreenshot: v3-18-partial-saved
+- assertNotVisible: { id: "continue-extra" }
+- repeat:
+    times: 3
+    commands:
+      - scrollUntilVisible: { element: { id: "step-next" }, timeout: 20000 }
+      - tapOn: { id: "step-next" }
+- scrollUntilVisible: { element: { id: "confirm-up-to-4" } }
+- assertNotVisible: { id: "confirm-up-to-3" }
+- assertVisible: { id: "confirm-up-to-5" }
+- tapOn: { id: "confirm-up-to-5" }
+- scrollUntilVisible: { element: { id: "confirm-memorized" } }
+- tapOn: { id: "confirm-memorized" }
+- scrollUntilVisible: { element: { id: "continue-extra" }, timeout: 30000 }
+- takeScreenshot: v3-19-quota-done
+- tapOn: { id: "continue-extra" }
+- repeat:
+    times: 3
+    commands:
+      - scrollUntilVisible: { element: { id: "step-next" }, timeout: 20000 }
+      - tapOn: { id: "step-next" }
+- scrollUntilVisible: { element: { id: "confirm-memorized" } }
+- tapOn: { id: "confirm-memorized" }
+- extendedWaitUntil: { visible: "أتممت الحفظ الجديد لهذا اليوم ✓", timeout: 30000 }
+- takeScreenshot: v3-20-extra-saved
+- scrollUntilVisible:
+    element: { id: "back" }
+    direction: UP
+- tapOn: { id: "back" }
+- assertNotVisible: { id: "start-today" }
+- scrollUntilVisible: { element: "سورة الفلق", timeout: 20000 }
+- takeScreenshot: v3-21-next-surah

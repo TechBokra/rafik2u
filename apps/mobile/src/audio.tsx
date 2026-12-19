@@ -1,0 +1,114 @@
+import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef } from 'react';
+import { AppState } from 'react-native';
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { useStore } from './store';
+import { surahName } from './quran';
+import {
+  AUDIO_ERROR_AR, currentItem, initialQueue, queueReducer,
+  type PlayItem, type QueueState,
+} from '@rafiq/core';
+
+/**
+ * One app-wide Quran player (streaming). Since 0.6 listening may continue with the screen locked or in
+ * another app (preference "backgroundPlay", on by default) using the lock-screen media controls; recording
+ * never runs in the background. The queue logic is the tested pure
+ * reducer in @rafiq/core; this file only connects it to expo-audio:
+ *  - each queue item is one ayah file, so the highlighted ayah is exactly what is playing;
+ *  - one silent retry on a failed load, then a visible error with "retry" (never skips an ayah);
+ *  - a 20 s load timeout counts as a failure (slow or no network);
+ *  - a call or losing audio focus pauses playback; leaving the app pauses it only when background listening is off.
+ */
+interface PlayerApi {
+  state: QueueState;
+  item: PlayItem | null;
+  /** Label of what is loaded (e.g. "الفاتحة ١–٧"). */
+  label: string;
+  play(items: PlayItem[], label: string): void;
+  toggle(): void;
+  stop(): void;
+  retry(): void;
+  errorText: string | null;
+}
+const Ctx = createContext<PlayerApi | null>(null);
+const toAr = (n: number) => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+export const lockTitle = (it: PlayItem) => it.kind === 'basmala' ? 'البسملة' : `سورة ${surahName(it.surah)} — آية ${toAr(it.ayah)}`;
+
+export function PlayerProvider({ children }: { children: React.ReactNode }) {
+  const player = useRef<AudioPlayer | null>(null);
+  const [state, dispatch] = useReducer(queueReducer, undefined, initialQueue);
+  const label = useRef('');
+  const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const prefs = useStore().prefs;
+  const background = prefs.backgroundPlay !== false;
+  const rate = useRef(1);
+  rate.current = [0.75, 1, 1.25].includes(prefs.rate) ? prefs.rate : 1;
+  const bg = useRef(background);
+  bg.current = background;
+  useEffect(() => {
+    void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: background, interruptionMode: 'doNotMix', allowsRecording: false }).catch(() => undefined);
+  }, [background]);
+
+  // A separate native player per occurrence (including repetitions and retries). Stale events from
+  // a previous source cannot start or finish the next ayah. Release each retired player.
+  useEffect(() => {
+    const it = currentItem(state);
+    if (state.status !== 'loading' || !it) return;
+    const generation = state.generation;
+    let p: AudioPlayer;
+    try { p = createAudioPlayer({ uri: it.url }, { updateInterval: 250 }); }
+    catch (e) { dispatch({ type: 'failed', message: String(e), generation }); return; }
+    player.current = p;
+    if (rate.current !== 1) { try { p.shouldCorrectPitch = true; p.setPlaybackRate(rate.current, 'high'); } catch { /* not supported */ } }
+    // Android needs the lock-screen media session for sustained background playback (each ayah is a new player).
+    if (bg.current) { try { p.setActiveForLockScreen(true, { title: lockTitle(it), artist: label.current || 'رفيق', albumTitle: 'رفيق' }, { showSeekForward: false, showSeekBackward: false }); } catch { /* not available in this build */ } }
+    const sub = p.addListener('playbackStatusUpdate', status => {
+      if (player.current !== p) return;
+      if (status.playing) dispatch({ type: 'started', generation });
+      if (status.error) dispatch({ type: 'failed', message: status.error, generation });
+      else if (status.didJustFinish) dispatch({ type: 'finished', generation });
+    });
+    return () => {
+      player.current = null;
+      sub.remove();
+      try { p.setActiveForLockScreen(false); } catch { /* released */ }
+      try { p.pause(); } catch { /* released */ }
+      try { p.remove(); } catch { /* released */ }
+    };
+  }, [state.generation]);
+
+  useEffect(() => {
+    const p = player.current;
+    if (state.status === 'loading' && p) {
+      const generation = state.generation;
+      if (loadTimer.current) clearTimeout(loadTimer.current);
+      loadTimer.current = setTimeout(() => dispatch({ type: 'failed', message: 'timeout', generation }), 20000);
+      try { p.play(); } catch (e) { dispatch({ type: 'failed', message: String(e), generation }); }
+      return () => { if (loadTimer.current) clearTimeout(loadTimer.current); };
+    }
+    if (['paused', 'idle', 'ended', 'error'].includes(state.status)) {
+      try { p?.pause(); } catch { /* released */ }
+    }
+  }, [state.status, state.generation]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', s => { if (s !== 'active' && !background) dispatch({ type: 'interrupted' }); });
+    return () => sub.remove();
+  }, [background]);
+
+  const api: PlayerApi = {
+    state, item: state.status === 'playing' ? currentItem(state) : null, label: label.current,
+    play: useCallback((items: PlayItem[], l: string) => { label.current = l; try { player.current?.pause(); } catch { /* released */ } dispatch({ type: 'load', items }); }, []),
+    toggle: () => dispatch(state.status === 'playing' || state.status === 'loading' ? { type: 'pause' } : { type: 'play' }),
+    stop: () => dispatch({ type: 'stop' }),
+    retry: () => dispatch({ type: 'retry' }),
+    errorText: state.status === 'error' ? AUDIO_ERROR_AR.offline : null,
+  };
+  return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
+}
+
+export function usePlayer(): PlayerApi {
+  const c = useContext(Ctx);
+  if (!c) throw new Error('usePlayer outside PlayerProvider');
+  return c;
+}
