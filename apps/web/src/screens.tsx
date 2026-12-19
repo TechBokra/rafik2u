@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
+  HIDE_LEVEL_AR,
+  maskAyahWords,
   ayahRangeFromSurah, exactCoverage, ledgerEvidence, unionAyahRanges, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, type AyahIdRange, type SurahAyahRange,
   attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildExtraMemorizationTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
   learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
@@ -22,7 +24,7 @@ const Bar = ({ v }: { v: number }) => <div className="rq-bar" role="progressbar"
 const Msg = ({ m }: { m: { ok: boolean; t: string } | null }) => (m ? <p className={m.ok ? 'rq-success' : 'rq-error'} role="status">{m.t}</p> : null);
 
 // ─────────────── Passage + listening ───────────────
-export function Passage({ surah, from, to, hidden, onAyah }: { surah: number; from: number; to: number; hidden?: boolean; onAyah?: (a: number) => void }) {
+export function Passage({ surah, from, to, hidden, onAyah, hideLevel = 0 }: { surah: number; from: number; to: number; hidden?: boolean; onAyah?: (a: number) => void; hideLevel?: number }) {
   const p = usePlayer();
   const on = p.item && (p.state.status === 'playing' || p.state.status === 'loading') ? p.item : null;
   if (hidden) return <div className="rq-passage rq-passage--hidden">النص مخفي — تلُ من حفظك ﴿{arNum(from)}–{arNum(to)}﴾</div>;
@@ -30,7 +32,7 @@ export function Passage({ surah, from, to, hidden, onAyah }: { surah: number; fr
   return <div className="rq-passage" lang="ar">
     {from === 1 && surah !== 1 && surah !== 9 && <div className="rq-passage__basmala">{toDisplayText(getAyah(1, 1).text)}</div>}
     {items.map(a => <span key={a} className={`ayah${on && on.kind === 'ayah' && on.surah === surah && on.ayah === a ? ' on' : ''}`} onClick={onAyah ? () => onAyah(a) : undefined} role={onAyah?'button':undefined} tabIndex={onAyah?0:undefined} aria-label={onAyah?'اختيار الآية '+arNum(a):undefined} onKeyDown={onAyah?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onAyah(a);}}:undefined} style={onAyah?{cursor:'pointer'}:undefined}>
-      {toDisplayText(getAyah(surah, a).text)}<span className="no">﴿{arNum(a)}﴾</span>
+      {hideLevel > 0 ? maskAyahWords(getAyah(surah, a).text, hideLevel).map(w => w.hidden ? '﹏﹏' : toDisplayText(w.text)).join(' ') : toDisplayText(getAyah(surah, a).text)}<span className="no">﴿{arNum(a)}﴾</span>
     </span>)}
   </div>;
 }
@@ -417,7 +419,7 @@ export function Coverage({ goal }: { goal?: () => void } = {}) {
   const [draft,setDraft]=useState<AyahIdRange[]>([]);
   const [picker,setPicker]=useState(false),[pickEnd,setPickEnd]=useState(false),[preview,setPreview]=useState(1),[showDraft,setShowDraft]=useState(false);
   const [busy,setBusy]=useState(false),[msg,setMsg]=useState<{ok:boolean;t:string}|null>(null);
-  const [practice,setPractice]=useState<SurahAyahRange|null>(null),[hidden,setHidden]=useState(true),[revealed,setRevealed]=useState(0),[showSaved,setShowSaved]=useState(false);
+  const [practice,setPractice]=useState<SurahAyahRange|null>(null),[hidden,setHidden]=useState(true),[revealed,setRevealed]=useState(0),[showSaved,setShowSaved]=useState(false),[level,setLevel]=useState(0);
   const saved=useMemo(()=>st.snap?unionAyahRanges(exactCoverage(st.snap).all,st.snap.exactLedger?ledgerEvidence(st.snap.exactLedger,localToday()).learned:[]):[],[st.snap]);
   const allSavedSegments=rangesToSurahSegments(saved);
   const savedSegments=allSavedSegments.filter(x=>x.surah===surah);
@@ -434,9 +436,10 @@ export function Coverage({ goal }: { goal?: () => void } = {}) {
     <button className="rq-btn rq-btn--ghost" onClick={endPractice}>→ محفوظي</button>
     <Card title={'تسميع ذاتي — '+surahName(practice.surah)+' '+arNum(practice.from)+'–'+arNum(practiceTo)}>
       <p>تلُ من حفظك. اكشف آية واحدة عند الحاجة أو أظهر المقطع كاملًا للمقارنة. هذا تدريب حر لا يُحتسب ضمن الورد.</p>
-      {hidden&&revealed>0?<><Passage surah={practice.surah} from={practice.from} to={practice.from+revealed-1}/><p className="rq-muted">باقي المقطع مخفي: {arNum(practice.from+revealed)}–{arNum(practiceTo)}</p></>:<Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden}/>}
+      {hidden&&revealed>0?<><Passage surah={practice.surah} from={practice.from} to={practice.from+revealed-1}/><p className="rq-muted">باقي المقطع مخفي: {arNum(practice.from+revealed)}–{arNum(practiceTo)}</p></>:<Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden} hideLevel={level}/>}
+      {!hidden&&<><p className="rq-muted">إخفاء تدريجي: {HIDE_LEVEL_AR[level]}</p><div className="rq-row"><button className="rq-btn" data-testid="hide-more" disabled={level>=4} onClick={()=>setLevel(v=>Math.min(4,v+1))}>أخفِ كلمات أكثر</button><button className="rq-btn" data-testid="hide-less" disabled={level<=0} onClick={()=>setLevel(v=>Math.max(0,v-1))}>أظهر كلمات أكثر</button></div></>}
       <div className="rq-row">{hidden&&revealed<practiceTo-practice.from&&<button className="rq-btn" data-testid="coverage-reveal-next" onClick={()=>setRevealed(v=>v+1)}>اكشف الآية التالية</button>}
-        <button className="rq-btn" onClick={()=>{setHidden(v=>!v);setRevealed(0);}}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button></div>
+        <button className="rq-btn" onClick={()=>{setHidden(v=>!v);setRevealed(0);setLevel(0);}}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button></div>
       <WebRecorder key={practice.surah+'-'+practice.from} tag={practice.surah+'-'+practice.from+'-'+practiceTo} beforeRecord={()=>player.stop()} />
       <Listen surah={practice.surah} from={practice.from} to={practiceTo} compact />
       {practiceTo<practice.to&&<button className="rq-btn rq-btn--primary" onClick={()=>startPractice({...practice,from:practiceTo+1})}>المقطع التالي</button>}

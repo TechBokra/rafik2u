@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { exactCoverage, ledgerEvidence, localToday, unionAyahRanges, ayahRangeFromSurah, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, SURAH_AYAH_COUNTS, type AyahIdRange, type SurahAyahRange } from '@rafiq/core';
+import {
+  HIDE_LEVEL_AR, exactCoverage, ledgerEvidence, localToday, unionAyahRanges, ayahRangeFromSurah, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, SURAH_AYAH_COUNTS, type AyahIdRange, type SurahAyahRange } from '@rafiq/core';
 import { surahs } from '@rafiq/quran-text';
 import { useStore, authErrorAr } from '../store';
 import { usePlayer } from '../audio';
@@ -17,7 +18,7 @@ export function CoverageScreen({ back, goal, scrollToTop }: { back?: () => void;
   const [showDraft, setShowDraft] = useState(false), [choiceLimit,setChoiceLimit] = useState(12), [showSaved, setShowSaved] = useState(false);
   const [draft, setDraft] = useState<AyahIdRange[]>([]);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ok:boolean;t:string}|null>(null);
-  const [practice, setPractice] = useState<SurahAyahRange|null>(null), [hidden, setHidden] = useState(true), [revealed, setRevealed] = useState(0);
+  const [practice, setPractice] = useState<SurahAyahRange|null>(null), [hidden, setHidden] = useState(true), [revealed, setRevealed] = useState(0), [level, setLevel] = useState(0);
   const saved=useMemo(()=>st.snap?unionAyahRanges(exactCoverage(st.snap).all,st.snap.exactLedger?ledgerEvidence(st.snap.exactLedger,localToday()).learned:[]):[],[st.snap]);
   const allSavedSegments = rangesToSurahSegments(saved);
   const savedSegments = allSavedSegments.filter(x=>x.surah===surah);
@@ -41,9 +42,12 @@ export function CoverageScreen({ back, goal, scrollToTop }: { back?: () => void;
       {hidden && revealed > 0 ? <>
         <Passage surah={practice.surah} from={practice.from} to={practice.from+revealed-1} playing={player.item} />
         <Muted>باقي المقطع مخفي: {arNum(practice.from+revealed)}–{arNum(practiceTo)}</Muted>
-      </> : <Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden} playing={player.item} />}
+      </> : <Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden} hideLevel={level} playing={player.item} />}
+      {!hidden && <><Muted>إخفاء تدريجي: {HIDE_LEVEL_AR[level]}</Muted><Row>
+        <Btn testID="hide-more" small title="أخفِ كلمات أكثر" disabled={level>=4} onPress={()=>setLevel(v=>Math.min(4,v+1))} />
+        <Btn testID="hide-less" small title="أظهر كلمات أكثر" disabled={level<=0} onPress={()=>setLevel(v=>Math.max(0,v-1))} /></Row></>}
       <Row>{hidden && revealed < practiceTo-practice.from && <Btn testID="coverage-reveal-next" title="اكشف الآية التالية" onPress={()=>setRevealed(v=>v+1)} />}
-        <Btn title={hidden?'أظهر الآيات':'أخفِ الآيات'} onPress={()=>{setHidden(v=>!v);setRevealed(0);}} /></Row>
+        <Btn title={hidden?'أظهر الآيات':'أخفِ الآيات'} onPress={()=>{setHidden(v=>!v);setRevealed(0);setLevel(0);}} /></Row>
       <RecordPanel key={practice.surah+'-'+practice.from} tag={practice.surah+'-'+practice.from+'-'+practiceTo} beforeRecord={()=>player.stop()} />
       <ListenControls surah={practice.surah} from={practice.from} to={practiceTo} compact />
       {practiceTo<practice.to && <Btn kind="primary" title="المقطع التالي" onPress={()=>startPractice({...practice,from:practiceTo+1})} />}

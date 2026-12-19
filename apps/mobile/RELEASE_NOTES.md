@@ -9,6 +9,7 @@ Synthetic test data only — not for real students.
 - Android: optional daily reminder (local notification, off by default, permission asked only when turned on; every day in free mode, study days with a goal). Listening continues with the screen locked, with lock-screen controls (setting on by default; recording never runs in the background). Settings: More → «التذكير اليومي والاستماع».
 - Ayahs answered wrongly in an exam are carried into the next exams (up to half of the questions) until answered correctly (Omar's decision, 19 Dec). Still local; the ward is unchanged.
 - Memorize → listen → test: after saving a new segment in the daily ward, «اختبرني الآن في …» opens a short exam on exactly that segment (Android + web).
+- Gradual word hiding in self-recitation: with the text shown, «أخفِ كلمات أكثر» covers the last quarter, then the last half, then all but the first word, then everything (and back). Pause marks stay; the canonical text is unchanged (Android + web).
 - Listening speed: slower / normal / faster (0.75×, 1×, 1.25×) on Android and web.
 - Own-recording playback: full playback audio mode (loudspeaker), waits for the file to load and starts from 0; if nothing plays within 2.5 s, a visible message instead of silence (Abdelrahman's report).
 - Includes everything in 0.5.1 below.

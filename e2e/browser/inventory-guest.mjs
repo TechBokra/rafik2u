@@ -50,6 +50,12 @@ try {
   await a.getByTestId('coverage-reveal-next').click();
   await a.getByText(/باقي المقطع مخفي/).waitFor();
   await a.getByRole('button',{name:'أظهر الآيات',exact:true}).click();
+  // 0.6 gradual hiding: more words covered at each step, the first word kept until the last level.
+  assert.equal(await a.locator('.rq-passage').first().innerText().then(t=>t.includes('﹏﹏')),false);
+  await a.getByTestId('hide-more').click();await a.getByTestId('hide-more').click();
+  await a.getByText('إخفاء تدريجي: إخفاء النصف الأخير').waitFor();
+  assert.ok((await a.locator('.rq-passage').first().innerText()).includes('﹏﹏'));
+  await a.getByTestId('hide-less').click();await a.getByTestId('hide-less').click();
   await a.getByRole('button',{name:'أخفِ الآيات',exact:true}).click();
   await a.getByTestId('rec-start').click();
   await a.getByTestId('rec-stop').waitFor();
