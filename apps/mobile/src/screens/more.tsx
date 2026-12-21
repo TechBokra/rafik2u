@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { doc, getDoc, setDoc } from '@react-native-firebase/firestore';
-import { AUDIO_HOST_CREDIT, DEFAULT_REMINDER, type ReminderPrefs, learnerVisibleLessons, reciterById, TAJWEED_LESSONS } from '@rafiq/core';
+import { AUDIO_HOST_CREDIT, APP_DEDICATION_AR, DEFAULT_REMINDER, type ReminderPrefs, learnerVisibleLessons, reciterById, TAJWEED_LESSONS } from '@rafiq/core';
 import { sourcesInfo } from '@rafiq/quran-text';
 import { useAudioPlayer } from 'expo-audio';
 import { colors } from '../theme';
@@ -133,6 +133,8 @@ function AboutScreen({ back }: { back: () => void }) {
   return <><Back onPress={back} />
     <Card title="عن رفيق">
       <Body>رفيق تطبيق من Tech Bokra لمساعدة المتعلم على حفظ القرآن ومراجعته يوميًا: استمع، احفظ، سمّع لنفسك، راجع.</Body>
+      {APP_DEDICATION_AR.map(t => <Body key={t} bold>{t}</Body>)}
+      <Muted>رحمهما الله وجعل هذا العمل في ميزان حسناتهما.</Muted>
       <Body bold>نص المصحف</Body>
       <Muted>رواية حفص، مصحف المدينة. {src.text?.origin} — {src.text?.package} ({src.text?.license}). بيانات الصفحات: {src.metadata?.package}. يُعرض النص دون تغيير، مع تحويل عرض موثّق لعلامات التنوين المفتوح فقط.</Muted>
       <Body bold>التلاوات</Body>

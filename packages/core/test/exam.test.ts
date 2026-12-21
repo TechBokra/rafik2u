@@ -1,6 +1,6 @@
 import {describe,it,expect,beforeAll} from 'vitest';
 import data from '../../quran-text/data/quran-hafs.json';
-import {buildExam,updateWeakAyahs,makeQuizQuestion,summarizeExam,gradeSurahChoice,ayahOpening,reminderSlots,QUIZ_MODES} from '../src';
+import {buildExam,updateWeakAyahs,matchSurahName,makeQuizQuestion,summarizeExam,gradeSurahChoice,ayahOpening,reminderSlots,QUIZ_MODES} from '../src';
 import {getAyah,loadQuran} from '@rafiq/quran-text';
 beforeAll(()=>loadQuran(data as never));
 const read=(s:number,a:number)=>getAyah(s,a).text;
@@ -60,5 +60,16 @@ describe('weak ayahs carry into the next exam',()=>{
   const prev=[{surah:2,from:3,to:5}];
   const next=updateWeakAyahs(prev,[{key:'a',mode:'written',surah:2,ayah:4,correct:true},{key:'b',mode:'surah',surah:67,ayah:1,correct:false}]);
   expect(next).toEqual([{surah:2,from:3,to:3},{surah:2,from:5,to:5},{surah:67,from:1,to:1}]);
+ });
+});
+describe('typed surah names',()=>{
+ it('accepts common spellings and rejects others',()=>{
+  const names=['الفاتحة','البقرة','آل عمران'];
+  expect(matchSurahName('البقره',names)).toBe(2);
+  expect(matchSurahName('سورة بقرة',names)).toBe(2);
+  expect(matchSurahName('ال عمران',names)).toBe(3);
+  expect(matchSurahName('الفاتِحَة',names)).toBe(1);
+  expect(matchSurahName('٢',names)).toBe(2);
+  expect(matchSurahName('النساء',names)).toBeNull();
  });
 });

@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { attributionAr, buildPlaylist, reciterById, SURAH_AYAH_COUNTS } from '@rafiq/core';
+import { attributionAr, buildPlaylist, passagePlaylist, reciterById, SURAH_AYAH_COUNTS } from '@rafiq/core';
 import { firstPageOfSurah, getAyah, getPage, juzOfAyahId, surahs, toDisplayText, TOTAL_PAGES } from '@rafiq/quran-text';
 import { colors } from '../theme';
 import { useStore } from '../store';
 import { usePlayer } from '../audio';
 import { QURAN_FONT, surahName } from '../quran';
-import { arNum, Body, Btn, Card, Muted, Notice, Row } from '../ui';
+import { arNum, Body, Btn, Card, Field, Muted, Notice, Row } from '../ui';
 
 /** Read and listen. Tap an ayah to play from it; the playing ayah is highlighted. */
 export function MushafScreen() {
@@ -14,7 +14,7 @@ export function MushafScreen() {
   const p = usePlayer();
   const page = st.prefs.lastPage;
   const setPage = (n: number) => void st.setPrefs({ lastPage: Math.min(TOTAL_PAGES, Math.max(1, n)) });
-  const [pick, setPick] = useState(false);
+  const [pick, setPick] = useState(false), [passage, setPassage] = useState(false);
   const ayahs = useMemo(() => getPage(page), [page]);
   const r = reciterById(st.prefs.reciterId);
   const label = (s: number, a: number, b: number) => `${surahName(s)} ${arNum(a)}–${arNum(b)}`;
@@ -41,6 +41,8 @@ export function MushafScreen() {
       </Row>
       {p.errorText && <><Notice tone="error">{p.errorText}</Notice><Btn small title="إعادة المحاولة" onPress={p.retry} /></>}
       {playing && <Muted>يُتلى الآن: {playing.kind === 'basmala' ? 'البسملة' : `${surahName(playing.surah)} — الآية ${arNum(playing.ayah)}`}</Muted>}
+      <Btn small testID="passage-open" kind="ghost" title={passage ? 'إخفاء اختيار المقطع' : '▶ استمع لمقطع تختاره (من آية إلى آية)'} onPress={() => setPassage(v => !v)} />
+      {passage && <PassagePicker start={{ surah: ayahs[0].surah, ayah: ayahs[0].ayah }} end={{ surah: ayahs[ayahs.length - 1].surah, ayah: ayahs[ayahs.length - 1].ayah }} />}
       {pick && <View>{surahs().map(x => <Pressable key={x.n} onPress={() => { setPage(firstPageOfSurah(x.n)); setPick(false); }} style={{ paddingVertical: 9, borderBottomWidth: 1, borderColor: colors.line }}>
         <Body>{arNum(x.n)}. {x.name} <Text style={{ color: colors.muted }}>({arNum(x.ayahs)} آية)</Text></Body>
       </Pressable>)}</View>}
@@ -60,4 +62,26 @@ export function MushafScreen() {
     <Muted>اضغط على أي آية للاستماع منها. {attributionAr(r)}</Muted>
     <Muted>رواية حفص، مصحف المدينة (٦٠٤ صفحات). النص من مجمع الملك فهد ومُتحقق منه آليًا؛ يُعرض كما هو مع تحويل عرض موثّق لعلامات التنوين المفتوح.</Muted>
   </>;
+}
+
+const toInt = (t: string) => Number(t.trim().replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))));
+/** 0.7 (Omar): the learner chooses the passage by numbers, and it may span two or more surahs. */
+function PassagePicker({ start, end }: { start: { surah: number; ayah: number }; end: { surah: number; ayah: number } }) {
+  const st = useStore(), p = usePlayer();
+  const [v, setV] = useState({ fs: String(start.surah), fa: String(start.ayah), ts: String(end.surah), ta: String(end.ayah) });
+  const fs = toInt(v.fs), fa = toInt(v.fa), ts = toInt(v.ts), ta = toInt(v.ta);
+  const okS = (n: number) => Number.isInteger(n) && n >= 1 && n <= 114;
+  const okA = (s: number, a: number) => okS(s) && Number.isInteger(a) && a >= 1 && a <= SURAH_AYAH_COUNTS[s - 1];
+  const valid = okA(fs, fa) && okA(ts, ta) && fs * 1000 + fa <= ts * 1000 + ta;
+  const name = (n: number) => okS(n) ? surahName(n) : '—';
+  return <View style={{ gap: 8 }}>
+    <Row><Field label={'من سورة رقم (' + name(fs) + ')'} testID="passage-fs" keyboardType="number-pad" value={v.fs} onChangeText={t => setV({ ...v, fs: t })} />
+      <Field label="الآية" testID="passage-fa" keyboardType="number-pad" value={v.fa} onChangeText={t => setV({ ...v, fa: t })} /></Row>
+    <Row><Field label={'إلى سورة رقم (' + name(ts) + ')'} testID="passage-ts" keyboardType="number-pad" value={v.ts} onChangeText={t => setV({ ...v, ts: t })} />
+      <Field label="الآية" testID="passage-ta" keyboardType="number-pad" value={v.ta} onChangeText={t => setV({ ...v, ta: t })} /></Row>
+    {!valid && <Muted>تأكد أن رقم السورة بين ١ و١١٤، ورقم الآية داخل السورة، وأن البداية قبل النهاية.</Muted>}
+    <Btn testID="passage-play" kind="primary" title={valid ? `▶ استمع: ${name(fs)} ${arNum(fa)} ← ${name(ts)} ${arNum(ta)}` : '▶ استمع'} disabled={!valid}
+      onPress={() => p.play(passagePlaylist(reciterById(st.prefs.reciterId), { surah: fs, ayah: fa }, { surah: ts, ayah: ta }, { repeatEach: st.prefs.repeatEach, repeatRange: st.prefs.repeatRange }), `${name(fs)} ${arNum(fa)} – ${name(ts)} ${arNum(ta)}`)} />
+    <Muted>يتكرر كل آية {arNum(st.prefs.repeatEach)} مرات والمقطع كله {arNum(st.prefs.repeatRange)} مرات (من إعدادات الاستماع).</Muted>
+  </View>;
 }

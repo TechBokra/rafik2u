@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   HIDE_LEVEL_AR,
-  maskAyahWords,
+  maskAyahWords, APP_DEDICATION_AR, segmentCue, passagePlaylist,
   ayahRangeFromSurah, exactCoverage, ledgerEvidence, unionAyahRanges, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, type AyahIdRange, type SurahAyahRange,
   attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildExtraMemorizationTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
   learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
@@ -190,6 +190,20 @@ export function Session({ close, initialExtra = false }: { close: () => void; in
 }
 
 // ─────────────── Mushaf ───────────────
+/** 0.7 (Omar): a passage chosen by number, possibly spanning surahs. */
+function PassagePicker({ start, end }: { start: { surah: number; ayah: number }; end: { surah: number; ayah: number } }) {
+  const st = useStore(), p = usePlayer();
+  const [f, setF] = useState(start), [t, setT] = useState(end);
+  const valid = f.ayah >= 1 && f.ayah <= SURAH_AYAH_COUNTS[f.surah - 1] && t.ayah >= 1 && t.ayah <= SURAH_AYAH_COUNTS[t.surah - 1] && f.surah * 1000 + f.ayah <= t.surah * 1000 + t.ayah;
+  const pickS = (set: (x: { surah: number; ayah: number }) => void, x: { surah: number; ayah: number }) => <select aria-label="السورة" value={x.surah} onChange={e => set({ surah: Number(e.target.value), ayah: 1 })}>{surahs().map(s => <option key={s.n} value={s.n}>{arNum(s.n)}. {s.name}</option>)}</select>;
+  const pickA = (set: (x: { surah: number; ayah: number }) => void, x: { surah: number; ayah: number }) => <input aria-label="الآية" type="number" min={1} max={SURAH_AYAH_COUNTS[x.surah - 1]} value={x.ayah} onChange={e => set({ ...x, ayah: Number(e.target.value) })} style={{ width: '5em' }} />;
+  return <div className="rq-stack">
+    <div className="rq-row"><span>من</span>{pickS(setF, f)}{pickA(setF, f)}<span>إلى</span>{pickS(setT, t)}{pickA(setT, t)}</div>
+    {!valid && <p className="rq-muted">تأكد أن رقم الآية داخل السورة وأن البداية قبل النهاية.</p>}
+    <button className="rq-btn rq-btn--primary" data-testid="passage-play" disabled={!valid} onClick={() => p.play(passagePlaylist(reciterById(st.prefs.reciterId), f, t, { repeatEach: st.prefs.repeatEach, repeatRange: st.prefs.repeatRange }), `${surahName(f.surah)} ${f.ayah} – ${surahName(t.surah)} ${t.ayah}`)}>▶ استمع</button>
+    <p className="rq-small">تكرار كل آية {arNum(st.prefs.repeatEach)} والمقطع كله {arNum(st.prefs.repeatRange)} (من إعدادات الاستماع).</p>
+  </div>;
+}
 export function Mushaf() {
   const st = useStore(); const p = usePlayer(); const r = reciterById(st.prefs.reciterId);
   const page = st.prefs.lastPage; const setPage = (n: number) => st.setPrefs({ lastPage: Math.min(TOTAL_PAGES, Math.max(1, n)) });
@@ -209,6 +223,7 @@ export function Mushaf() {
       {p.state.status !== 'idle' && <button className="rq-btn" onClick={p.toggle}>{p.state.status === 'playing' ? '❚❚' : '▶'}</button>}
       {p.state.status !== 'idle' && <button className="rq-btn rq-btn--ghost" onClick={p.stop}>■</button>}
     </div>
+    {st.canListen && <details data-testid="passage"><summary className="rq-small">▶ استمع لمقطع تختاره (من آية إلى آية، ولو عبر سورتين)</summary><PassagePicker start={{ surah: segs[0].surah, ayah: segs[0].from }} end={{ surah: segs[segs.length - 1].surah, ayah: segs[segs.length - 1].to }} /></details>}
     {p.errorText && <div className="rq-row"><p className="rq-error">{p.errorText}</p><button className="rq-btn" onClick={p.retry}>إعادة المحاولة</button></div>}
     {segs.map(x => <div key={x.surah}>{x.from === 1 && <h3 style={{ textAlign: 'center', color: 'var(--rafiq-green)' }}>سورة {surahName(x.surah)}</h3>}<Passage {...x} onAyah={a => playFrom(x.surah, a)} /></div>)}
     {st.canListen ? <p className="rq-small">اضغط على أي آية للاستماع منها. {attributionAr(r)}</p> : <p className="rq-note" data-testid="audio-restricted">{AUDIO_RESTRICTED_AR}</p>}
@@ -378,6 +393,8 @@ function Tajweed() {
 function About() {
   return <Card title="عن رفيق"><div className="rq-stack">
     <p>رفيق من Tech Bokra: رفيقك اليومي في حفظ القرآن ومراجعته — استمع، احفظ، سمّع لنفسك، راجع.</p>
+    {APP_DEDICATION_AR.map(t => <p key={t}><strong>{t}</strong></p>)}
+    <p className="rq-small">رحمهما الله وجعل هذا العمل في ميزان حسناتهما.</p>
     <p className="rq-small"><strong>نص المصحف:</strong> رواية حفص، مصحف المدينة (مجمع الملك فهد عبر quranenc.com، CC BY-SA 4.0)، مُتحقق منه آليًا. يُعرض دون تغيير، مع تحويل عرض موثّق لعلامات التنوين المفتوح فقط.</p>
     <p className="rq-small"><strong>التلاوات:</strong> تُبث آية آية من {AUDIO_HOST_CREDIT['quran-foundation']} و{AUDIO_HOST_CREDIT.everyayah}، وحقوقها لأصحابها؛ للاستماع الشخصي والتعليمي دون مقابل مع ذكر القارئ والمصدر.</p>
     <p className="rq-small"><strong>الخطوط:</strong> Amiri Quran و IBM Plex Sans Arabic (SIL Open Font License 1.1). الشعار تصميم أصلي لرفيق.</p>
@@ -436,6 +453,7 @@ export function Coverage({ goal }: { goal?: () => void } = {}) {
     <button className="rq-btn rq-btn--ghost" onClick={endPractice}>→ محفوظي</button>
     <Card title={'تسميع ذاتي — '+surahName(practice.surah)+' '+arNum(practice.from)+'–'+arNum(practiceTo)}>
       <p>تلُ من حفظك. اكشف آية واحدة عند الحاجة أو أظهر المقطع كاملًا للمقارنة. هذا تدريب حر لا يُحتسب ضمن الورد.</p>
+      {hidden&&(()=>{const c=segmentCue(getAyah(practice.surah,practice.from).text,getAyah(practice.surah,practiceTo).text);return <p className="rq-muted" data-testid="practice-cue">يبدأ: «{toDisplayText(c.start)} …» · ينتهي: «… {toDisplayText(c.end)}»</p>;})()}
       {hidden&&revealed>0?<><Passage surah={practice.surah} from={practice.from} to={practice.from+revealed-1}/><p className="rq-muted">باقي المقطع مخفي: {arNum(practice.from+revealed)}–{arNum(practiceTo)}</p></>:<Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden} hideLevel={level}/>}
       {!hidden&&<><p className="rq-muted">إخفاء تدريجي: {HIDE_LEVEL_AR[level]}</p><div className="rq-row"><button className="rq-btn" data-testid="hide-more" disabled={level>=4} onClick={()=>setLevel(v=>Math.min(4,v+1))}>أخفِ كلمات أكثر</button><button className="rq-btn" data-testid="hide-less" disabled={level<=0} onClick={()=>setLevel(v=>Math.max(0,v-1))}>أظهر كلمات أكثر</button></div></>}
       <div className="rq-row">{hidden&&revealed<practiceTo-practice.from&&<button className="rq-btn" data-testid="coverage-reveal-next" onClick={()=>setRevealed(v=>v+1)}>اكشف الآية التالية</button>}

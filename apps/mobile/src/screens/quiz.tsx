@@ -1,8 +1,9 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import { Text } from 'react-native';
-import { exactCoverage, ledgerEvidence, localToday, unionAyahRanges, rangesToSurahSegments, makeQuizQuestion, gradeQuizAnswer, gradeSurahChoice, buildExam, summarizeExam, updateWeakAyahs, EXAM_SIZES, QUIZ_MODES, QUIZ_MODE_AR, QUIZ_WORD_STATUS_AR, QUIZ_INPUT_LIMIT, SURAH_AYAH_COUNTS, type ExamAnswer, type ExamSummary, type QuizMode, type QuizQuestion, type QuranCharComparisonResult, type SurahAyahRange } from '@rafiq/core';
+import { exactCoverage, ledgerEvidence, localToday, unionAyahRanges, rangesToSurahSegments, makeQuizQuestion, gradeQuizAnswer, gradeSurahChoice, buildExam, summarizeExam, updateWeakAyahs, matchSurahName, buildPlaylist, reciterById, EXAM_SIZES, QUIZ_MODES, QUIZ_MODE_AR, QUIZ_WORD_STATUS_AR, QUIZ_INPUT_LIMIT, SURAH_AYAH_COUNTS, type ExamAnswer, type ExamSummary, type QuizMode, type QuizQuestion, type QuranCharComparisonResult, type SurahAyahRange } from '@rafiq/core';
 import { getAyah,surahs,toDisplayText } from '@rafiq/quran-text';
 import { useStore } from '../store';
+import { usePlayer } from '../audio';
 import { fileKV } from '../kv';
 import { Passage,QURAN_FONT,surahName } from '../quran';
 import { colors } from '../theme';
@@ -15,9 +16,15 @@ const lastKey=(uid:string)=>'rafiq.exam.last.v1.'+uid.replace(/[^a-z0-9_-]/gi,'_
 const segLabel=(x:SurahAyahRange)=>surahName(x.surah)+' '+(x.from===x.to?arNum(x.from):arNum(x.from)+'–'+arNum(x.to));
 const quranText={fontFamily:QURAN_FONT,fontSize:26,lineHeight:50,color:colors.ink,textAlign:'center' as const};
 
+/** Listen to the asked ayah without showing its surah or number (Omar, 0.6.0 review). */
+function QuizListen({q}:{q:QuizQuestion}){
+ const p=usePlayer(), st=useStore(), label='سؤال الاختبار '+q.key;
+ const mine=p.label===label&&(p.state.status==='playing'||p.state.status==='loading');
+ return <Btn testID="quiz-listen" small title={mine?'❚❚ إيقاف':'▶ استمع للآية من الشيخ'} onPress={()=>mine?p.stop():p.play(buildPlaylist(reciterById(st.prefs.reciterId),{surah:q.surah,from:q.ayah,to:q.ayah,repeatEach:1,repeatRange:1}),label)}/>;
+}
 /** What the learner sees for a question, before answering. Ayah numbers are not shown when the question is asked by its opening words. */
 function Prompt({q,answered}:{q:QuizQuestion;answered:boolean}){
- if(q.mode==='surah')return <><Body>من أي سورة هذه الآية؟</Body><Text style={quranText}>{toDisplayText(read(q.surah,q.ayah))}</Text></>;
+ if(q.mode==='surah')return <><Body>من أي سورة هذه الآية؟</Body><Text style={quranText}>{toDisplayText(read(q.surah,q.ayah))}</Text><QuizListen q={q}/></>;
  if(q.mode==='missing')return <><Body>اكتب الكلمة الناقصة.</Body><Text style={quranText}>{toDisplayText(q.before??'')}  _____  {toDisplayText(q.after??'')}</Text></>;
  if(q.mode==='written')return q.opening&&!answered?<><Body>اكتب من حفظك الآية التي أولها:</Body><Text style={quranText}>{toDisplayText(q.opening)} …</Text></>:<Body>اكتب الآية من حفظك.</Body>;
  return <><Body>{q.mode==='next'?'اكتب الآية التالية لهذا النص.':'اكتب الآية السابقة لهذا النص.'}</Body><Passage surah={q.surah} from={q.promptAyah!} to={q.promptAyah!}/></>;
@@ -115,7 +122,8 @@ export function QuizScreen({inventory,preset}:{inventory:()=>void;preset?:SurahA
   <Body bold>{refLine(q,done)}</Body>
   {timer>0&&!done&&<Muted>الوقت المتبقي: {arNum(Math.max(0,left))} ثانية</Muted>}
   <Prompt q={q} answered={done}/>
-  {q.mode==='surah'?<Row>{q.options!.map(n=><Btn key={n} testID={'quiz-option-'+n} kind={done&&String(n)===q.expected?'good':done&&choice===n?'forgot':'default'} disabled={done} title={surahName(n)} onPress={()=>pick(n)}/>)}</Row>
+  {q.mode==='surah'?<><Row>{q.options!.map(n=><Btn key={n} testID={'quiz-option-'+n} kind={done&&String(n)===q.expected?'good':done&&choice===n?'forgot':'default'} disabled={done} title={surahName(n)} onPress={()=>pick(n)}/>)}</Row>
+   {!done&&<><Field label="أو اكتب اسم السورة" testID="quiz-surah-typed" value={answer} onChangeText={setAnswer} autoCorrect={false}/><Btn testID="quiz-surah-submit" title="تحقق" disabled={!answer.trim()} onPress={()=>pick(matchSurahName(answer,surahs().map(x=>x.name))??0)}/></>}</>
    :<Field label="إجابتك دون تشكيل" testID="quiz-answer" value={answer} onChangeText={setAnswer} editable={!done} multiline maxLength={QUIZ_INPUT_LIMIT} autoCorrect={false} />}
   {!done?<Row>{q.mode!=='surah'&&<Btn testID="quiz-submit" kind="primary" title="تحقق من الإجابة" disabled={!answer.trim()} onPress={submit}/>}
    <Btn testID="quiz-skip" title={exam?'لا أعرف — التالي':'تخطَّ إلى سؤال آخر'} onPress={()=>exam?giveUp():start(q.key)}/></Row>:<>

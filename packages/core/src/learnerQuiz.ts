@@ -132,3 +132,12 @@ export function gradeQuizAnswer(question:QuizQuestion,input:string):QuranCharCom
   return compareAyahWithCharacterDiff(input,question.expected);
 }
 export const QUIZ_WORD_STATUS_AR:Record<string,string>={correct:'مطابق',keyboard_variant:'اختلاف كتابة محتمل',spacing_variant:'اختلاف مسافات',partial_error:'اختلاف في الكلمة',missing_word:'كلمة ناقصة',extra_word:'كلمة زائدة'};
+/** Typed answer to «من أي سورة؟»: tolerant of tashkeel, hamza/alif/ya/ta-marbuta forms, "سورة" and the article. */
+const foldName=(t:string)=>t.normalize('NFC').replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/^\s*سوره\s+/,'').replace(/\s+/g,' ').trim().replace(/^ال/,'');
+export function matchSurahName(input:string,names:readonly string[]):number|null{
+  const t=foldName(input);
+  if(!t)return null;
+  if(/^[0-9٠-٩]+$/.test(t)){const n=Number(t.replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))));return n>=1&&n<=names.length?n:null;}
+  const i=names.findIndex(n=>foldName(n)===t);
+  return i>=0?i+1:null;
+}

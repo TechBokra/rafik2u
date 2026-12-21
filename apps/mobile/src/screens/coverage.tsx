@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
-  HIDE_LEVEL_AR, exactCoverage, ledgerEvidence, localToday, unionAyahRanges, ayahRangeFromSurah, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, SURAH_AYAH_COUNTS, type AyahIdRange, type SurahAyahRange } from '@rafiq/core';
-import { surahs } from '@rafiq/quran-text';
+  HIDE_LEVEL_AR, segmentCue, exactCoverage, ledgerEvidence, localToday, unionAyahRanges, ayahRangeFromSurah, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, SURAH_AYAH_COUNTS, type AyahIdRange, type SurahAyahRange } from '@rafiq/core';
+import { getAyah, surahs, toDisplayText } from '@rafiq/quran-text';
 import { useStore, authErrorAr } from '../store';
 import { usePlayer } from '../audio';
 import { Passage } from '../quran';
@@ -39,6 +39,7 @@ export function CoverageScreen({ back, goal, scrollToTop }: { back?: () => void;
     <Back label="محفوظي" onPress={endPractice} />
     <Card title={'تسميع ذاتي — '+selected.name+' '+arNum(practice.from)+'–'+arNum(practiceTo)}>
       <Muted>تلُ من حفظك. اكشف آية واحدة عند الحاجة أو أظهر المقطع كاملًا للمقارنة. هذا تدريب حر ولا يُحتسب ضمن الورد.</Muted>
+      {hidden && (()=>{const c=segmentCue(getAyah(practice.surah,practice.from).text,getAyah(practice.surah,practiceTo).text);return <Muted>يبدأ: «{toDisplayText(c.start)} …»   ينتهي: «… {toDisplayText(c.end)}»</Muted>;})()}
       {hidden && revealed > 0 ? <>
         <Passage surah={practice.surah} from={practice.from} to={practice.from+revealed-1} playing={player.item} />
         <Muted>باقي المقطع مخفي: {arNum(practice.from+revealed)}–{arNum(practiceTo)}</Muted>
