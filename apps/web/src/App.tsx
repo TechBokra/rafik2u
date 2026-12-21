@@ -4,6 +4,7 @@ import { Brand, ensureQuran } from '@rafiq/web-shared';
 import { useStore } from './store';
 import { usePlayer } from './media';
 import { Account, Coverage, Home, ImportOffer, More, Mushaf, Onboarding, Progress, Session, type Sub } from './screens';
+import { KhatmaCard, WeakCard } from './khatma';
 import { Quiz } from './quiz';
 import { ExactWard, ExactProgress, ExactWardSwitch } from './exactWard';
 
@@ -33,7 +34,7 @@ export function App() {
   const [accountFirst, setAccountFirst] = useState(false);
   const [moreSub, setMoreSub] = useState<Sub>(null);
   useEffect(() => { void ensureQuran().then(() => setQuran(true)); }, []);
-  const [quizPreset, setQuizPreset] = useState<SurahAyahRange | null>(null);
+  const [quizPreset, setQuizPreset] = useState<readonly SurahAyahRange[] | null>(null);
   const go = (t: Tab) => { setTab(t); setQuizPreset(null); setInSession(false); if (t === 'more') setMoreSub(null); window.scrollTo(0, 0); };
   const openPage = (p: number) => { st.setPrefs({ lastPage: p }); go('mushaf'); };
   const loaded = quran && st.ready && (st.snap !== null || st.loadError !== null);
@@ -48,12 +49,13 @@ export function App() {
   else if (tab === 'mushaf') body = <Mushaf />;
   else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgress day={day} openInventory={()=>go('hifz')} />;
   else if (tab === 'progress') body = <Progress openPage={openPage} />;
-  else if (tab === 'quiz') body = <Quiz key={st.uid+(quizPreset?`-${quizPreset.surah}-${quizPreset.from}`:'')} preset={quizPreset} inventory={()=>go('hifz')} />;
+  else if (tab === 'quiz') body = <Quiz key={st.uid+(quizPreset?.length?`-${quizPreset[0].surah}-${quizPreset[0].from}-${quizPreset.length}`:'')} preset={quizPreset} inventory={()=>go('hifz')} />;
   else if (tab === 'hifz') body = <Coverage key={st.uid} goal={()=>{go('more');setMoreSub('goal');}} />;
   else if (tab === 'more') body = <More sub={moreSub} setSub={setMoreSub} />;
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<Session initialExtra={extraSession} close={()=>setInSession(false)}/>:<><Home start={extra=>{setExtraSession(!!extra);setInSession(true);window.scrollTo(0,0);}}/><ExactWardSwitch/></>;
-  else body = <ExactWard key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset(s);}} />;
+  else body = <ExactWard key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset([s]);}} />;
 
+  if (tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><KhatmaCard key={st.uid} openPage={openPage} /><WeakCard key={'w'+st.uid} test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
   return <div className="rq-app">
     <header className="rq-top"><div className="rq-top__inner">
       <Brand subtitle="رفيقك في حفظ القرآن ومراجعته" />

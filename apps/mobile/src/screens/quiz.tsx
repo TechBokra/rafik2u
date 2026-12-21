@@ -40,7 +40,7 @@ function Feedback({q,result,choice}:{q:QuizQuestion;result:QuranCharComparisonRe
  </>;
 }
 
-export function QuizScreen({inventory,preset}:{inventory:()=>void;preset?:SurahAyahRange|null}){
+export function QuizScreen({inventory,preset}:{inventory:()=>void;preset?:readonly SurahAyahRange[]|null}){
  const st=useStore();
  const saved=useMemo(()=>st.snap?rangesToSurahSegments(unionAyahRanges(exactCoverage(st.snap).all,st.snap.exactLedger?ledgerEvidence(st.snap.exactLedger,localToday()).learned:[])):[],[st.snap]);
  const [kind,setKind]=useState<Kind>(saved.length?'exam':'practice');
@@ -86,7 +86,7 @@ export function QuizScreen({inventory,preset}:{inventory:()=>void;preset?:SurahA
   await fileKV.set(lastKey(st.uid),JSON.stringify(l)).catch(()=>undefined);
  };
  // 0.6 (Omar: memorize → listen → quiz): opened from the ward right after saving a segment.
- useEffect(()=>{if(preset){setKind('exam');startExam([preset]);}},[]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{if(preset?.length){setKind('exam');startExam(preset);}},[]); // eslint-disable-line react-hooks/exhaustive-deps
  const setup=()=>{setQ(null);setExam(null);setSummary(null);setAnswer('');setResult(null);setMsg('');};
  const choices=surahs().filter(s=>!query.trim()||s.name.includes(query.trim())||String(s.n)===query.trim()||arNum(s.n)===query.trim());
  const minutes=Math.max(1,Math.round((Date.now()-startedAt)/60000));

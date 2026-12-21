@@ -14,6 +14,7 @@ import { ExactWardScreen, ExactProgressScreen, ExactWardSwitchScreen } from './s
 import { MushafScreen } from './src/screens/mushaf';
 import { ProgressScreen } from './src/screens/progress';
 import { AccountScreen, ImportOfferCard, MoreScreen, type Sub } from './src/screens/more';
+import { KhatmaCard, WeakCard } from './src/khatma';
 import { QuizScreen } from './src/screens/quiz';
 import { CoverageScreen } from './src/screens/coverage';
 import { Onboarding } from './src/screens/goal';
@@ -79,7 +80,7 @@ function Shell() {
     const n = navT0.current; if (!n) return; navT0.current = null;
     requestAnimationFrame(() => requestAnimationFrame(() => console.log(`[nav] ${n.to} ${Date.now() - n.t} ms`)));
   }, [tab, inSession, moreSub]);
-  const [quizPreset, setQuizPreset] = useState<SurahAyahRange | null>(null);
+  const [quizPreset, setQuizPreset] = useState<readonly SurahAyahRange[] | null>(null);
   const go = (t: Tab) => { mark(t); setTab(t); setQuizPreset(null); if (t !== 'today') setInSession(false); if (t === 'more') setMoreSub(null); };
   const openPage = (p: number) => { void st.setPrefs({ lastPage: p }); go('mushaf'); };
 
@@ -93,11 +94,12 @@ function Shell() {
   else if (tab === 'mushaf') body = <MushafScreen />;
   else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgressScreen day={day} openInventory={()=>go('hifz')} />;
   else if (tab === 'progress') body = <ProgressScreen openPage={openPage} startReview={() => { go('today'); mark('session'); setExtraSession(false); setInSession(true); }} />;
-  else if (tab === 'quiz') body = <QuizScreen key={st.uid+(quizPreset?`-${quizPreset.surah}-${quizPreset.from}`:'')} preset={quizPreset} inventory={()=>go('hifz')} />;
+  else if (tab === 'quiz') body = <QuizScreen key={st.uid+(quizPreset?.length?`-${quizPreset[0].surah}-${quizPreset[0].from}-${quizPreset.length}`:'')} preset={quizPreset} inventory={()=>go('hifz')} />;
   else if (tab === 'hifz') body = <CoverageScreen key={st.uid} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} goal={()=>{go('more');setMoreSub('goal');}} />;
   else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} />;
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<SessionScreen initialExtra={extraSession} onSaved={()=>scroll.current?.scrollTo({y:0,animated:true})} close={()=>setInSession(false)}/>:<><TodayHome openProgress={()=>go('progress')} start={extra=>{mark(extra?'session-extra':'session');setExtraSession(!!extra);setInSession(true);}}/><ExactWardSwitchScreen/></>;
-  else body = <ExactWardScreen key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset(s);}} />;
+  else body = <ExactWardScreen key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset([s]);}} />;
+  if (tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><KhatmaCard openPage={openPage} /><WeakCard test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
   const showTabs = loaded && !st.loadError && (hasPlan || freeMode);
   // Screen transitions including completion of onboarding need a fresh scroll offset.
   const scrollKey = showTabs ? `${st.uid}-${tab}-${inSession}-${moreSub ?? ''}` : `${st.uid}-onboarding-${accountFirst}`;

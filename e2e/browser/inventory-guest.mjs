@@ -146,5 +146,16 @@ try {
   assert.equal(await q.evaluate(()=>localStorage.getItem('rafiq.guest.v1')),beforeQuiz);
   console.log('PASS: written quiz correction, accepted keyboard variants, missing word, gap-safe adjacency, no saved progress changes');
   await q.screenshot({path:new globalThis.URL('inventory-quiz.png',out).pathname,fullPage:true});
+  // 0.7: missed ayahs appear on Today; a khatma gives a daily page portion and records reading.
+  await q.getByRole('button',{name:'اليوم',exact:true}).click();
+  await q.getByTestId('khatma-setup').click();await q.getByTestId('khatma-days-30').click();
+  await q.getByTestId('khatma-status').filter({hasText:'الصفحات ١–٢١'}).waitFor();
+  await q.getByTestId('khatma-done').click();
+  await q.getByTestId('khatma-status').filter({hasText:'أنهيت ورد اليوم'}).waitFor();
+  await q.reload();await q.getByRole('button',{name:'اليوم',exact:true}).click();
+  await q.getByTestId('khatma-status').filter({hasText:'التالي: صفحة ٢٢'}).waitFor();
+  // The exam above has one random question; when it was answered wrongly the ayah is listed on Today.
+  if(await q.getByTestId('weak-test').count()){await q.getByTestId('weak-test').click();await q.getByText(/سؤال ١ من/).first().waitFor();}
+  console.log('PASS: khatma daily portion persists; missed exam ayahs on Today open a retest');
   await quizCtx.close();
 } finally {await browser.close();}

@@ -10,6 +10,9 @@ Synthetic test data only — not for real students.
 - «من أي سورة؟»: listen to the ayah from the chosen reciter, or type the surah name (tolerant spelling) instead of choosing.
 - Progress tab: summary memoized; the page map shows the first 60 pages with «عرض كل الصفحات» (a whole-Quran plan drew 604 tiles each visit).
 - «عن رفيق»: dedication requested by Omar.
+- Khatma (Today): choose 7/10/15/30/60 days; a daily page portion that catches up on missed days, open it in the Mushaf, listen to it, mark it read. Local per account/guest (Android file, web browser storage).
+- Linking memorization and testing: ayahs missed in any exam (including «اختبرني الآن» after memorizing) are listed on Today with «اختبرني فيها الآن» until answered correctly.
+- Fix found by the new test: Today could crash on a cold start if a card read Mushaf pages before the Quran text finished loading.
 
 ## 0.6.0 — Review fixes, comprehensive exam, reminders and lock-screen listening
 - Test Yourself («اختبرني»): new comprehensive exam — 5, 10 or 20 questions spread over everything memorized, mixing every type (written by the ayah's opening words, missing word, next/previous, and the new «من أي سورة؟»). Optional time per question (60/120 s). Result by type, a list of ayahs to review, and «اختبرني فيها مجددًا». Results stay on the device and never change the ward or memorized records. Single-type practice is still available.
