@@ -25,3 +25,4 @@ export * from './progressiveHide';
 /** Shown in «عن رفيق» (requested by Omar in the 0.6.0 review, 20 Dec 2026). One place for Android and web. */
 export const APP_DEDICATION_AR = ['صدقة جارية على روح إبراهيم مصطفى الحلو', 'صدقة جارية على روح محمد العريان عبد الستار'] as const;
 export * from './khatma';
+export * from './recitationTracker';
