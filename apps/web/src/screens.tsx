@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
+import { SimilarCard } from './similar';
 import {
   HIDE_LEVEL_AR,
-  maskAyahWords, APP_DEDICATION_AR, segmentCue, passagePlaylist,
+  maskAyahWords, APP_DEDICATION_AR, CONTENT_SOURCES_AR, segmentCue, passagePlaylist,
   ayahRangeFromSurah, exactCoverage, ledgerEvidence, unionAyahRanges, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, type AyahIdRange, type SurahAyahRange,
   attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildExtraMemorizationTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
   learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
@@ -395,7 +396,7 @@ function About() {
     <p>رفيق من Tech Bokra: رفيقك اليومي في حفظ القرآن ومراجعته — استمع، احفظ، سمّع لنفسك، راجع.</p>
     {APP_DEDICATION_AR.map(t => <p key={t}><strong>{t}</strong></p>)}
     <p className="rq-small">رحمهما الله وجعل هذا العمل في ميزان حسناتهما.</p>
-    <p className="rq-small"><strong>نص المصحف:</strong> رواية حفص، مصحف المدينة (مجمع الملك فهد عبر quranenc.com، CC BY-SA 4.0)، مُتحقق منه آليًا. يُعرض دون تغيير، مع تحويل عرض موثّق لعلامات التنوين المفتوح فقط.</p>
+    {CONTENT_SOURCES_AR.map(c => <p key={c.what} className="rq-small"><strong>{c.what}:</strong> {c.source} — {c.license}، <a href={c.url} target="_blank" rel="noreferrer">{c.url.replace('https://', '')}</a></p>)}
     <p className="rq-small"><strong>التلاوات:</strong> تُبث آية آية من {AUDIO_HOST_CREDIT['quran-foundation']} و{AUDIO_HOST_CREDIT.everyayah}، وحقوقها لأصحابها؛ للاستماع الشخصي والتعليمي دون مقابل مع ذكر القارئ والمصدر.</p>
     <p className="rq-small"><strong>الخطوط:</strong> Amiri Quran و IBM Plex Sans Arabic (SIL Open Font License 1.1). الشعار تصميم أصلي لرفيق.</p>
     <p className="rq-small"><strong>الخصوصية:</strong> بدون حساب يبقى كل شيء في متصفحك. مع حساب يُحفظ تقدّمك فقط. التسجيلات الصوتية لا تُحفظ على الويب ولا تُرفع. لا يوجد تقييم آلي للتلاوة أو التجويد.</p>
@@ -456,6 +457,7 @@ export function Coverage({ goal }: { goal?: () => void } = {}) {
       {hidden&&(()=>{const c=segmentCue(getAyah(practice.surah,practice.from).text,getAyah(practice.surah,practiceTo).text);return <p className="rq-muted" data-testid="practice-cue">يبدأ: «{toDisplayText(c.start)} …» · ينتهي: «… {toDisplayText(c.end)}»</p>;})()}
       {hidden&&revealed>0?<><Passage surah={practice.surah} from={practice.from} to={practice.from+revealed-1}/><p className="rq-muted">باقي المقطع مخفي: {arNum(practice.from+revealed)}–{arNum(practiceTo)}</p></>:<Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden} hideLevel={level}/>}
       {!hidden&&<><p className="rq-muted">إخفاء تدريجي: {HIDE_LEVEL_AR[level]}</p><div className="rq-row"><button className="rq-btn" data-testid="hide-more" disabled={level>=4} onClick={()=>setLevel(v=>Math.min(4,v+1))}>أخفِ كلمات أكثر</button><button className="rq-btn" data-testid="hide-less" disabled={level<=0} onClick={()=>setLevel(v=>Math.max(0,v-1))}>أظهر كلمات أكثر</button></div></>}
+      {!hidden&&<SimilarCard surah={practice.surah} from={practice.from} to={practiceTo}/>}
       <div className="rq-row">{hidden&&revealed<practiceTo-practice.from&&<button className="rq-btn" data-testid="coverage-reveal-next" onClick={()=>setRevealed(v=>v+1)}>اكشف الآية التالية</button>}
         <button className="rq-btn" onClick={()=>{setHidden(v=>!v);setRevealed(0);setLevel(0);}}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button></div>
       <WebRecorder key={practice.surah+'-'+practice.from} tag={practice.surah+'-'+practice.from+'-'+practiceTo} beforeRecord={()=>player.stop()} />

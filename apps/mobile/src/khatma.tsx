@@ -27,8 +27,9 @@ export function KhatmaCard({ openPage }: { openPage: (p: number) => void }) {
   return <Card title={'ورد الختمة — ' + arNum(t.percent) + '٪'}>
     <ProgressBar value={k.pagesRead / KHATMA_PAGES} />
     {t.done ? <Body>أنهيت ورد اليوم. التالي: صفحة {arNum(t.from)}.</Body>
-      : <Body bold>اقرأ اليوم: الصفحات {arNum(t.from)}–{arNum(t.to)}{t.behindDays ? ' (فيها ورد ' + arNum(t.behindDays) + ' يوم فائت)' : ''}</Body>}
-    <Muted>تنتهي الختمة يوم {t.lastDay}.</Muted>
+      : <Body bold>اقرأ اليوم: الصفحات {arNum(t.from)}–{arNum(t.to)}</Body>}
+    {!t.done && <Muted>{t.perPrayer.map((r, i) => r[0] ? ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'][i] + ': ' + arNum(r[0]) + (r[1] > r[0] ? '–' + arNum(r[1]) : '') : null).filter(Boolean).join(' · ')}</Muted>}
+    <Muted>تنتهي الختمة يوم {t.lastDay} (باقي {arNum(t.daysLeft)} يومًا). التأخير يتوزع على الأيام الباقية.</Muted>
     {!t.done && <Row>
       <Btn small testID="khatma-open" title="افتح في المصحف" onPress={() => openPage(t.from)} />
       <Btn small title="▶ استمع للورد" onPress={() => { const { first, last } = bounds(); p.play(passagePlaylist(reciterById(st.prefs.reciterId), { surah: first.surah, ayah: first.ayah }, { surah: last.surah, ayah: last.ayah }), 'ورد الختمة ' + arNum(t.from) + '–' + arNum(t.to)); }} />

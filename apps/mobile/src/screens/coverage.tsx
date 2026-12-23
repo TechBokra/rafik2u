@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   HIDE_LEVEL_AR, segmentCue, exactCoverage, ledgerEvidence, localToday, unionAyahRanges, ayahRangeFromSurah, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, SURAH_AYAH_COUNTS, type AyahIdRange, type SurahAyahRange } from '@rafiq/core';
 import { getAyah, surahs, toDisplayText } from '@rafiq/quran-text';
+import { SimilarCard } from '../similar';
 import { useStore, authErrorAr } from '../store';
 import { usePlayer } from '../audio';
 import { Passage } from '../quran';
@@ -47,6 +48,7 @@ export function CoverageScreen({ back, goal, scrollToTop }: { back?: () => void;
       {!hidden && <><Muted>إخفاء تدريجي: {HIDE_LEVEL_AR[level]}</Muted><Row>
         <Btn testID="hide-more" small title="أخفِ كلمات أكثر" disabled={level>=4} onPress={()=>setLevel(v=>Math.min(4,v+1))} />
         <Btn testID="hide-less" small title="أظهر كلمات أكثر" disabled={level<=0} onPress={()=>setLevel(v=>Math.max(0,v-1))} /></Row></>}
+      {!hidden && <SimilarCard surah={practice.surah} from={practice.from} to={practiceTo} />}
       <Row>{hidden && revealed < practiceTo-practice.from && <Btn testID="coverage-reveal-next" title="اكشف الآية التالية" onPress={()=>setRevealed(v=>v+1)} />}
         <Btn title={hidden?'أظهر الآيات':'أخفِ الآيات'} onPress={()=>{setHidden(v=>!v);setRevealed(0);setLevel(0);}} /></Row>
       <RecordPanel key={practice.surah+'-'+practice.from} tag={practice.surah+'-'+practice.from+'-'+practiceTo} beforeRecord={()=>player.stop()} />

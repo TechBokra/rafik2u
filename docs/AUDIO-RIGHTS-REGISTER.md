@@ -83,3 +83,20 @@ These are in `docs/drafts/rights-letters.md`. Each needs the owner's approval, t
 - **L4** — Quran.Foundation (English): registration and recording rights
 - **L5** — King Fahd Complex (Arabic): written confirmation of the free-use offer
 - **L6** — A living reciter's office (Arabic/English template)
+
+## MP3Quran (added 23 Dec 2026, 0.7)
+- **Source:** https://www.mp3quran.net. One file per surah under `https://cdn.mp3quran.net/audio/<folder>/SSS.mp3`. Per-ayah timing comes from `https://www.mp3quran.net/api/v3/ayat_timing?surah=S&read=R` (milliseconds; ayah 0 is the basmala or opening). The server supports byte ranges, so seeking works.
+- **Statement on the site** (privacy page, section «الحقوق»): «جميع الحقوق متاحة للجميع و يحق لأي زائر أو مطور استخدام اي مادة أو رابط من الموقع». The page does not address commercial use explicitly.
+- **Status:** `host-terms-pending`, the same as Quran.Foundation. The statement is MP3Quran's own grant. The rights of each recording's original producer or estate are not covered and not cleared.
+- **Reciters in the app** (timing id → folder, read from the API on 23 Dec 2026):
+
+  | Timing id | Folder | Reciter |
+  |---|---|---|
+  | 112 | muhammad-minshawi/r1 | Minshawi, murattal |
+  | 114 | muhammad-minshawi/r3 | Minshawi, muallim |
+  | 118 | mahmoud-husary/r1 | Husary, murattal |
+  | 53 | abdulbasit-abdulsamad/r3 | Abdul Basit, murattal |
+  | 121 | mahmoud-banna/r1 | Al-Banna, murattal |
+  | 106 | muhammad-tablawi/r1 | Tablawi, murattal |
+  | 123 | mishary-alafasy/r1 | Alafasy, murattal |
+- The Mahyay team asked MP3Quran for written confirmation (no reply yet). Nothing has been sent from Rafiq.

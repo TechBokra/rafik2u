@@ -11,17 +11,65 @@
 | 0.3.0 (Phase 5) | Brand identity; redesigned journey UX; guest mode + safe import; verified reciters (Egyptian first) with repetition; self-recitation recording (local only, mic bug fixed); ayah-based targets with surah progression; Tajweed module (gated); admin content review |
 | **0.3.1 (Phase 6)** | Internal beta stabilization: ayah-level revision (partial pages, short surahs); explicit guest import and account isolation on shared devices; audio content verification and per-source rights with a production release gate (RAFIQ-09) |
 
-## Next (proposed, pending Omar's input)
-1. **Omar's device test of 0.3.1** → fix list (checklist: `docs/RAFIQ-08-device-checklist-ar.md`, including the 0.3.1 additions). The items below start only after this.
-2. **Audio rights** (owner): Quran.Foundation registration and permissions per source (`docs/AUDIO-SOURCES.md` §3, `docs/QURAN-FOUNDATION-REGISTRATION.md`). This blocks any public release and offline downloads.
-3. **Listening polish:** background/lock-screen playback (designed in `docs/NEXT-RELEASE-DESIGNS.md` §1), playback speed, pause between repetitions, an A–B loop within one ayah.
-4. **Offline:** saving sessions offline with an account (outbox, §3 of the designs); user-requested audio downloads in private storage (§2), **only for sources whose rights allow it**.
-5. **Memorization methods** (configurable, teacher-reviewed): "3×3" cumulative linking, gradual hiding of words, warm-up linking with the previous page.
-6. **Tajweed lessons live** once a named, qualified reviewer approves them; example audio from the catalogue.
-7. **Reminders:** a daily local notification at a chosen time, with no server (designs §4).
-8. **Community impact (light, private by default):** optional shareable milestone cards (e.g. "أتممت جزء عمّ"). No social feed.
-9. **iOS build** once Android is stable on real devices.
-10. **Production readiness:** separate production Firebase project (needs owner approval and the billing decision), privacy policy, store listing.
+## Done since 0.3.1
+| Release | What |
+|---|---|
+| 0.3.4–0.5.0 | Device-feedback fixes, guest-transfer safety, exact ayah-level memorized coverage, written quiz with deterministic correction |
+| 0.6.0 | Comprehensive exam (all question types, by opening words, which-surah, timer); hifz discoverability; daily reminder; lock-screen listening; speed; gradual word hiding |
+| 0.7 batch 1 | Fixes from the 0.6.0 reviews; preloaded next ayah; cross-surah passage listening; khatma; missed exam ayahs on Today; R1 research engine |
+
+## Work plan (updated 23 Dec 2026)
+This plan includes the Mahyay team's lessons (`claude/` project doc, 23 Dec).
+
+**Owner decision, 21 Dec:** no more phone review rounds until the website beta test, which uses the dev link with a small group. Work faster.
+
+### A. Content foundation (before the website beta)
+1. **One page index for the whole app, from the King Fahd Complex 1421H print.**
+   - Built from the QUL layout (CC BY 4.0), with its SHA-256 pinned.
+   - quran-meta differed from this print on 25 pages.
+   - Done in 0.7.
+2. **Licence register and in-app sources.**
+   - `docs/CONTENT-LICENSES.md`, with a hash for every file.
+   - The «عن رفيق» page reads its sources list from one shared place.
+   - Done in 0.7.
+3. **Quran text provenance — done in 0.7 (owner decision, 23 Dec): Tanzil Uthmani, the same pinned file as Mahyay.** Pause marks are not in this edition; a file with marks can replace it later after the same checks.
+   *Notes from before the switch:*
+   - The current text comes from the `quran-json` package (a repackaging of QuranEnc; deprecated; its licence statements conflict).
+   - Move to **Tanzil Uthmani with pause marks**. The copy in Mahyay has no pause marks, so it needs a download from tanzil.net. Alternatively, confirm QuranEnc's terms.
+   - The build script for the Tanzil switch is ready. It separates the basmala prefix, including the shadda variant in 95:1 and 97:1.
+   - The switch also needs:
+     - re-checking the font and the written-quiz tests against the new encoding (sukun forms, U+06DF/06E3/06EA/06EB);
+     - Aṣ-Ṣāffāt 130 counts as two words in Tanzil.
+### B. Memorization value
+4. **Mutashabihat and similar ayahs** (QUL, CC BY 4.0, vendored). *Self-recitation card done in 0.7; review notes and quiz distractors next.*
+   - Shown in self-recitation only after the text is revealed.
+   - A "beware of confusing it with…" note in long-range review.
+   - Hard distractors in «من أي سورة؟».
+5. **Khatma formula — done in 0.7:**
+   - daily portion = remaining pages ÷ remaining days, rounded up (spreads any delay);
+   - pages read today do not shrink today's target;
+   - consecutive khatmas wrap after page 604;
+   - optional split over the five prayers.
+6. **Numbers become settings**, not constants: exam sizes, hide levels, khatma options, repetitions.
+### C. Audio
+7. **MP3Quran as a second audio source.**
+   - Its site states that all rights are open to any visitor or developer.
+   - It serves full-surah files plus per-ayah timing, so playback seeks within the surah file.
+   - The producers' rights in the original recordings stay a separate question, recorded in the audio rights register.
+   - **Needs:** mp3quran.net allowed in this workspace's network settings, so it can be tested.
+8. Quran.Foundation registration and the per-source permissions (owner) stay in place for the existing sources.
+### D. Website beta (dev link, small group)
+9. Merge to `feature/foundation-completion` → dev web at rafiq-dev-techbokra.web.app, plus a short checklist for the testers.
+### E. Before any store or public release
+10. Account deletion in the app (v0.4 integration step 3).
+11. Play Console: foreground-service declaration and video for lock-screen playback.
+12. SHA-1 fingerprints for Google sign-in (upload key + Play App Signing).
+13. Production Firebase project, budget and privacy policy (owner decisions).
+### F. Research
+14. **R1 hidden mushaf with on-device recognition.**
+    - Plan: `docs/research/RAFIQ-R1-Hidden-Mushaf-Recognition.md`.
+    - Next step: a browser prototype behind a hidden route.
+    - No accuracy claims; no uploads.
 
 ## Explicitly out of scope (for now)
 Teachers, circles and guardians (archived concept, PR #5); messaging/social features; Hadith; AI or automated recitation and Tajweed assessment; monetization; paid services.
