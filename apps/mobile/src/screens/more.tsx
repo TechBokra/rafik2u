@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { doc, getDoc, setDoc } from '@react-native-firebase/firestore';
 import { AUDIO_HOST_CREDIT, APP_DEDICATION_AR, CONTENT_SOURCES_AR, DEFAULT_REMINDER, type ReminderPrefs, learnerVisibleLessons, reciterById, TAJWEED_LESSONS } from '@rafiq/core';
 import { sourcesInfo } from '@rafiq/quran-text';
@@ -13,6 +13,9 @@ import { arNum, Back, Body, Btn, Card, Field, Muted, Notice, Pill, Row, Title, T
 import { GoalEditor, InventoryScreen, ReciterList } from './goal';
 import { CoverageScreen } from './coverage';
 import { requestReminderPermission, scheduleTestReminder } from '../reminders';
+
+/** Research track R1 runs in the browser (on-device recognition); internal builds link to it. */
+const R1_LAB_URL = 'https://rafiq-dev-techbokra.web.app/#r1';
 
 export type Sub = null | 'listening' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
 
@@ -45,6 +48,11 @@ export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s:
     {item('recordings', 'تسجيلاتي', 'على هذا الجهاز فقط')}
     {item('tajweed', 'التجويد', 'دروس مبسّطة — قريبًا بعد مراجعة المعلمين')}
     {item('about', 'عن رفيق', 'المصادر والحقوق والخصوصية')}
+    {process.env.EXPO_PUBLIC_RAFIQ_RELEASE !== 'production' && <Pressable testID="more-r1" accessibilityRole="link" onPress={() => void Linking.openURL(R1_LAB_URL)}
+      style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: colors.line, gap: 2 }}>
+      <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '700', textAlign: 'right' }}>تجربة: المصحف الخفي (بحث)</Text>
+      <Muted>يفتح في المتصفح. للتجربة فقط، وليس تقييمًا للتلاوة</Muted>
+    </Pressable>}
     {firebaseEnabled && item('testers', 'أدوات المختبرين', 'لفريق الاختبار فقط')}
   </Card>;
 }

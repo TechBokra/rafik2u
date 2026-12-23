@@ -3,15 +3,24 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
-## 0.7.0 batch 3 (in progress)
+## 0.7.0 — tester round (23 Dec 2026)
+- Quran text from Tanzil Uthmani 1.1; one page index (1421H print) across the app.
+- Khatma with a daily portion and five-prayer split; missed exam ayahs come back in the next exam.
+- Look-alike ayahs (mutashabihat) after revealing the text; harder «من أي سورة؟» choices.
+- More reciters (MP3Quran, played ayah by ayah); smoother playback with preloading.
+- Settings for exam length, khatma days and reminder time; account deletion in the app.
+- More → «تجربة: المصحف الخفي (بحث)» opens the R1 browser lab (internal builds only).
+
+### Details — batch 3
 - «من أي سورة؟»: two of the wrong choices come from surahs that contain look-alike ayahs (QUL similar-ayah), so the question tests real confusion, not easy elimination.
 - Daily-ward review: «انتبه للمتشابهات» appears after revealing the text, as in self-recitation.
 - Numbers become settings: any exam length (3–50), any khatma length (3–365 days), any reminder time (hour and 15-minute steps).
 - Account deletion inside the app (Android + web; required by Google Play): type «احذف», verify with the password or a fresh Google sign-in, then the account is frozen, its cloud data and login are deleted, and this device's copies (archives, exam results, khatma, recordings) are removed. Resumable after an interruption; a cancelled Google picker deletes nothing. Device progress saved before signing in is kept.
 - Research (not for learners): hidden R1 lab on the web at #r1 — the text stays hidden and words appear as the on-device recognizer hears them; an end board lists words heard differently. Audio never leaves the browser; no accuracy is claimed.
+- R1 lab for testers: they say whether they recited correctly or made deliberate mistakes (ground truth), the screen stays on while listening, and the report is sent from the phone's share sheet. It holds no audio.
 - Browser test: the reload step no longer assumes which tab opens first (it caused an intermittent CI failure).
 
-## 0.7.0 (in progress) — From the 0.6.0 device reviews (Omar, Abdelrahman, 20 Dec)
+### Details — batches 1–2, from the 0.6.0 device reviews (Omar, Abdelrahman, 20 Dec)
 - Smoother recitation: the next ayah is preloaded while the current one plays (Android and web). Pauses recorded inside a reciter's own files (e.g. Al-Minshawi murattal) remain.
 - Mushaf: «استمع لمقطع تختاره» — from surah/ayah to surah/ayah by number, across surahs, with the listening repeat settings.
 - Hidden self-recitation shows where the passage starts and ends (first words … last words).
