@@ -56,6 +56,8 @@ export function listRecordings(): RecordingInfo[] {
   } catch { return []; }
 }
 export function deleteRecording(uri: string) { try { const f = new File(uri); if (f.exists) f.delete(); } catch { /* already gone */ } }
+/** Account deletion: remove the recordings folder of one owner (e.g. `u_<uid>`). */
+export function deleteOwnerRecordings(o: string) { try { const d = ownerDir(o); if (d.exists) d.delete(); } catch { /* already gone */ } }
 export function deleteAllRecordings() { for (const r of listRecordings()) deleteRecording(r.uri); }
 const latestFor = (tag: string) => listRecordings().find(r => r.tag === safe(tag)) ?? null;
 

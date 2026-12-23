@@ -8,11 +8,14 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import {
   createLearnerSession, DEFAULT_RECITER_ID, DEFAULT_REMINDER, type ReminderPrefs, guardedRepo, localRepo, localToday,
   type GuestStatus, type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
+  accountDeletion, type ReauthInput, type DeletionStep,
 } from '@rafiq/core';
 import { clients, firebaseEnabled, mode } from './firebase';
 import { fileKV } from './kv';
 import { firestoreRepo } from './repo';
 import { setRecordingOwner } from './recorder';
+import { firebaseDeletionBackend } from './accountDeletion';
+import { cleanupAccountOnDevice } from './localCleanup';
 import { syncReminders } from './reminders';
 
 export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean; backgroundPlay: boolean; reminder: ReminderPrefs; rate: number }
@@ -56,6 +59,10 @@ interface Store {
   resetPassword(email: string): Promise<void>;
   saveName(name: string): Promise<void>;
   signOut(): Promise<void>;
+  /** 0.7: delete the signed-in account (verified by password or Google), its cloud data and this device's copies. Resumable. */
+  deleteAccount(verify: ReauthInput, onStep?: (s: DeletionStep) => void): Promise<void>;
+  /** Sign-in methods of the signed-in account ('password', 'google.com'). */
+  accountProviders(): string[];
 }
 const Ctx = createContext<Store | null>(null);
 
@@ -161,6 +168,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else await setDoc(ref, { displayName: name.trim(), createdAt: serverTimestamp() });
       setAccount({ ...account, displayName: name.trim() });
     },
+    async deleteAccount(verify, onStep) {
+      if (!firebaseEnabled) throw new Error('no accounts in this build');
+      const uid = clients().auth.currentUser?.uid;
+      if (!uid) throw new Error('not signed in');
+      await accountDeletion(firebaseDeletionBackend(googleEnabled ? googleClientId : undefined), fileKV, cleanupAccountOnDevice).run(uid, verify, onStep);
+      if (googleEnabled) { try { await GoogleSignin.signOut(); } catch { /* already signed out */ } }
+      try { await fbSignOut(clients().auth); } catch { /* the user no longer exists */ }
+      setAccount({ kind: 'guest' });
+    },
+    accountProviders() { return firebaseEnabled ? (clients().auth.currentUser?.providerData ?? []).map(p => p.providerId) : []; },
     async signOut() { if (firebaseEnabled) await fbSignOut(clients().auth); if (googleEnabled) { try { await GoogleSignin.signOut(); } catch { /* Firebase session already ended */ } } setAccount({ kind: 'guest' }); },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -51,3 +51,13 @@ export function similarAyahsIn(data: SimilarAyahData, surah: number, from: numbe
   }
   return out.sort((x, y) => y.score - x.score).slice(0, limit);
 }
+
+/** Surahs of the ayahs most similar to this one (for quiz distractors), best first, excluding its own surah. */
+export function similarSurahsOf(data: SimilarAyahData, surah: number, ayah: number, minScore = 60): number[] {
+  const out: number[] = [];
+  for (const s of [...(data[`${surah}:${ayah}`] ?? [])].sort((a, b) => b.score - a.score)) {
+    const n = Number(s.key.split(':')[0]);
+    if (s.score >= minScore && n !== surah && !out.includes(n)) out.push(n);
+  }
+  return out;
+}

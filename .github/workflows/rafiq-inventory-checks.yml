@@ -1,7 +1,7 @@
 name: Rafiq 15 inventory release checks
 on:
   push:
-    branches: [feature/foundation-completion, feature/rafiq-15b-inventory-sync, feature/rafiq-15c-learner-ui, feature/rafiq-15d-exact-ward, feature/rafiq-18-review-fixes, feature/rafiq-19-sources]
+    branches: [feature/foundation-completion, feature/rafiq-15b-inventory-sync, feature/rafiq-15c-learner-ui, feature/rafiq-15d-exact-ward, feature/rafiq-18-review-fixes, feature/rafiq-19-sources, feature/rafiq-20-depth]
   pull_request:
     branches: [feature/rafiq-15b-inventory-storage, feature/rafiq-15b-inventory-sync]
   workflow_dispatch:
@@ -79,7 +79,7 @@ jobs:
       - run: npm run verify
 
   browser-guest:
-    if: github.ref == 'refs/heads/feature/foundation-completion' || github.ref == 'refs/heads/feature/rafiq-15c-learner-ui' || github.head_ref == 'feature/rafiq-15c-learner-ui' || github.ref == 'refs/heads/feature/rafiq-15d-exact-ward' || github.head_ref == 'feature/rafiq-15d-exact-ward' || github.ref == 'refs/heads/feature/rafiq-18-review-fixes' || github.ref == 'refs/heads/feature/rafiq-19-sources'
+    if: github.ref == 'refs/heads/feature/foundation-completion' || github.ref == 'refs/heads/feature/rafiq-15c-learner-ui' || github.head_ref == 'feature/rafiq-15c-learner-ui' || github.ref == 'refs/heads/feature/rafiq-15d-exact-ward' || github.head_ref == 'feature/rafiq-15d-exact-ward' || github.ref == 'refs/heads/feature/rafiq-18-review-fixes' || github.ref == 'refs/heads/feature/rafiq-19-sources' || github.ref == 'refs/heads/feature/rafiq-20-depth'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -104,6 +104,7 @@ jobs:
           trap 'kill "$PID" 2>/dev/null || true' EXIT
           for i in $(seq 1 60); do curl -fs http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           node browser/inventory-guest.mjs
+          node browser/r1-lab.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

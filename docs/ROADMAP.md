@@ -61,7 +61,7 @@ This plan includes the Mahyay team's lessons (`claude/` project doc, 23 Dec).
 ### D. Website beta (dev link, small group)
 9. Merge to `feature/foundation-completion` → dev web at rafiq-dev-techbokra.web.app, plus a short checklist for the testers.
 ### E. Before any store or public release
-10. Account deletion in the app (v0.4 integration step 3).
+10. Account deletion in the app (v0.4 integration step 3) — **built in 0.7 batch 3** (Android + web, password or Google re-authentication, resumable, device cleanup). Live deletion test runs on the dev deploy after merge; deleting a test Google account on a phone is still to do.
 11. Play Console: foreground-service declaration and video for lock-screen playback.
 12. SHA-1 fingerprints for Google sign-in (upload key + Play App Signing).
 13. Production Firebase project, budget and privacy policy (owner decisions).
@@ -79,3 +79,5 @@ Teachers, circles and guardians (archived concept, PR #5); messaging/social feat
 - Default daily amount (5 ayahs) and whether to show the "ربط" warm-up every day.
 - Who reviews the Tajweed content.
 - Wording and tone of the home screen and onboarding (Egyptian vs neutral Arabic).
+
+**23 Dec 2026 (batch 3, continued):** R1 browser lab built at `#r1` (research only, not measured yet). Play preparation drafted in `docs/PLAY-PREP.md` (permissions, foreground-service text, data-safety draft, SHA-1 steps); the owner items there are still open.

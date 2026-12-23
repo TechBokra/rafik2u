@@ -153,7 +153,9 @@ try {
   await q.getByTestId('khatma-status').filter({hasText:'الصفحات ١–٢١'}).waitFor();
   await q.getByTestId('khatma-done').click();
   await q.getByTestId('khatma-status').filter({hasText:'أنهيت ورد اليوم'}).waitFor();
-  await q.reload();await q.getByRole('button',{name:'اليوم',exact:true}).click();
+  await q.reload({waitUntil:'networkidle'});
+  // After a reload the app may already show Today (its tab button is then the current one); only switch if needed.
+  if(!(await q.getByTestId('khatma-status').count()))await q.getByRole('button',{name:'اليوم',exact:true}).click({timeout:60000});
   await q.getByTestId('khatma-status').filter({hasText:'التالي: صفحة ٢٢'}).waitFor();
   // The exam above has one random question; when it was answered wrongly the ayah is listed on Today.
   if(await q.getByTestId('weak-test').count()){await q.getByTestId('weak-test').click();await q.getByText(/سؤال ١ من/).first().waitFor();}

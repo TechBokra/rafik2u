@@ -10,11 +10,13 @@ const load = (uid: string): Khatma | null => { try { const r = localStorage.getI
 /** 0.7 (Omar): a khatma to read/review the whole Mushaf over chosen days. Stored in this browser only. */
 export function KhatmaCard({ openPage }: { openPage: (p: number) => void }) {
   const st = useStore(), p = usePlayer(), today = localToday();
-  const [k, setK] = useState<Khatma | null>(() => load(st.uid)), [setup, setSetup] = useState(false);
+  const [k, setK] = useState<Khatma | null>(() => load(st.uid)), [setup, setSetup] = useState(false), [custom, setCustom] = useState('');
   const save = (n: Khatma | null) => { setK(n); try { if (n) localStorage.setItem(key(st.uid), JSON.stringify(n)); else localStorage.removeItem(key(st.uid)); } catch { /* storage unavailable */ } };
   if (!k || setup) return <Card title="الختمة"><div className="rq-stack">
     {!setup ? <><p className="rq-muted">اقرأ المصحف كاملًا وراجعه في عدد أيام تختاره، بورد يومي من الصفحات.</p><button className="rq-btn" data-testid="khatma-setup" onClick={() => setSetup(true)}>ابدأ ختمة</button></>
       : <><strong>أختم خلال:</strong><div className="rq-row">{KHATMA_DAY_OPTIONS.map(d => <button key={d} className="rq-btn" data-testid={'khatma-days-' + d} onClick={() => { save(startKhatma(today, d)); setSetup(false); }}>{arNum(d)} يومًا</button>)}</div>
+        <div className="rq-row"><label className="rq-small">أو عدد أيام آخر (٣–٣٦٥) <input data-testid="khatma-days-custom" type="number" min={3} max={365} value={custom} onChange={e => setCustom(e.target.value)} style={{ width: '5em' }} /></label>
+          <button className="rq-btn" data-testid="khatma-days-start" disabled={!(Number.isInteger(Number(custom)) && Number(custom) >= 3 && Number(custom) <= 365)} onClick={() => { save(startKhatma(today, Number(custom))); setSetup(false); }}>ابدأ بهذا العدد</button></div>
         <button className="rq-btn rq-btn--ghost" onClick={() => setSetup(false)}>إلغاء</button></>}
   </div></Card>;
   const t = khatmaToday(k, today);

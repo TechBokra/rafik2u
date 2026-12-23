@@ -49,3 +49,23 @@ export function trackRecitation(expected: readonly string[], recognized: string)
   }
   return out;
 }
+
+/** Live recognition works on segments of at most ~25 s (whisper's window is 30 s). Finished segments are joined
+ *  with the text of the segment still being recognized; whisper's own punctuation and digits are dropped. */
+export function joinSegments(committed: readonly string[], current: string): string {
+  return [...committed, current].map(t => t.replace(/[^\u0600-\u06FF\s]/g, ' ').replace(/[\u060C\u061B\u061F\u06D4]/g, ' ')).join(' ').replace(/\s+/g, ' ').trim();
+}
+
+export type RecitationBoard = { recited: number; matched: number; differs: { index: number; text: string; heard: string }[]; skipped: { index: number; text: string }[]; pending: number };
+/** The end-of-recitation board: which words the recognizer heard differently or not at all. Never a score. */
+export function recitationBoard(tracked: readonly TrackedWord[]): RecitationBoard {
+  const b: RecitationBoard = { recited: 0, matched: 0, differs: [], skipped: [], pending: 0 };
+  tracked.forEach((w, index) => {
+    if (w.status === 'pending') { b.pending++; return; }
+    b.recited++;
+    if (w.status === 'matched') b.matched++;
+    else if (w.status === 'differs') b.differs.push({ index, text: w.text, heard: w.heard ?? '' });
+    else b.skipped.push({ index, text: w.text });
+  });
+  return b;
+}

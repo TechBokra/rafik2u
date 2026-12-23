@@ -29,7 +29,14 @@
    - `packages/core/src/recitationTracker.ts`, with tests.
    - It aligns recognized words to the canonical words of a passage, revealing only what has been recited.
    - Each word gets a status: matched, differs, skipped or pending.
-2. **Browser prototype**, behind a hidden research route on the dev site, not in the tabs.
+2. **Browser prototype — built (23 Dec 2026), not yet measured.** Open `https://rafiq-dev-techbokra.web.app/#r1` once deployed.
+   - Code: `apps/web/src/r1/Lab.tsx` (page) and `apps/web/src/r1/worker.ts` (recognition in a Web Worker). Loaded only at `#r1`; a browser test checks that the app never loads it.
+   - Model: `aaqibhabib/whisper-base-ar-quran-onnx` (an ONNX export of `tarteel-ai/whisper-base-ar-quran`). WASM int8 by default (about 100 MB, cached by the browser after the first load); WebGPU fp16 is offered where the device supports `shader-f16`. The model id can be changed on the page.
+   - Audio: microphone → AudioWorklet → 16 kHz. Recognized every 2.5 s on the current segment; segments close at 25 s. Text is joined and aligned with `trackRecitation`; the board comes from `recitationBoard`.
+   - The board lists words heard differently or not heard, with the sheikh's ayah for each. The learner's own recording plays back on the device. **Per-word clips of the learner's voice are not done yet** (needs word timestamps).
+   - "Download measurement report" saves a local JSON (passage, recognized text, board, load time, each inference's time and audio length, JS heap where available). It contains no audio.
+   - Not yet known: whether the export runs with transformers.js 3.8 as-is, and the latency on a mid-range phone. Both are checked on the dev site after merge.
+   - Original plan for this step:
    - Load the whisper-base Quran model with transformers.js.
    - Recognize in 3–5 second chunks and feed the tracker.
    - Measure latency and memory on a mid-range phone browser.

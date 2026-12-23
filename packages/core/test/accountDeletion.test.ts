@@ -5,10 +5,10 @@ import { accountDeletion, DeletionError, memoryKV, type DeletionBackend } from '
 function fakeServer() {
   const docs = new Map<string, Set<string>>([['A', new Set(['plan/active', 'pages/604', 'surahs/114', 'days/2026-12-10', 'sessions/s1'])], ['B', new Set(['plan/active', 'pages/1'])]]);
   const tomb = new Set<string>(); const authUsers = new Set(['A', 'B']);
-  const ctl = { signedIn: 'A' as string | null, password: 'pw', failDeleteAfter: -1, failAuth: 0, deleted: 0 };
+  const ctl = { signedIn: 'A' as string | null, password: 'pw', failDeleteAfter: -1, failAuth: 0, deleted: 0, googleCancels: false };
   const backend: DeletionBackend = {
     currentUid: () => ctl.signedIn,
-    async reauthenticate(p) { if (p !== ctl.password) throw new Error('auth/wrong-password'); },
+    async reauthenticate(p) { if (p.kind === 'google') { if (ctl.googleCancels) throw new Error('cancelled by user'); return; } if (p.password !== ctl.password) throw new Error('auth/wrong-password'); },
     async writeTombstone(uid) { if (uid !== ctl.signedIn) throw new Error('permission-denied'); tomb.add(uid); },
     async listAccountDocs(uid) { return [...(docs.get(uid) ?? [])].map(d => `users/${uid}/${d}`); },
     async deleteDocs(paths) {
@@ -90,5 +90,17 @@ describe('account deletion (v0.4.0)', () => {
     const del = accountDeletion(s.backend, memoryKV(), async () => undefined);
     expect((await del.run('A', 'pw')).step).toBe('done');
     expect(s.docs.get('A')!.size).toBe(0);
+  });
+});
+
+describe('account deletion with Google re-authentication (0.7)', () => {
+  it('a cancelled Google picker deletes nothing; a completed one deletes everything', async () => {
+    const s = fakeServer(); const del = accountDeletion(s.backend, memoryKV(), async () => undefined);
+    s.ctl.googleCancels = true;
+    await expect(del.run('A', { kind: 'google' })).rejects.toMatchObject({ code: 'cancelled', step: 'verify' });
+    expect(s.docs.get('A')!.size).toBe(5); expect(s.tomb.has('A')).toBe(false);
+    s.ctl.googleCancels = false;
+    expect((await del.run('A', { kind: 'google' })).step).toBe('done');
+    expect(s.docs.get('A')!.size).toBe(0); expect(s.authUsers.has('A')).toBe(false); expect(s.docs.get('B')!.size).toBe(2);
   });
 });

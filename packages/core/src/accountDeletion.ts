@@ -26,8 +26,14 @@ export const DELETION_PREFIX = 'rafiq.deletion.v1.';
 export interface DeletionBackend {
   /** uid of the user currently signed in on this device, or null. */
   currentUid(): string | null;
-  /** Re-authenticate the current user with their password; throws on a wrong password. */
-  reauthenticate(password: string): Promise<void>;
+  /**
+   * Re-authenticate the current user: with their password, or (0.7) with a fresh Google credential for Google
+   * accounts. Throws on a wrong password; throws an error whose message contains 'cancelled' when the Google
+   * picker is dismissed (nothing is deleted).
+   */
+  reauthenticate(input: ReauthInput): Promise<void>;
+  /** Sign-in methods of the current user ('password', 'google.com'), to offer the right verification. */
+  providers?(): string[];
   /** Write the tombstone (idempotent: an existing tombstone counts as done). */
   writeTombstone(uid: string): Promise<void>;
   /** Paths of every remaining document under the account's subcollections. */
@@ -37,10 +43,11 @@ export interface DeletionBackend {
   /** Delete the signed-in auth user. May throw 'requires-recent-login'. */
   deleteAuthUser(): Promise<void>;
 }
+export type ReauthInput = { kind: 'password'; password: string } | { kind: 'google' };
 export interface LocalCleanup { (uid: string): Promise<void> }
 
 export class DeletionError extends Error {
-  constructor(public code: 'wrong-account' | 'not-signed-in' | 'wrong-password' | 'needs-password' | 'failed', public step: DeletionStep, message: string) { super(message); }
+  constructor(public code: 'wrong-account' | 'not-signed-in' | 'wrong-password' | 'needs-password' | 'cancelled' | 'failed', public step: DeletionStep, message: string) { super(message); }
 }
 
 export function accountDeletion(backend: DeletionBackend, kv: KeyValue, cleanupLocal: LocalCleanup, now: () => string = () => new Date().toISOString()) {
@@ -59,8 +66,9 @@ export function accountDeletion(backend: DeletionBackend, kv: KeyValue, cleanupL
     if (cur !== uid) throw new DeletionError('wrong-account', step, 'the signed-in account is not the one being deleted');
   };
 
-  /** Run (or resume) the deletion of `uid`. `password` is required until the auth user is deleted. */
-  async function run(uid: string, password?: string, onStep?: (s: DeletionStep) => void): Promise<DeletionJournal> {
+  /** Run (or resume) the deletion of `uid`. Verification (password or Google) is required until the auth user is deleted. */
+  async function run(uid: string, auth?: string | ReauthInput, onStep?: (s: DeletionStep) => void): Promise<DeletionJournal> {
+    const verify: ReauthInput | undefined = typeof auth === 'string' ? { kind: 'password', password: auth } : auth;
     let j = (await read(uid)) ?? { uid, step: 'verify' as DeletionStep, startedAt: now(), attempts: 0 };
     j = { ...j, attempts: j.attempts + 1, lastError: undefined };
     await save(j);
@@ -69,9 +77,13 @@ export function accountDeletion(backend: DeletionBackend, kv: KeyValue, cleanupL
       if (j.step === 'verify' || j.step === 'tombstone' || j.step === 'data' || j.step === 'auth') {
         assertOwner(uid, j.step);
         // Identity verification on every run until the auth user is gone (also keeps the login "recent").
-        if (!password) throw new DeletionError('needs-password', j.step, 'password required');
-        try { await backend.reauthenticate(password); }
-        catch (e) { throw new DeletionError('wrong-password', j.step, String((e as Error)?.message ?? e)); }
+        if (!verify || (verify.kind === 'password' && !verify.password)) throw new DeletionError('needs-password', j.step, 'verification required');
+        try { await backend.reauthenticate(verify); }
+        catch (e) {
+          const m = String((e as Error)?.message ?? e);
+          if (verify.kind === 'google' && /cancel/i.test(m)) throw new DeletionError('cancelled', j.step, 'Google verification cancelled');
+          throw new DeletionError('wrong-password', j.step, m);
+        }
         if (j.step === 'verify') await advance('tombstone');
       }
       if (j.step === 'tombstone') { assertOwner(uid, 'tombstone'); await backend.writeTombstone(uid); await advance('data'); }

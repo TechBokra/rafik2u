@@ -1,4 +1,5 @@
 import React,{useState} from 'react';
+import { SimilarCard } from '../similar';
 import { ayahRangeFromSurah, countAyahRanges, rangesToSurahSegments, SURAH_AYAH_COUNTS, emptyExactLedger, exactPolicyForPlan, exactScopeProgress, ledgerWard, newSessionId, RATING_LABELS_AR, TOTAL_AYAH_IDS, type Rating, type SurahAyahRange } from '@rafiq/core';
 import { useStore, authErrorAr } from '../store';
 import { usePlayer } from '../audio';
@@ -38,6 +39,7 @@ export function ExactWardScreen({day,inventory,goal,testNow}:{day:string;invento
   {snap.exactLedger&&work&&<Card title={(work.kind==='new'?'حفظ جديد — ':'تسميع ومراجعة — ')+label(work.segment)}>
    <Passage {...work.segment} hidden={hidden} playing={player.item}/>
    <Btn title={hidden?'أظهر الآيات':'أخفِ الآيات'} disabled={busy} onPress={()=>setHidden(v=>!v)}/>
+   {!hidden&&<SimilarCard surah={work.segment.surah} from={work.segment.from} to={work.segment.to}/>}
    <ListenControls {...work.segment}/><RecordPanel key={work.id} tag={work.id} beforeRecord={()=>player.stop()}/>
    <Muted>{work.kind==='review'?'قيّم المقطع بعد التسميع: متقن = قرأته دون تعثر، فيه تردد = احتجت إلى تذكير، نسيت = لم تستطع إكماله. التقييم ذاتي.':'التأكيد ذاتي؛ لا يوجد تصحيح آلي للتلاوة.'}</Muted>
    {work.kind==='new'?<Btn kind="primary" testID="ward-save-new" title="حفظت هذا المقطع" disabled={busy||st.stale} onPress={()=>void save()}/>:<Row>{(['good','hard','forgot'] as Rating[]).map(r=><Btn key={r} testID={'ward-rate-'+r} title={RATING_LABELS_AR[r]} disabled={busy||st.stale} onPress={()=>void save(r)}/>)}</Row>}
