@@ -17,3 +17,10 @@ export function maskAyahWords(canonical: string, level: number): MaskedWord[] {
   const hidden = new Set(lex.slice(keep));
   return words.map((text, i) => ({ text, hidden: hidden.has(i) }));
 }
+
+/** Cue for hidden self-recitation: first words of the first ayah and last words of the last ayah (canonical text). */
+export function segmentCue(first: string, last: string, n = 3): { start: string; end: string } {
+  const w = (t: string) => t.trim().split(/\s+/).filter(Boolean);
+  const a = w(first), b = w(last).filter(lexical);
+  return { start: a.slice(0, Math.min(n, a.length)).join(' '), end: b.slice(Math.max(0, b.length - n)).join(' ') };
+}

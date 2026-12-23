@@ -1,9 +1,10 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import { exactCoverage,ledgerEvidence,localToday,unionAyahRanges,rangesToSurahSegments,makeQuizQuestion,gradeQuizAnswer,gradeSurahChoice,buildExam,summarizeExam,updateWeakAyahs,EXAM_SIZES,QUIZ_MODES,QUIZ_MODE_AR,QUIZ_WORD_STATUS_AR,QUIZ_INPUT_LIMIT,SURAH_AYAH_COUNTS,type ExamAnswer,type ExamSummary,type QuizQuestion,type QuizMode,type QuranCharComparisonResult,type SurahAyahRange } from '@rafiq/core';
+import { exactCoverage,ledgerEvidence,localToday,unionAyahRanges,rangesToSurahSegments,makeQuizQuestion,gradeQuizAnswer,gradeSurahChoice,buildExam,summarizeExam,updateWeakAyahs,matchSurahName,buildPlaylist,reciterById,EXAM_SIZES,QUIZ_MODES,QUIZ_MODE_AR,QUIZ_WORD_STATUS_AR,QUIZ_INPUT_LIMIT,SURAH_AYAH_COUNTS,type ExamAnswer,type ExamSummary,type QuizQuestion,type QuizMode,type QuranCharComparisonResult,type SurahAyahRange } from '@rafiq/core';
 import { getAyah,surahs,toDisplayText } from '@rafiq/quran-text';
 import { Card,arNum } from '@rafiq/web-shared';
 import { useStore } from './store';
 import { Passage } from './screens';
+import { usePlayer } from './media';
 const read=(s:number,a:number)=>getAyah(s,a).text;
 const name=(n:number)=>surahs()[n-1].name;
 const TIMERS=[0,60,120] as const;
@@ -13,8 +14,14 @@ const lastKey=(uid:string)=>'rafiq.exam.last.v1.'+uid;
 const segLabel=(x:SurahAyahRange)=>name(x.surah)+' '+(x.from===x.to?arNum(x.from):arNum(x.from)+'–'+arNum(x.to));
 const loadLast=(uid:string):Last|null=>{try{const r=localStorage.getItem(lastKey(uid));return r?JSON.parse(r):null;}catch{return null;}};
 
+function QuizListen({q}:{q:QuizQuestion}){
+ const p=usePlayer(), st=useStore(), label='سؤال الاختبار '+q.key;
+ const mine=p.label===label&&(p.state.status==='playing'||p.state.status==='loading');
+ if(!st.canListen)return null;
+ return <button className="rq-btn" data-testid="quiz-listen" onClick={()=>mine?p.stop():p.play(buildPlaylist(reciterById(st.prefs.reciterId),{surah:q.surah,from:q.ayah,to:q.ayah,repeatEach:1,repeatRange:1}),label)}>{mine?'❚❚ إيقاف':'▶ استمع للآية من الشيخ'}</button>;
+}
 function Prompt({q,answered}:{q:QuizQuestion;answered:boolean}){
- if(q.mode==='surah')return <><p>من أي سورة هذه الآية؟</p><div className="rq-passage" lang="ar">{toDisplayText(read(q.surah,q.ayah))}</div></>;
+ if(q.mode==='surah')return <><p>من أي سورة هذه الآية؟</p><div className="rq-passage" lang="ar">{toDisplayText(read(q.surah,q.ayah))}</div><QuizListen q={q}/></>;
  if(q.mode==='missing')return <><p>اكتب الكلمة الناقصة.</p><div className="rq-passage" lang="ar">{toDisplayText(q.before??'')} _____ {toDisplayText(q.after??'')}</div></>;
  if(q.mode==='written')return q.opening&&!answered?<><p>اكتب من حفظك الآية التي أولها:</p><div className="rq-passage" lang="ar" data-testid="quiz-opening">{toDisplayText(q.opening)} …</div></>:<p>اكتب الآية من حفظك.</p>;
  return <><p>{q.mode==='next'?'اكتب الآية التالية لهذا النص.':'اكتب الآية السابقة لهذا النص.'}</p><Passage surah={q.surah} from={q.promptAyah!} to={q.promptAyah!}/></>;
@@ -30,7 +37,7 @@ function Feedback({q,result,choice}:{q:QuizQuestion;result:QuranCharComparisonRe
  </>;
 }
 
-export function Quiz({inventory,preset}:{inventory:()=>void;preset?:SurahAyahRange|null}){
+export function Quiz({inventory,preset}:{inventory:()=>void;preset?:readonly SurahAyahRange[]|null}){
  const st=useStore();
  const saved=useMemo(()=>st.snap?rangesToSurahSegments(unionAyahRanges(exactCoverage(st.snap).all,st.snap.exactLedger?ledgerEvidence(st.snap.exactLedger,localToday()).learned:[])):[],[st.snap]);
  const [kind,setKind]=useState<Kind>(saved.length?'exam':'practice');
@@ -75,7 +82,7 @@ export function Quiz({inventory,preset}:{inventory:()=>void;preset?:SurahAyahRan
   try{localStorage.setItem(lastKey(st.uid),JSON.stringify(l));}catch{/* storage unavailable */}
  };
  // 0.6 (Omar: memorize → listen → quiz): opened from the ward right after saving a segment.
- useEffect(()=>{if(preset){setKind('exam');startExam([preset]);}},[]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{if(preset?.length){setKind('exam');startExam(preset);}},[]); // eslint-disable-line react-hooks/exhaustive-deps
  const setup=()=>{setQ(null);setExam(null);setSummary(null);setAnswer('');setResult(null);setMsg('');};
  const minutes=Math.max(1,Math.round((Date.now()-startedAt)/60000));
 
@@ -108,7 +115,8 @@ export function Quiz({inventory,preset}:{inventory:()=>void;preset?:SurahAyahRan
   <strong data-testid="quiz-ref">{refLine(q,done)}</strong>
   {timer>0&&!done&&<p className="rq-muted" role="timer">الوقت المتبقي: {arNum(Math.max(0,left))} ثانية</p>}
   <Prompt q={q} answered={done}/>
-  {q.mode==='surah'?<div className="rq-row">{q.options!.map(n=><button key={n} className={'rq-btn'+(done&&String(n)===q.expected?' rq-btn--primary':'')} data-testid={'quiz-option-'+n} disabled={done} onClick={()=>pick(n)}>{name(n)}</button>)}</div>
+  {q.mode==='surah'?<><div className="rq-row">{q.options!.map(n=><button key={n} className={'rq-btn'+(done&&String(n)===q.expected?' rq-btn--primary':'')} data-testid={'quiz-option-'+n} disabled={done} onClick={()=>pick(n)}>{name(n)}</button>)}</div>
+   {!done&&<div className="rq-row"><label>أو اكتب اسم السورة<input data-testid="quiz-surah-typed" value={answer} onChange={e=>setAnswer(e.target.value)} autoComplete="off"/></label><button className="rq-btn" data-testid="quiz-surah-submit" disabled={!answer.trim()} onClick={()=>pick(matchSurahName(answer,surahs().map(x=>x.name))??0)}>تحقق</button></div>}</>
    :<label>إجابتك دون تشكيل<textarea data-testid="quiz-answer" aria-label="إجابتك دون تشكيل" value={answer} onChange={e=>setAnswer(e.target.value)} disabled={done} maxLength={QUIZ_INPUT_LIMIT} spellCheck={false} autoCorrect="off" rows={4}/></label>}
   {!done?<div className="rq-row">{q.mode!=='surah'&&<button className="rq-btn rq-btn--primary" data-testid="quiz-submit" disabled={!answer.trim()} onClick={submit}>تحقق من الإجابة</button>}<button className="rq-btn" data-testid="quiz-skip" onClick={()=>exam?giveUp():start(q.key)}>{exam?'لا أعرف — التالي':'تخطَّ إلى سؤال آخر'}</button></div>:<>
    <Feedback q={q} result={result} choice={choice}/>

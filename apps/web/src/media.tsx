@@ -25,18 +25,30 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener('visibilitychange', onHide);
   }, []);
 
+  // 0.7: preload the next ayah while the current one plays (fewer gaps between ayahs).
+  const pre = useRef<{ url: string; a: HTMLAudioElement } | null>(null);
+  useEffect(() => {
+    if (state.status === 'playing') {
+      const next = state.items[state.index + 1];
+      if (next && !pre.current) { const n = new Audio(); n.preload = 'auto'; n.src = next.url; pre.current = { url: next.url, a: n }; }
+    } else if (state.status !== 'loading' && pre.current) { pre.current.a.removeAttribute('src'); pre.current.a.load(); pre.current = null; }
+  }, [state.status, state.index, state.generation]);
+
   // One HTMLAudioElement per queue occurrence. Late events and promises from a retired
   // element cannot alter the current ayah, including repeated files with the same URL.
   useEffect(() => {
     const it = currentItem(state);
     if (state.status !== 'loading' || !it) return;
     const generation = state.generation;
-    const a = new Audio(); a.preload = 'auto'; a.playbackRate = rate.current; a.defaultPlaybackRate = rate.current; audio.current = a;
+    const ready = pre.current; pre.current = null;
+    const a = ready && ready.url === it.url && state.retries === 0 ? ready.a : new Audio();
+    if (ready && ready.a !== a) { ready.a.removeAttribute('src'); ready.a.load(); }
+    a.preload = 'auto'; a.playbackRate = rate.current; a.defaultPlaybackRate = rate.current; audio.current = a;
     const started = () => dispatch({ type: 'started', generation });
     const ended = () => dispatch({ type: 'finished', generation });
     const failed = () => dispatch({ type: 'failed', generation, message: navigator.onLine ? 'media error' : 'offline' });
     a.addEventListener('playing', started); a.addEventListener('ended', ended); a.addEventListener('error', failed);
-    a.src = it.url;
+    if (a.src !== it.url) a.src = it.url;
     return () => {
       audio.current = null;
       a.removeEventListener('playing', started); a.removeEventListener('ended', ended); a.removeEventListener('error', failed);

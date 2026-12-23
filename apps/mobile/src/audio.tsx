@@ -49,6 +49,18 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: background, interruptionMode: 'doNotMix', allowsRecording: false }).catch(() => undefined);
   }, [background]);
 
+  const pre = useRef<{ url: string; player: AudioPlayer } | null>(null);
+  // Preload the next occurrence once the current one is playing; drop it when playback stops or changes.
+  useEffect(() => {
+    if (state.status === 'playing') {
+      const next = state.items[state.index + 1];
+      if (next && !pre.current) { try { pre.current = { url: next.url, player: createAudioPlayer({ uri: next.url }, { updateInterval: 250 }) }; } catch { pre.current = null; } }
+    } else if (state.status !== 'loading' && pre.current) {
+      try { pre.current.player.remove(); } catch { /* released */ }
+      pre.current = null;
+    }
+  }, [state.status, state.index, state.generation]);
+
   // A separate native player per occurrence (including repetitions and retries). Stale events from
   // a previous source cannot start or finish the next ayah. Release each retired player.
   useEffect(() => {
@@ -56,8 +68,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (state.status !== 'loading' || !it) return;
     const generation = state.generation;
     let p: AudioPlayer;
-    try { p = createAudioPlayer({ uri: it.url }, { updateInterval: 250 }); }
-    catch (e) { dispatch({ type: 'failed', message: String(e), generation }); return; }
+    // 0.7: use the next ayah's player preloaded while the previous one played (fewer gaps between ayahs).
+    const ready = pre.current;
+    pre.current = null;
+    if (ready && ready.url === it.url && state.retries === 0) p = ready.player;
+    else {
+      if (ready) { try { ready.player.remove(); } catch { /* released */ } }
+      try { p = createAudioPlayer({ uri: it.url }, { updateInterval: 250 }); }
+      catch (e) { dispatch({ type: 'failed', message: String(e), generation }); return; }
+    }
     player.current = p;
     if (rate.current !== 1) { try { p.shouldCorrectPitch = true; p.setPlaybackRate(rate.current, 'high'); } catch { /* not supported */ } }
     // Android needs the lock-screen media session for sustained background playback (each ayah is a new player).

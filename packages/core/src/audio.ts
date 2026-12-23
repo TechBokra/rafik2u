@@ -213,3 +213,22 @@ export const AUDIO_ERROR_AR = {
   offline: 'تعذّر تحميل التلاوة. تأكد من الاتصال بالإنترنت ثم اضغط «إعادة المحاولة».',
   generic: 'حدث خطأ أثناء التشغيل. اضغط «إعادة المحاولة».',
 } as const;
+
+/**
+ * 0.7 (Omar): a passage chosen by the learner, possibly spanning surahs (e.g. Al-Mulk 25 → Al-Qalam 10).
+ * Each ayah repeats `repeatEach` times; the whole passage repeats `repeatRange` times. Basmala as in buildPlaylist.
+ */
+export function passagePlaylist(r: Reciter, from: { surah: number; ayah: number }, to: { surah: number; ayah: number }, o: { repeatEach?: number; repeatRange?: number } = {}): PlayItem[] {
+  const a = from.surah * 1000 + from.ayah, b = to.surah * 1000 + to.ayah;
+  const [s, e] = a <= b ? [from, to] : [to, from];
+  if (s.surah < 1 || e.surah > 114) throw new Error('surah out of range');
+  const once: PlayItem[] = [];
+  for (let su = s.surah; su <= e.surah; su++) {
+    const n = SURAH_AYAH_COUNTS[su - 1];
+    once.push(...buildPlaylist(r, { surah: su, from: su === s.surah ? s.ayah : 1, to: su === e.surah ? e.ayah : n, repeatEach: o.repeatEach, repeatRange: 1 }));
+  }
+  const rounds = clampRep(o.repeatRange);
+  const out: PlayItem[] = [];
+  for (let round = 1; round <= rounds; round++) out.push(...once.map(it => ({ ...it, round })));
+  return out;
+}

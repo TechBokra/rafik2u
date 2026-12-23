@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder, localToday, RATING_LABELS_AR, SURAH_AYAH_COUNTS, summarize, type Rating } from '@rafiq/core';
 import { firstPageOfSurah } from '@rafiq/quran-text';
@@ -12,7 +12,10 @@ export function ProgressScreen({ openPage, startReview }: { openPage: (p: number
   const snap = st.snap!;
   const plan = snap.plan!;
   const today = localToday();
-  const sum = summarize(plan, snap.progress, snap.days.filter(d => d.completed).map(d => d.date), today, snap.surahs);
+  // 0.7: memoized, and the page map is capped (a whole-Quran plan drew 604 tiles on every visit, slow on low-end phones).
+  const sum = useMemo(() => summarize(plan, snap.progress, snap.days.filter(d => d.completed).map(d => d.date), today, snap.surahs), [plan, snap.progress, snap.days, today, snap.surahs]);
+  const [allPages, setAllPages] = useState(false);
+  const pages = useMemo(() => [...goalPagesInOrder(plan)].sort((a, b) => a - b), [plan]);
   const inv = Object.values(snap.progress).filter(x => x.origin === 'inventory').length;
   const shade = ['#D8EADD', '#B7D8C1', '#8FC2A0', '#3F8A5F'];
   const ayahMode = plan.unit === 'ayah';
@@ -43,12 +46,13 @@ export function ProgressScreen({ openPage, startReview }: { openPage: (p: number
         </Pressable>;
       })}
     </Card> : <Card title="خريطة الصفحات">
-      <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>{[...goalPagesInOrder(plan)].sort((a, b) => a - b).map(p => {
+      <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>{(allPages ? pages : pages.slice(0, 60)).map(p => {
         const x = snap.progress[p];
         return <Pressable key={p} onPress={() => openPage(p)} style={{ width: 44, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: x ? shade[Math.min(3, x.stage)] : '#EEF0EC', borderWidth: x && x.nextReview <= today ? 2 : 0, borderColor: colors.goldDeep }}>
           <Text style={{ fontSize: 12, fontWeight: '600', color: x && x.stage >= 2 ? '#fff' : colors.muted }}>{arNum(p)}</Text>
         </Pressable>;
       })}</View>
+      {pages.length > 60 && <Btn small kind="ghost" title={allPages ? 'عرض أقل' : `عرض كل الصفحات (${arNum(pages.length)})`} onPress={() => setAllPages(v => !v)} />}
       <Muted>الأغمق = أكثر رسوخًا · الإطار الذهبي = حان وقت مراجعتها</Muted>
     </Card>}
 

@@ -3,6 +3,17 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
+## 0.7.0 (in progress) — From the 0.6.0 device reviews (Omar, Abdelrahman, 20 Dec)
+- Smoother recitation: the next ayah is preloaded while the current one plays (Android and web). Pauses recorded inside a reciter's own files (e.g. Al-Minshawi murattal) remain.
+- Mushaf: «استمع لمقطع تختاره» — from surah/ayah to surah/ayah by number, across surahs, with the listening repeat settings.
+- Hidden self-recitation shows where the passage starts and ends (first words … last words).
+- «من أي سورة؟»: listen to the ayah from the chosen reciter, or type the surah name (tolerant spelling) instead of choosing.
+- Progress tab: summary memoized; the page map shows the first 60 pages with «عرض كل الصفحات» (a whole-Quran plan drew 604 tiles each visit).
+- «عن رفيق»: dedication requested by Omar.
+- Khatma (Today): choose 7/10/15/30/60 days; a daily page portion that catches up on missed days, open it in the Mushaf, listen to it, mark it read. Local per account/guest (Android file, web browser storage).
+- Linking memorization and testing: ayahs missed in any exam (including «اختبرني الآن» after memorizing) are listed on Today with «اختبرني فيها الآن» until answered correctly.
+- Fix found by the new test: Today could crash on a cold start if a card read Mushaf pages before the Quran text finished loading.
+
 ## 0.6.0 — Review fixes, comprehensive exam, reminders and lock-screen listening
 - Test Yourself («اختبرني»): new comprehensive exam — 5, 10 or 20 questions spread over everything memorized, mixing every type (written by the ayah's opening words, missing word, next/previous, and the new «من أي سورة؟»). Optional time per question (60/120 s). Result by type, a list of ayahs to review, and «اختبرني فيها مجددًا». Results stay on the device and never change the ward or memorized records. Single-type practice is still available.
 - Hifz tab: every memorized segment is listed with a «سمّع» button (hidden-text self-recitation); a numbered guide explains adding several separate ranges before confirming; adding an existing range says it will not be counted twice. Same on web.
