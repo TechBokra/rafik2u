@@ -24,11 +24,14 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const here = p => fileURLToPath(new URL(p, import.meta.url));
 const OUT = here('../data/quran-hafs.json');
+const MARKS_OUT = here('../data/pause-marks.json');
 const MANIFEST = here('../data/MANIFEST.json');
 const verifyOnly = process.argv.includes('--verify');
 
 const SRC = {
   'tanzil-quran-uthmani.txt': 'bf4f57b968d03f4131c070b1e285da9be0e0a108a21c910e872801ca273312c8',
+  // Same Tanzil release with "Include pause marks" (Uthmani, text with aya numbers, no sajdah/rub/tatweel options).
+  'tanzil-quran-uthmani-marks.txt': '54ea3b2f689f39dec2808361fec957f62a965ae029dcde7f9f21d65a844448e5',
   'qul-madani-lines-1421.tsv': '2e990f9a7b189b9b734157377cac9d0be5b7516c705b49134633fc898a44b993',
 };
 const readSrc = f => { const b = readFileSync(here('../sources/' + f)); if (createHash('sha256').update(b).digest('hex') !== SRC[f]) { console.error(`source ${f} does not match its pinned SHA-256`); process.exit(1); } return b.toString('utf8'); };
@@ -127,6 +130,28 @@ for (let i = 1; i < pageStart.length; i++) assert(pageStart[i] > pageStart[i - 1
 const juzStart = [];
 for (let j = 1; j <= 30; j++) juzStart.push(meta.getJuzMeta(j).firstAyahId);
 
+// 7. Pause marks (waqf signs): the marks edition must be the pinned text plus standalone mark tokens only.
+//    Stored apart from the canonical text as (word index, mark) per ayah; the canonical text is never changed.
+const pauseMarks = [];
+{
+  const marksSrc = readSrc('tanzil-quran-uthmani-marks.txt');
+  assert(marksSrc.split('\n').filter(l => l.startsWith('#')).join('\n') === tanzilNotice, 'pause-marks edition: notice differs from the text edition');
+  const byKey = new Map();
+  for (const line of marksSrc.split('\n')) { if (!line || line.startsWith('#')) continue; const [s, a, t] = line.split('|'); byKey.set(`${s}:${a}`, t); }
+  assert(byKey.size === 6236, `pause-marks edition has ${byKey.size} ayahs`);
+  let total = 0;
+  for (let n = 1; n <= 114; n++) for (let a = 1; a <= surahs[n - 1].ayahs; a++) {
+    const t = byKey.get(`${n}:${a}`) ?? '', words = [], marks = [];
+    for (const tok of t.split(' ')) { if (/^[\u06D6-\u06DC]+$/.test(tok)) marks.push([words.length, tok]); else words.push(tok); }
+    assert(words.join(' ') === verses.get(`${n}:${a}`), `pause-marks edition: ${n}:${a} differs from the text edition beyond the marks`);
+    const shift = a === 1 && n !== 1 && n !== 9 ? 4 : 0;   // the basmala prefix is separated in the canonical text
+    const out = marks.map(([w, m]) => { assert(w - shift >= 1, `pause mark before the first word of ${n}:${a}`); return `${w - shift}${m}`; });
+    pauseMarks.push(out.join(','));
+    total += marks.length;
+  }
+  assert(total === 4364, `pause marks: ${total}, expected 4364`);
+}
+
 if (errors.length) {
   console.error(`Quran data verification FAILED (${errors.length}):\n- ` + errors.slice(0, 30).join('\n- '));
   process.exit(1);
@@ -148,6 +173,8 @@ const data = {
   ayahs,
 };
 const json = JSON.stringify(data);
+// Each entry: comma-separated "<word count before the mark><mark>" for that ayah (by ayah id order).
+const marksJson = JSON.stringify({ format: 'rafiq-pause-marks/1', source: { file: 'sources/tanzil-quran-uthmani-marks.txt', sha256: SRC['tanzil-quran-uthmani-marks.txt'], origin: 'Tanzil Quran Text (Uthmani 1.1, with pause marks), https://tanzil.net', license: 'CC BY 3.0 with Tanzil terms (verbatim copies only)' }, ayahs: pauseMarks });
 const digest = sha256(json);
 
 if (verifyOnly) {
@@ -157,9 +184,11 @@ if (verifyOnly) {
     console.error('Committed Quran data does not match the verified sources (or MANIFEST). Do not edit data/ by hand.');
     process.exit(1);
   }
+  if (readFileSync(MARKS_OUT, 'utf8') !== marksJson) { console.error('Committed pause-marks data does not match the verified source.'); process.exit(1); }
   console.log(`Quran data verified: 114 surahs, 6236 ayahs, 604 pages, sha256 ${digest}`);
 } else {
   writeFileSync(OUT, json);
+  writeFileSync(MARKS_OUT, marksJson);
   writeFileSync(MANIFEST, JSON.stringify({ file: 'quran-hafs.json', sha256: digest, bytes: Buffer.byteLength(json), ayahs: 6236, surahs: 114, pages: 604, sources: data.sources, generatedBy: 'scripts/build-data.mjs' }, null, 2) + '\n');
   console.log(`Wrote quran-hafs.json (${Buffer.byteLength(json)} bytes), sha256 ${digest}`);
 }

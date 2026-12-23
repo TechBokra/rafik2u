@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { attributionAr, buildPlaylist, passagePlaylist, reciterById, SURAH_AYAH_COUNTS } from '@rafiq/core';
-import { firstPageOfSurah, getAyah, getPage, juzOfAyahId, surahs, toDisplayText, TOTAL_PAGES } from '@rafiq/quran-text';
+import { firstPageOfSurah, getAyah, getPage, juzOfAyahId, surahs, toDisplayText, TOTAL_PAGES, withPauseMarks } from '@rafiq/quran-text';
 import { colors } from '../theme';
 import { useStore } from '../store';
 import { usePlayer } from '../audio';
@@ -53,7 +53,7 @@ export function MushafScreen() {
           const on = playing && playing.kind === 'ayah' && playing.surah === a.surah && playing.ayah === a.ayah;
           return <React.Fragment key={a.id}>
             {a.ayah === 1 && <Text>{'\n'}<Text style={{ color: colors.green, fontSize: 20 }}>سورة {surahName(a.surah)}</Text>{'\n'}{a.surah !== 1 && a.surah !== 9 ? <Text style={{ color: colors.green }}>{toDisplayText(getAyah(1, 1).text)}{'\n'}</Text> : null}</Text>}
-            <Text testID={`ayah-${a.surah}-${a.ayah}`} onPress={() => playFrom(a.surah, a.ayah)} style={on ? { backgroundColor: '#F6EBCF', color: colors.green } : undefined}>{toDisplayText(a.text)}</Text>
+            <Text testID={`ayah-${a.surah}-${a.ayah}`} onPress={() => playFrom(a.surah, a.ayah)} style={on ? { backgroundColor: '#F6EBCF', color: colors.green } : undefined}>{toDisplayText(withPauseMarks(a))}</Text>
             <Text style={{ color: colors.goldDeep, fontSize: 16, fontFamily: undefined }}> ﴿{arNum(a.ayah)}﴾ </Text>
           </React.Fragment>;
         })}
