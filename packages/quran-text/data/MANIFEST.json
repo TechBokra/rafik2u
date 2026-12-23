@@ -1,27 +1,29 @@
 {
   "file": "quran-hafs.json",
-  "sha256": "65a22b659b80d1f6e9beddc1115bcb5a3fdd7edcce6fda2337fbac6bad9965ac",
-  "bytes": 1360565,
+  "sha256": "8ff255a3824f191922cf8da2c3b894a67379081470309ae9c2b06dbec1ecda3b",
+  "bytes": 1351666,
   "ayahs": 6236,
   "surahs": 114,
   "pages": 604,
   "sources": {
     "text": {
-      "package": "quran-json@3.1.2",
-      "integrity": "sha512-K0RURQSueVUMpDkZCnfXhck6YCX2lEJCar0SsI2naNDgei/crtrVfRHavZk14tw0TJlGQd/zl3tABSOGQrJLYQ==",
-      "origin": "The Noble Qur'an Encyclopedia (quranenc.com), King Fahd Complex Uthmani text",
-      "license": "CC BY-SA 4.0"
-    },
-    "metadata": {
-      "package": "quran-meta@7.1.0",
-      "integrity": "sha512-FW/lZsGvB3wgj/k1IMj+ALkTcvYQpHu0lNqZxhj9ICdmPQijGXWKAe33+tk16o83DD2DTfylluXY6jlBNZz4ng==",
-      "license": "MIT"
+      "file": "sources/tanzil-quran-uthmani.txt",
+      "sha256": "bf4f57b968d03f4131c070b1e285da9be0e0a108a21c910e872801ca273312c8",
+      "origin": "Tanzil Quran Text (Uthmani 1.1), Copyright (C) 2007-2026 Tanzil Project, https://tanzil.net",
+      "license": "CC BY 3.0 with Tanzil terms (verbatim copies only)",
+      "processing": "basmala prefix of ayah 1 (surahs 2-8, 10-114) separated for display; no character changed",
+      "notice": "# PLEASE DO NOT REMOVE OR CHANGE THIS COPYRIGHT BLOCK\n#====================================================================\n#\n#  Tanzil Quran Text (Uthmani, Version 1.1)\n#  Copyright (C) 2007-2026 Tanzil Project\n#  License: Creative Commons Attribution 3.0\n#\n#  This copy of the Quran text is carefully produced, highly \n#  verified and continuously monitored by a group of specialists \n#  at Tanzil Project.\n#\n#  TERMS OF USE:\n#\n#  - Permission is granted to copy and distribute verbatim copies \n#    of this text, but CHANGING IT IS NOT ALLOWED.\n#\n#  - This Quran text can be used in any website or application, \n#    provided that its source (Tanzil Project) is clearly indicated, \n#    and a link is made to tanzil.net to enable users to keep\n#    track of changes.\n#\n#  - This copyright notice shall be included in all verbatim copies \n#    of the text, and shall be reproduced appropriately in all files \n#    derived from or containing substantial portion of this text.\n#\n#  Please check updates at: http://tanzil.net/updates/\n#\n#===================================================================="
     },
     "pages": {
       "file": "sources/qul-madani-lines-1421.tsv",
       "sha256": "2e990f9a7b189b9b734157377cac9d0be5b7516c705b49134633fc898a44b993",
       "origin": "Digital Khatt (KFGQPC V2 1421H print) layout, QUL / Tarteel, https://qul.tarteel.ai",
       "license": "CC BY 4.0"
+    },
+    "metadata": {
+      "package": "quran-meta@7.1.0",
+      "integrity": "sha512-FW/lZsGvB3wgj/k1IMj+ALkTcvYQpHu0lNqZxhj9ICdmPQijGXWKAe33+tk16o83DD2DTfylluXY6jlBNZz4ng==",
+      "license": "MIT"
     }
   },
   "generatedBy": "scripts/build-data.mjs"

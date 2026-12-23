@@ -12,6 +12,9 @@ Synthetic test data only — not for real students.
 - «عن رفيق»: dedication requested by Omar.
 - Khatma (Today): choose 7/10/15/30/60 days; a daily page portion that catches up on missed days, open it in the Mushaf, listen to it, mark it read. Local per account/guest (Android file, web browser storage).
 - Linking memorization and testing: ayahs missed in any exam (including «اختبرني الآن» after memorizing) are listed on Today with «اختبرني فيها الآن» until answered correctly.
+- Quran text now from Tanzil (Uthmani 1.1, verbatim, CC BY 3.0) instead of a deprecated QuranEnc repackaging; page index from the King Fahd Complex 1421H print (QUL layout, CC BY 4.0) — 25 pages had different boundaries. Pause marks are not in this edition.
+- «انتبه للمتشابهات»: after revealing the text in self-recitation, repeated phrases and where else they occur, plus look-alike ayahs (QUL, CC BY 4.0).
+- «عن رفيق» lists every content source and licence from one shared list; docs/CONTENT-LICENSES.md pins each file by SHA-256.
 - Fix found by the new test: Today could crash on a cold start if a card read Mushaf pages before the Quran text finished loading.
 
 ## 0.6.0 — Review fixes, comprehensive exam, reminders and lock-screen listening

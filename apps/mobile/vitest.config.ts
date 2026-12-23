@@ -9,6 +9,8 @@ export default defineConfig({
     alias: {
       '@rafiq/core': path.join(root, 'packages/core/src/index.ts'),
       '@rafiq/quran-text/data': path.join(root, 'packages/quran-text/data/quran-hafs.json'),
+      '@rafiq/quran-text/mutashabihat': path.join(root, 'packages/quran-text/sources/qul-mutashabihat.json'),
+      '@rafiq/quran-text/similar': path.join(root, 'packages/quran-text/sources/qul-similar-ayah.json'),
       '@rafiq/quran-text': path.join(root, 'packages/quran-text/src/index.ts'),
       'react-native': stub,
       '@react-native-firebase/firestore': stub,

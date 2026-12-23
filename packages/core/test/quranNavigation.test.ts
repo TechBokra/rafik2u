@@ -64,22 +64,25 @@ describe('inventory helper: pages covered by surahs', () => {
   });
 });
 
-describe('KFGQPC open tanween (U+0656/0657/065E)', () => {
+describe('KFGQPC open tanween (U+0656/0657/065E) — engine and display, on KFGQPC-encoded samples', () => {
+  // Since 0.7 the bundled text is Tanzil (no open-tanween code points). These literals keep the engine and the
+  // display mapping covered for KFGQPC-encoded input (e.g. text pasted from other sources).
+  const TAIL_2_20 = "إِنَّ ٱللَّهَ عَلَىٰ كُلِّ شَيۡءٖ قَدِيرٞ";
+  const AYAH_2_7 = "خَتَمَ ٱللَّهُ عَلَىٰ قُلُوبِهِمۡ وَعَلَىٰ سَمۡعِهِمۡۖ وَعَلَىٰٓ أَبۡصَٰرِهِمۡ غِشَٰوَةٞۖ وَلَهُمۡ عَذَابٌ عَظِيمٞ";
   it('the comparison engine treats them like tanween: standard spelling is accepted', () => {
-    const a = getAyah(2, 20).text;                       // ends «قَدِيرٞ» with U+065E
-    expect(a.includes('ٞ')).toBe(true);
-    const tail = a.split(' ').slice(-6).join(' ');   // «إِنَّ ٱللَّهَ عَلَىٰ كُلِّ شَيۡءٖ قَدِيرٞ» — U+0656 and U+065E
-    expect(tail.includes('\u0656')).toBe(true);
-    expect(compareAyahWithCharacterDiff('إن الله على كل شيء قدير', tail).isMemorizationCorrect).toBe(true);
-    expect(compareAyahWithCharacterDiff('ختم الله على قلوبهم وعلى سمعهم وعلى أبصارهم غشاوة ولهم عذاب عظيم', getAyah(2, 7).text).isMemorizationCorrect).toBe(true);
+    expect(TAIL_2_20.includes('\u0656') && TAIL_2_20.includes('ٞ')).toBe(true);
+    expect(compareAyahWithCharacterDiff('إن الله على كل شيء قدير', TAIL_2_20).isMemorizationCorrect).toBe(true);
+    expect(compareAyahWithCharacterDiff('ختم الله على قلوبهم وعلى سمعهم وعلى أبصارهم غشاوة ولهم عذاب عظيم', AYAH_2_7).isMemorizationCorrect).toBe(true);
   });
-  it('display mapping changes only those three code points and never the stored text', async () => {
+  it('display mapping changes only those three code points', async () => {
     const { toDisplayText } = await import('@rafiq/quran-text');
-    const a = getAyah(2, 7).text;
-    const d = toDisplayText(a);
-    expect(d.length).toBe(a.length);
+    const d = toDisplayText(AYAH_2_7);
+    expect(d.length).toBe(AYAH_2_7.length);
     expect(d).toContain('ࣱ');
-    expect(d.replace(/[ࣰ-ࣲ]/g, '')).toBe(a.replace(/[ٖٗٞ]/g, ''));
-    expect(getAyah(2, 7).text).toBe(a);
+    expect(d.replace(/[ࣰ-ࣲ]/g, '')).toBe(AYAH_2_7.replace(/[ٖٗٞ]/g, ''));
+  });
+  it('the bundled Tanzil text is accepted with standard spelling too', () => {
+    expect(compareAyahWithCharacterDiff('ختم الله على قلوبهم وعلى سمعهم وعلى أبصارهم غشاوة ولهم عذاب عظيم', getAyah(2, 7).text).isMemorizationCorrect).toBe(true);
+    expect(compareAyahWithCharacterDiff("\u0625\u0646 \u0627\u0644\u0644\u0647 \u0639\u0644\u0649 \u0643\u0644 \u0634\u064a\u0621 \u0642\u062f\u064a\u0631", getAyah(2, 20).text.split(' ').slice(-6).join(' ')).isMemorizationCorrect).toBe(true);
   });
 });

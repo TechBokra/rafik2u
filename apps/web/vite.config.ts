@@ -13,6 +13,8 @@ export default defineConfig({
       '@rafiq/design-tokens': pkg('design-tokens/src/index.ts'),
       '@rafiq/web-shared': pkg('web-shared/src/index.ts'),
       '@rafiq/quran-text/data': pkg('quran-text/data/quran-hafs.json'),
+      '@rafiq/quran-text/mutashabihat': pkg('quran-text/sources/qul-mutashabihat.json'),
+      '@rafiq/quran-text/similar': pkg('quran-text/sources/qul-similar-ayah.json'),
       '@rafiq/quran-text': pkg('quran-text/src/index.ts'),
     },
     // Shared packages live outside this app; resolve their bare imports from this app's node_modules.

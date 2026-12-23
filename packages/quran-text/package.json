@@ -11,7 +11,6 @@
     "verify:font": "node scripts/check-font.mjs"
   },
   "devDependencies": {
-    "quran-json": "3.1.2",
     "quran-meta": "7.1.0"
   }
 }

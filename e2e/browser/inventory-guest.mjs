@@ -54,6 +54,7 @@ try {
   assert.equal(await a.locator('.rq-passage').first().innerText().then(t=>t.includes('﹏﹏')),false);
   await a.getByTestId('hide-more').click();await a.getByTestId('hide-more').click();
   await a.getByText('إخفاء تدريجي: إخفاء النصف الأخير').waitFor();
+  await a.getByTestId('similar-card').waitFor(); // 0.7: QUL mutashabihat/similar ayahs after reveal
   assert.ok((await a.locator('.rq-passage').first().innerText()).includes('﹏﹏'));
   await a.getByTestId('hide-less').click();await a.getByTestId('hide-less').click();
   await a.getByRole('button',{name:'أخفِ الآيات',exact:true}).click();

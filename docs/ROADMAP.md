@@ -32,7 +32,8 @@ This plan includes the Mahyay team's lessons (`claude/` project doc, 23 Dec).
    - `docs/CONTENT-LICENSES.md`, with a hash for every file.
    - The «عن رفيق» page reads its sources list from one shared place.
    - Done in 0.7.
-3. **Quran text provenance.**
+3. **Quran text provenance — done in 0.7 (owner decision, 23 Dec): Tanzil Uthmani, the same pinned file as Mahyay.** Pause marks are not in this edition; a file with marks can replace it later after the same checks.
+   *Notes from before the switch:*
    - The current text comes from the `quran-json` package (a repackaging of QuranEnc; deprecated; its licence statements conflict).
    - Move to **Tanzil Uthmani with pause marks**. The copy in Mahyay has no pause marks, so it needs a download from tanzil.net. Alternatively, confirm QuranEnc's terms.
    - The build script for the Tanzil switch is ready. It separates the basmala prefix, including the shadda variant in 95:1 and 97:1.

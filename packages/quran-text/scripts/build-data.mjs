@@ -4,14 +4,17 @@
  * verifies them against each other. With --verify, rebuilds in memory and fails if the
  * committed file differs (detects any edit to the canonical text).
  *
- *   Text:     quran-json@3.1.2 — Uthmani text (King Fahd Complex, Madani mushaf, Hafs) as
- *             published by The Noble Qur'an Encyclopedia (quranenc.com). Licence CC BY-SA 4.0.
- *   Metadata: quran-meta@7.1.0 — surah names/counts and juz boundaries for Hafs. Licence MIT.
- *   Pages (0.7): King Fahd Complex 1421H print (KFGQPC V2) line layout from QUL/Tarteel, CC BY 4.0 —
- *             sources/qul-madani-lines-1421.tsv, pinned by SHA-256. quran-meta's page index differed from
- *             this print on 25 pages; Rafiq now uses one page index (the 1421H print) everywhere.
- *
- * The text is copied verbatim. It is never normalised, re-encoded or edited here.
+ *   Text (0.7): Tanzil Quran Text, Uthmani 1.1 — sources/tanzil-quran-uthmani.txt, copied verbatim
+ *             with its notice (CC BY 3.0 + Tanzil terms: verbatim only, credit Tanzil, link tanzil.net).
+ *             Tanzil prefixes the basmala to ayah 1 of every surah except al-Fatiha and at-Tawbah. Rafiq
+ *             shows the basmala as a separate heading, so that exact prefix (checked character for
+ *             character against 1:1) is separated here; no character of the text is changed.
+ *   Pages (0.7): Madani mushaf, King Fahd Complex 1421H print (KFGQPC V2) line layout from QUL/Tarteel,
+ *             CC BY 4.0 — sources/qul-madani-lines-1421.tsv. The earlier page index (quran-meta)
+ *             differed from this print on 25 pages.
+ *   Metadata: quran-meta@7.1.0 — surah names/ayah counts and juz boundaries, used as an independent
+ *             cross-check of the text. Licence MIT.
+ * Every source file is pinned by SHA-256 below; a silent upstream change fails the build.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -24,9 +27,21 @@ const OUT = here('../data/quran-hafs.json');
 const MANIFEST = here('../data/MANIFEST.json');
 const verifyOnly = process.argv.includes('--verify');
 
-const quran = require('quran-json/dist/quran.json');
-const SRC = { 'qul-madani-lines-1421.tsv': '2e990f9a7b189b9b734157377cac9d0be5b7516c705b49134633fc898a44b993' };
+const SRC = {
+  'tanzil-quran-uthmani.txt': 'bf4f57b968d03f4131c070b1e285da9be0e0a108a21c910e872801ca273312c8',
+  'qul-madani-lines-1421.tsv': '2e990f9a7b189b9b734157377cac9d0be5b7516c705b49134633fc898a44b993',
+};
 const readSrc = f => { const b = readFileSync(here('../sources/' + f)); if (createHash('sha256').update(b).digest('hex') !== SRC[f]) { console.error(`source ${f} does not match its pinned SHA-256`); process.exit(1); } return b.toString('utf8'); };
+const tanzil = readSrc('tanzil-quran-uthmani.txt');
+const tanzilNotice = tanzil.split('\n').filter(l => l.startsWith('#')).join('\n');
+const verses = new Map();
+for (const line of tanzil.split('\n')) { if (!line || line.startsWith('#')) continue; const [s, a, t] = line.split('|'); verses.set(`${s}:${a}`, t); }
+const BASMALA = verses.get('1:1');
+const quran = [];
+for (let n = 1; n <= 114; n++) {
+  const vs = []; for (let a = 1; verses.has(`${n}:${a}`); a++) vs.push({ id: a, text: verses.get(`${n}:${a}`) });
+  quran.push({ id: n, verses: vs, total_verses: vs.length });
+}
 const meta = await import('quran-meta/hafs');
 const lock = JSON.parse(readFileSync(here('../package-lock.json'), 'utf8'));
 
@@ -48,8 +63,13 @@ for (let n = 1; n <= 114; n++) {
   // 2. Independent cross-check of every surah's ayah count
   assert(s.verses.length === m.ayahCount, `surah ${n}: text has ${s.verses.length} ayahs, metadata says ${m.ayahCount}`);
   assert(s.total_verses === s.verses.length, `surah ${n}: total_verses field disagrees with content`);
-  // 3. Names agree once diacritics are removed
-  assert(strip(s.name) === strip(m.name), `surah ${n}: name "${s.name}" vs "${m.name}"`);
+  // 3. Basmala prefix: present exactly where expected, separated for display (characters unchanged).
+  if (n !== 1 && n !== 9) {
+    // Same four words as 1:1; Tanzil marks a shadda on the ba' in 95:1 and 97:1 (joined reading), so compare skeletons.
+    const t = s.verses[0].text, w = t.split(' '), prefix = w.slice(0, 4).join(' ');
+    assert(strip(prefix) === strip(BASMALA) && w.length > 4, `surah ${n}: ayah 1 does not start with the basmala`);
+    s.verses[0].text = w.slice(4).join(' ');
+  }
   assert(meta.findAyahIdBySurah(n, 1) === ayahs.length + 1, `surah ${n}: first ayah id mismatch`);
   s.verses.forEach((v, i) => {
     assert(v.id === i + 1, `surah ${n}: ayah numbering gap at ${i + 1}`);
@@ -57,7 +77,7 @@ for (let n = 1; n <= 114; n++) {
     assert(v.text && /^[؀-ۿࢠ-ࣿݐ-ݿﭐ-﷿ﹰ-﻿\s]+$/.test(v.text), `surah ${n}:${i + 1} contains unexpected characters`);
     ayahs.push(v.text);
   });
-  surahs.push({ n, name: s.name, ayahs: s.verses.length, type: s.type, firstAyahId: ayahs.length - s.verses.length + 1 });
+  surahs.push({ n, name: m.name.normalize('NFC').replace(/[\u064B-\u0653\u0670]/g, ''), ayahs: s.verses.length, type: m.isMeccan ? 'meccan' : 'medinan', firstAyahId: ayahs.length - s.verses.length + 1 });
 }
 assert(ayahs.length === 6236, `total ayahs ${ayahs.length}, expected 6236`);
 
@@ -83,9 +103,10 @@ for (let n = 2; n <= 114; n++) assert(!strip(text(n, 1)).startsWith('بسم ال
 // 6. Page and juz boundaries from metadata
 const pageStart = [];
 {
-  const idOf = (s, a) => surahs[s - 1].firstAyahId + a - 1;
+  const firstAyahIdOf = (s, a) => surahs[s - 1].firstAyahId + a - 1;
+  const layout = readSrc('qul-madani-lines-1421.tsv');
   let lastPage = 0;
-  for (const line of readSrc('qul-madani-lines-1421.tsv').split('\n')) {
+  for (const line of layout.split('\n')) {
     if (!line || line.startsWith('#')) continue;
     const f = line.split('\t');
     if (f[2] !== 'ayah') continue;
@@ -93,14 +114,13 @@ const pageStart = [];
     if (page === lastPage) continue;
     assert(page === lastPage + 1, `layout: page ${page} follows ${lastPage}`);
     lastPage = page;
-    // Word numbers follow Tanzil, which counts a 4-word basmala prefix in ayah 1 (not 1:1, not 9:1).
     const [s, a, w] = f[5].split(':').map(Number);
+    // Tanzil word numbering counts the basmala prefix (4 words) in ayah 1; a page whose first ayah line starts
+    // at word 1 (or at the first word after that basmala) is where that ayah begins.
     const startsHere = w === 1 || (a === 1 && s !== 1 && s !== 9 && w === 5);
-    pageStart.push(startsHere ? idOf(s, a) : idOf(s, a) + 1);
+    pageStart.push(startsHere ? firstAyahIdOf(s, a) : firstAyahIdOf(s, a) + 1);
   }
   assert(pageStart.length === 604, `layout has ${pageStart.length} pages, expected 604`);
-  let differs = 0; for (let p = 1; p <= 604; p++) if (meta.getPageMeta(p).firstAyahId !== pageStart[p - 1]) differs++;
-  assert(differs <= 30, `1421H layout differs from quran-meta on ${differs} pages (expected about 25): check the source`);
 }
 assert(pageStart[0] === 1 && pageStart[603] === 6222, 'page boundary sanity check failed');
 for (let i = 1; i < pageStart.length; i++) assert(pageStart[i] > pageStart[i - 1], `page ${i + 1} does not advance`);
@@ -118,9 +138,9 @@ const data = {
   riwaya: 'Hafs',
   mushaf: 'Madani, King Fahd Complex 1421H print (604 pages)',
   sources: {
-    text: { package: 'quran-json@3.1.2', integrity: pkg('quran-json').integrity, origin: "The Noble Qur'an Encyclopedia (quranenc.com), King Fahd Complex Uthmani text", license: 'CC BY-SA 4.0' },
-    metadata: { package: 'quran-meta@7.1.0', integrity: pkg('quran-meta').integrity, license: 'MIT' },
+    text: { file: 'sources/tanzil-quran-uthmani.txt', sha256: SRC['tanzil-quran-uthmani.txt'], origin: 'Tanzil Quran Text (Uthmani 1.1), Copyright (C) 2007-2026 Tanzil Project, https://tanzil.net', license: 'CC BY 3.0 with Tanzil terms (verbatim copies only)', processing: 'basmala prefix of ayah 1 (surahs 2-8, 10-114) separated for display; no character changed', notice: tanzilNotice },
     pages: { file: 'sources/qul-madani-lines-1421.tsv', sha256: SRC['qul-madani-lines-1421.tsv'], origin: 'Digital Khatt (KFGQPC V2 1421H print) layout, QUL / Tarteel, https://qul.tarteel.ai', license: 'CC BY 4.0' },
+    metadata: { package: 'quran-meta@7.1.0', integrity: pkg('quran-meta').integrity, license: 'MIT' },
   },
   surahs,
   pageStart,

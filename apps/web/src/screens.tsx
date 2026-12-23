@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { SimilarCard } from './similar';
 import {
   HIDE_LEVEL_AR,
   maskAyahWords, APP_DEDICATION_AR, CONTENT_SOURCES_AR, segmentCue, passagePlaylist,
@@ -456,6 +457,7 @@ export function Coverage({ goal }: { goal?: () => void } = {}) {
       {hidden&&(()=>{const c=segmentCue(getAyah(practice.surah,practice.from).text,getAyah(practice.surah,practiceTo).text);return <p className="rq-muted" data-testid="practice-cue">يبدأ: «{toDisplayText(c.start)} …» · ينتهي: «… {toDisplayText(c.end)}»</p>;})()}
       {hidden&&revealed>0?<><Passage surah={practice.surah} from={practice.from} to={practice.from+revealed-1}/><p className="rq-muted">باقي المقطع مخفي: {arNum(practice.from+revealed)}–{arNum(practiceTo)}</p></>:<Passage surah={practice.surah} from={practice.from} to={practiceTo} hidden={hidden} hideLevel={level}/>}
       {!hidden&&<><p className="rq-muted">إخفاء تدريجي: {HIDE_LEVEL_AR[level]}</p><div className="rq-row"><button className="rq-btn" data-testid="hide-more" disabled={level>=4} onClick={()=>setLevel(v=>Math.min(4,v+1))}>أخفِ كلمات أكثر</button><button className="rq-btn" data-testid="hide-less" disabled={level<=0} onClick={()=>setLevel(v=>Math.max(0,v-1))}>أظهر كلمات أكثر</button></div></>}
+      {!hidden&&<SimilarCard surah={practice.surah} from={practice.from} to={practiceTo}/>}
       <div className="rq-row">{hidden&&revealed<practiceTo-practice.from&&<button className="rq-btn" data-testid="coverage-reveal-next" onClick={()=>setRevealed(v=>v+1)}>اكشف الآية التالية</button>}
         <button className="rq-btn" onClick={()=>{setHidden(v=>!v);setRevealed(0);setLevel(0);}}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button></div>
       <WebRecorder key={practice.surah+'-'+practice.from} tag={practice.surah+'-'+practice.from+'-'+practiceTo} beforeRecord={()=>player.stop()} />

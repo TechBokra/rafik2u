@@ -28,7 +28,8 @@ export * from './khatma';
 export * from './recitationTracker';
 /** Content sources shown in «عن رفيق» (one list for Android and web). Keep in step with docs/CONTENT-LICENSES.md. */
 export const CONTENT_SOURCES_AR: readonly { what: string; source: string; license: string; url: string }[] = [
-  { what: 'نص المصحف', source: 'رواية حفص، النص العثماني لمجمع الملك فهد كما نشرته موسوعة القرآن الكريم (quranenc.com)، عبر حزمة quran-json. يُعرض دون تغيير، مع تحويل عرض موثّق لعلامات التنوين المفتوح فقط', license: 'CC BY-SA 4.0 (حسب الحزمة)', url: 'https://quranenc.com' },
+  { what: 'نص المصحف', source: 'رواية حفص، نص Tanzil العثماني (Uthmani 1.1)، حقوقه لمشروع Tanzil 2007-2026، منسوخ حرفيًا دون تعديل', license: 'CC BY 3.0 وشروط Tanzil', url: 'https://tanzil.net' },
   { what: 'ترقيم الصفحات', source: 'مصحف المدينة، طبعة مجمع الملك فهد 1421هـ (604 صفحات)، تخطيط Digital Khatt من QUL / Tarteel', license: 'CC BY 4.0', url: 'https://qul.tarteel.ai' },
   { what: 'الخط', source: 'Amiri Quran', license: 'SIL OFL 1.1', url: 'https://github.com/aliftype/amiri' },
 ];
+export * from './similarity';
