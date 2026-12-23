@@ -1,7 +1,7 @@
 name: Rafiq Android preview APK
 on:
   push:
-    branches: [feature/mobile-firebase-foundation, feature/foundation-completion, feature/student-journey, feature/phase5-learner, feature/phase6-stabilization, feature/v0.3.2, feature/v0.4, feature/rafiq-12-learner-refinement, feature/android-google-test, feature/rafiq-14-stabilization, feature/rafiq-14-baseline, feature/rafiq-18-review-fixes, feature/rafiq-19-sources, feature/rafiq-20-depth, feature/rafiq-21-r1-measure, feature/rafiq-22-tester-round, feature/rafiq-23-pause-marks]
+    branches: [feature/mobile-firebase-foundation, feature/foundation-completion, feature/student-journey, feature/phase5-learner, feature/phase6-stabilization, feature/v0.3.2, feature/v0.4, feature/rafiq-12-learner-refinement, feature/android-google-test, feature/rafiq-14-stabilization, feature/rafiq-14-baseline, feature/rafiq-18-review-fixes, feature/rafiq-19-sources, feature/rafiq-20-depth, feature/rafiq-21-r1-measure, feature/rafiq-22-tester-round, feature/rafiq-23-pause-marks, feature/rafiq-24-store-prep]
     paths:
       - 'apps/mobile/**'
       - 'packages/**'
@@ -53,7 +53,8 @@ jobs:
         run: npx expo prebuild --platform android --no-install --clean
       - name: Assemble internal preview APK
         working-directory: apps/mobile/android
-        run: ./gradlew assembleRelease --no-daemon
+        # One retry: plugin-portal timeouts and a runner out-of-memory failure were seen on 23 Dec 2026.
+        run: ./gradlew assembleRelease --no-daemon || { echo "::warning::Gradle failed once; retrying after 30 s"; sleep 30; ./gradlew assembleRelease --no-daemon; }
       - name: Validate APK (signature, package, SDK levels)
         working-directory: apps/mobile/android/app/build/outputs/apk/release
         run: |
