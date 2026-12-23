@@ -5,7 +5,7 @@
  * different", never a verdict; no accuracy is claimed until measured on consented recordings.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { buildPlaylist, joinSegments, recitationBoard, reciterById, trackRecitation, type TrackedWord } from '@rafiq/core';
+import { buildPlaylist, canPlayAudio, joinSegments, recitationBoard, reciterById, trackRecitation, type TrackedWord } from '@rafiq/core';
 import { ensureQuran, arNum, Card } from '@rafiq/web-shared';
 import { getAyah, getSurah, surahs, toDisplayText } from '@rafiq/quran-text';
 import { useStore } from '../store';
@@ -56,9 +56,19 @@ export function R1Lab() {
   useEffect(() => { void ensureQuran().then(() => setQuran(true)); }, []);
   const [surah, setSurah] = useState(112), [from, setFrom] = useState(1), [to, setTo] = useState(4);
   const [model, setModel] = useState(DEFAULT_MODEL), [queued, setQueued] = useState(0);
+  // Ground truth for measurement: what the reciter says they did (no audio is kept for it).
+  const [truth, setTruth] = useState<'' | 'correct' | 'mistakes'>(''), [truthNote, setTruthNote] = useState(''), [sampleRun, setSampleRun] = useState(false);
+  const wake = useRef<{ release(): Promise<void> } | null>(null);
+  const keepAwake = async (on: boolean) => {
+    try {
+      if (on && !wake.current) wake.current = await (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen') ?? null;
+      if (!on && wake.current) { await wake.current.release(); wake.current = null; }
+    } catch { /* not supported: the tester keeps the screen on */ }
+  };
   const [phase, setPhase] = useState<'idle' | 'loading' | 'ready' | 'listening' | 'finishing' | 'done'>('idle');
   const [progress, setProgress] = useState(''), [err, setErr] = useState<string | null>(null), [loadMs, setLoadMs] = useState<number | null>(null);
   const [heard, setHeard] = useState(''), [stats, setStats] = useState<Stat[]>([]), [recUrl, setRecUrl] = useState<string | null>(null);
+  useEffect(() => { void keepAwake(phase === 'listening' || phase === 'finishing' || phase === 'loading'); }, [phase]);
   const worker = useRef<Worker | null>(null), pending = useRef(new Map<number, (t: string) => void>()), nextId = useRef(1);
   const committed = useRef<string[]>([]), segment = useRef<Float32Array[]>([]), segLen = useRef(0), silent = useRef(0), all = useRef<Float32Array[]>([]);
   const queue = useRef<Float32Array[]>([]), pumping = useRef(false);
@@ -120,7 +130,7 @@ export function R1Lab() {
   };
 
   const start = async () => {
-    setErr(null); setHeard(''); setStats([]); committed.current = []; segment.current = []; segLen.current = 0; silent.current = 0; all.current = []; queue.current = []; setQueued(0);
+    setErr(null); setHeard(''); setStats([]); setTruth(''); setTruthNote(''); setSampleRun(false); committed.current = []; segment.current = []; segLen.current = 0; silent.current = 0; all.current = []; queue.current = []; setQueued(0);
     if (recUrl) { URL.revokeObjectURL(recUrl); setRecUrl(null); }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
@@ -149,6 +159,7 @@ export function R1Lab() {
   const sample = async () => {
     setErr(null); setHeard(''); setStats([]); committed.current = []; segment.current = []; segLen.current = 0; silent.current = 0; all.current = []; queue.current = []; setQueued(0);
     if (recUrl) { URL.revokeObjectURL(recUrl); setRecUrl(null); }
+    setSampleRun(true); setTruth('correct'); setTruthNote('تلاوة الشيخ المنشاوي (قياس آلي)');
     setPhase('finishing');
     try {
       const buf = await (await fetch(`https://cdn.mp3quran.net/audio/${SAMPLE_FOLDER}/${String(surah).padStart(3, '0')}.mp3`)).arrayBuffer();
@@ -167,10 +178,15 @@ export function R1Lab() {
     const data = {
       kind: 'rafiq-r1-measurement', note: 'No audio is included. Marks are recognizer differences, not verdicts.',
       when: new Date().toISOString(), userAgent: navigator.userAgent, model, device: 'wasm/q8', loadMs,
-      passage: { surah, from, to }, recognized: heard, board, inferences: stats, jsHeapBytes: mem ?? null,
+      passage: { surah, from, to }, source: sampleRun ? 'minshawi-mp3quran' : 'microphone', reciterSays: truth || 'not-answered', reciterNote: truthNote.trim() || null,
+      recognized: heard, board, inferences: stats, jsHeapBytes: mem ?? null,
+      deviceInfo: { cores: navigator.hardwareConcurrency ?? null, memoryGB: (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? null, screen: `${screen.width}x${screen.height}` },
     };
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-    a.download = `rafiq-r1-${surah}-${from}-${to}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const fileName = `rafiq-r1-${surah}-${from}-${to}-${Date.now()}.json`, blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const file = new File([blob], fileName, { type: 'application/json' });
+    // On a phone, the share sheet lets the tester send the report (WhatsApp, email). Elsewhere it is downloaded.
+    if (navigator.canShare?.({ files: [file] })) { void navigator.share({ files: [file], title: 'تقرير قياس رفيق R1' }).catch(() => undefined); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileName; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
   if (!quran) return <main className="rq-main"><p className="rq-muted">جارٍ التحميل…</p></main>;
@@ -178,7 +194,7 @@ export function R1Lab() {
   const listenAyah = (a: number) => player.play(buildPlaylist(reciterById(st.prefs.reciterId), { surah: a === 0 ? 1 : surah, from: a === 0 ? 1 : a, to: a === 0 ? 1 : a, repeatEach: 1, repeatRange: 1 }), 'الآية من الشيخ');
   return <main className="rq-main" data-testid="r1-lab">
     <Card title="مختبر R1 — المصحف الخفي (بحث)">
-      <p className="rq-small">صفحة بحث داخلية، ليست جزءًا من التطبيق. الصوت يبقى في هذا المتصفح ولا يُرفع. عند أول استخدام يُنزَّل نموذج التعرّف (نحو ١٠٠ ميجابايت) من huggingface.co. الكلمة الحمراء تعني أن المُتعرِّف سمع شيئًا مختلفًا، وليست حكمًا على التلاوة. لا ندّعي أي دقة قبل القياس.</p>
+      <p className="rq-small">صفحة بحث داخلية، ليست جزءًا من التطبيق. الصوت يبقى في هذا المتصفح ولا يُرفع. عند أول استخدام يُنزَّل نموذج التعرّف (نحو ١٠٠ ميجابايت) من huggingface.co، فيُفضَّل استخدام Wi-Fi. الكلمة الحمراء تعني أن المُتعرِّف سمع شيئًا مختلفًا، وليست حكمًا على التلاوة. لا ندّعي أي دقة قبل القياس.</p>
       <div className="rq-stack">
         <label>السورة<select data-testid="r1-surah" value={surah} disabled={phase === 'listening'} onChange={e => { const n = +e.target.value; setSurah(n); setFrom(1); setTo(Math.min(5, getSurah(n).ayahs)); }}>
           {surahs().map(s => <option key={s.n} value={s.n}>{arNum(s.n)}. {s.name}</option>)}</select></label>
@@ -216,13 +232,20 @@ export function R1Lab() {
         {board.differs.length === 0 && board.skipped.length === 0 && <p>لم يسمع المتعرّف اختلافًا.</p>}
         {board.differs.map(d => <div key={'d' + d.index} className="rq-row">
           <span>«{toDisplayText(d.text)}» — سُمع: «{d.heard}»</span>
-          <button className="rq-btn rq-btn--ghost" onClick={() => listenAyah(passage.ayahOf[d.index])}>اسمع الآية من الشيخ</button></div>)}
+          {canPlayAudio() && <button className="rq-btn rq-btn--ghost" onClick={() => listenAyah(passage.ayahOf[d.index])}>اسمع الآية من الشيخ</button>}</div>)}
         {board.skipped.map(d => <div key={'s' + d.index} className="rq-row">
           <span>لم يُسمع: «{toDisplayText(d.text)}»</span>
-          <button className="rq-btn rq-btn--ghost" onClick={() => listenAyah(passage.ayahOf[d.index])}>اسمع الآية من الشيخ</button></div>)}
+          {canPlayAudio() && <button className="rq-btn rq-btn--ghost" onClick={() => listenAyah(passage.ayahOf[d.index])}>اسمع الآية من الشيخ</button>}</div>)}
         {recUrl && <label>تسجيلك (على هذا الجهاز فقط)<audio controls src={recUrl} /></label>}
         <p className="rq-small">النص المتعرَّف عليه: {heard || '—'}</p>
-        <button className="rq-btn rq-btn--ghost" data-testid="r1-report" onClick={report}>تنزيل تقرير القياس (بدون صوت)</button>
+        {!sampleRun && <fieldset className="rq-stack" data-testid="r1-truth">
+          <legend>للقياس: كيف كانت تلاوتك؟</legend>
+          <label><input type="radio" name="truth" checked={truth === 'correct'} onChange={() => setTruth('correct')} /> صحيحة على حد علمي</label>
+          <label><input type="radio" name="truth" checked={truth === 'mistakes'} onChange={() => setTruth('mistakes')} /> أخطأت عمدًا في بعض الكلمات</label>
+          {truth === 'mistakes' && <label>ما الكلمات التي أخطأت فيها؟ وماذا قلت بدلها؟<textarea data-testid="r1-truth-note" value={truthNote} maxLength={500} onChange={e => setTruthNote(e.target.value)} /></label>}
+        </fieldset>}
+        <button className="rq-btn" data-testid="r1-report" disabled={!sampleRun && !truth} onClick={report}>إرسال تقرير القياس (بدون صوت)</button>
+        <p className="rq-small">التقرير ملف نصي صغير: السورة والآيات، والنص الذي سمعه المتعرّف، والكلمات المعلَّمة، والأزمنة، ونوع الجهاز. لا يحتوي على أي صوت.</p>
       </div>
     </Card>}
   </main>;
