@@ -16,7 +16,7 @@
  */
 import { SURAH_AYAH_COUNTS } from './quranIndex';
 
-export type AudioHost = 'quran-foundation' | 'everyayah';
+export type AudioHost = 'quran-foundation' | 'everyayah' | 'mp3quran';
 
 /**
  * unverified          — no licence or permission on record; internal testing only.
@@ -51,6 +51,8 @@ export interface Reciter {
   /** The ayah-1 files of surahs 2–114 (except 9) already begin with the basmala, so it is not prepended. Measured by audio-content.mjs. */
   includesBasmala?: boolean;
   rights: AudioRights;
+  /** MP3Quran (0.7): one file per surah (folder + SSS.mp3) with per-ayah timing from its API; `read` is the timing id. */
+  timed?: { read: number };
 }
 
 const QF_TERMS = 'https://api-docs.quran.foundation/legal/developer-terms/';
@@ -60,7 +62,12 @@ const EA: AudioRights = { status: 'unverified', holder: 'EveryAyah.com (host, no
 export const AUDIO_HOST_CREDIT: Record<AudioHost, string> = {
   'quran-foundation': 'Quran.Foundation (Quran.com)',
   everyayah: 'EveryAyah.com',
+  mp3quran: 'MP3Quran.net',
 };
+/** MP3Quran states on its site: «جميع الحقوق متاحة للجميع و يحق لأي زائر أو مطور استخدام اي مادة أو رابط من الموقع». The original producers' rights in each recording are not covered by that statement. */
+const MQ: AudioRights = { status: 'host-terms-pending', holder: 'MP3Quran.net (host; site states its material is open to any visitor or developer); recitation rights: reciter/estate/original publisher — not cleared', termsUrl: 'https://mp3quran.net/ar/privacy' };
+const mq = (id: string, nameAr: string, styleAr: string, folder: string, read: number, forMemorization = true): Reciter =>
+  ({ id, nameAr, styleAr: styleAr + ' (MP3Quran)', country: 'EG', base: 'https://cdn.mp3quran.net/audio/' + folder + '/', host: 'mp3quran', forMemorization, rights: MQ, timed: { read } });
 
 /** Egyptian reciters first. Order = display order. */
 export const RECITERS: readonly Reciter[] = [
@@ -72,7 +79,15 @@ export const RECITERS: readonly Reciter[] = [
   { id: 'abdulbasit-mujawwad', nameAr: 'عبد الباسط عبد الصمد', styleAr: 'مجوّد', country: 'EG', base: 'https://verses.quran.foundation/AbdulBaset/Mujawwad/mp3/', host: 'quran-foundation', forMemorization: false, rights: QF },
   { id: 'minshawi-mujawwad', nameAr: 'محمد صدّيق المنشاوي', styleAr: 'مجوّد', country: 'EG', base: 'https://verses.quran.foundation/Minshawi/Mujawwad/mp3/', host: 'quran-foundation', forMemorization: false, rights: QF },
   { id: 'tablawi', nameAr: 'محمد محمود الطبلاوي', styleAr: 'مرتّل', country: 'EG', base: 'https://everyayah.com/data/Mohammad_al_Tablaway_128kbps/', host: 'everyayah', forMemorization: true, rights: EA },
+  // MP3Quran (0.7): ids and folders read from its API on 23 Dec 2026 (ayat_timing/reads + reciters).
+  mq('mq-minshawi-murattal', 'محمد صدّيق المنشاوي', 'مرتّل', 'muhammad-minshawi/r1', 112),
+  mq('mq-minshawi-muallim', 'محمد صدّيق المنشاوي', 'المصحف المعلّم', 'muhammad-minshawi/r3', 114),
+  mq('mq-husary-murattal', 'محمود خليل الحصري', 'مرتّل', 'mahmoud-husary/r1', 118),
+  mq('mq-abdulbasit-murattal', 'عبد الباسط عبد الصمد', 'مرتّل', 'abdulbasit-abdulsamad/r3', 53),
+  mq('mq-banna-murattal', 'محمود علي البنا', 'مرتّل', 'mahmoud-banna/r1', 121),
+  mq('mq-tablawi-murattal', 'محمد محمود الطبلاوي', 'مرتّل', 'muhammad-tablawi/r1', 106),
   { id: 'alafasy', nameAr: 'مشاري راشد العفاسي', styleAr: 'مرتّل', country: 'KW', base: 'https://verses.quran.foundation/Alafasy/mp3/', host: 'quran-foundation', forMemorization: true, rights: QF },
+  { ...mq('mq-alafasy-murattal', 'مشاري راشد العفاسي', 'مرتّل', 'mishary-alafasy/r1', 123), country: 'KW' },
 ];
 export const DEFAULT_RECITER_ID = 'husary-muallim';
 
@@ -127,7 +142,7 @@ export const attributionAr = (r: Reciter) => `التلاوة: الشيخ ${r.nam
 
 // ───────────────────────── playlist ─────────────────────────
 
-export interface PlayItem { surah: number; ayah: number; url: string; kind: 'basmala' | 'ayah'; /** 1-based repetition of this ayah */ rep: number; /** 1-based repetition of the whole range */ round: number }
+export interface PlayItem { surah: number; ayah: number; url: string; kind: 'basmala' | 'ayah'; /** 1-based repetition of this ayah */ rep: number; /** 1-based repetition of the whole range */ round: number; /** Timed sources: play only this ayah's span of a surah file (ayah 0 = the basmala/opening). */ clip?: { read: number; surah: number; ayah: number } }
 
 export interface PlaylistOptions {
   surah: number;
@@ -155,6 +170,15 @@ export function buildPlaylist(r: Reciter, o: PlaylistOptions): PlayItem[] {
   // Not for Al-Fatiha (the basmala is ayah 1), At-Tawbah (none), or sources whose ayah-1 files already contain it.
   const withBasmala = (o.basmala ?? true) && from === 1 && o.surah !== 1 && o.surah !== 9 && !r.includesBasmala;
   const out: PlayItem[] = [];
+  if (r.timed) {
+    if (audioRelease === 'production' && !isProductionApproved(r)) throw new AudioSourceNotApprovedError(r.id);
+    const file = r.base + String(o.surah).padStart(3, '0') + '.mp3', read = r.timed.read;
+    for (let round = 1; round <= rounds; round++) {
+      if (withBasmala) out.push({ surah: 1, ayah: 1, url: file, kind: 'basmala', rep: 1, round, clip: { read, surah: o.surah, ayah: 0 } });
+      for (let a = from; a <= to; a++) for (let rep = 1; rep <= each; rep++) out.push({ surah: o.surah, ayah: a, url: file, kind: 'ayah', rep, round, clip: { read, surah: o.surah, ayah: a } });
+    }
+    return out;
+  }
   for (let round = 1; round <= rounds; round++) {
     if (withBasmala) out.push({ surah: 1, ayah: 1, url: ayahUrl(r, 1, 1), kind: 'basmala', rep: 1, round });
     for (let a = from; a <= to; a++) for (let rep = 1; rep <= each; rep++) out.push({ surah: o.surah, ayah: a, url: ayahUrl(r, o.surah, a), kind: 'ayah', rep, round });
@@ -231,4 +255,39 @@ export function passagePlaylist(r: Reciter, from: { surah: number; ayah: number 
   const out: PlayItem[] = [];
   for (let round = 1; round <= rounds; round++) out.push(...once.map(it => ({ ...it, round })));
   return out;
+}
+
+// ───────────────────────── timed sources (MP3Quran) ─────────────────────────
+export type AyahSpan = { startMs: number; endMs: number };
+const timingCache = new Map<string, Promise<Map<number, AyahSpan>>>();
+/** Per-ayah spans of one surah file (ayah 0 = basmala/opening when present). Cached; a failed fetch is retried next time. */
+export function surahTiming(read: number, surah: number, fetchImpl: (url: string) => Promise<{ ok: boolean; json(): Promise<unknown> }> = (u) => fetch(u)): Promise<Map<number, AyahSpan>> {
+  const key = read + ':' + surah;
+  let p = timingCache.get(key);
+  if (!p) {
+    p = fetchImpl(`https://www.mp3quran.net/api/v3/ayat_timing?surah=${surah}&read=${read}`)
+      .then(r => { if (!r.ok) throw new Error('timing http'); return r.json(); })
+      .then(j => parseTiming(j));
+    p.catch(() => timingCache.delete(key));
+    timingCache.set(key, p);
+  }
+  return p;
+}
+export function parseTiming(j: unknown): Map<number, AyahSpan> {
+  if (!Array.isArray(j)) throw new Error('timing format');
+  const m = new Map<number, AyahSpan>();
+  for (const x of j as { ayah: unknown; start_time: unknown; end_time: unknown }[]) {
+    const a = Number(x.ayah), s = Number(x.start_time), e = Number(x.end_time);
+    if (Number.isInteger(a) && a >= 0 && Number.isFinite(s) && Number.isFinite(e) && e > s) m.set(a, { startMs: s, endMs: e });
+  }
+  if (!m.size) throw new Error('timing empty');
+  return m;
+}
+/** Span for a clip; the end is extended to the next ayah's start so nothing is cut between ayahs. */
+export async function clipSpan(c: { read: number; surah: number; ayah: number }, fetchImpl?: Parameters<typeof surahTiming>[2]): Promise<AyahSpan> {
+  const m = await surahTiming(c.read, c.surah, fetchImpl);
+  const s = m.get(c.ayah);
+  if (!s) throw new Error('no timing for ayah ' + c.ayah);
+  const next = m.get(c.ayah + 1);
+  return { startMs: s.startMs, endMs: next ? Math.max(s.endMs, next.startMs) : s.endMs };
 }

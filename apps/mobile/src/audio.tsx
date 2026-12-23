@@ -4,7 +4,7 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 import { useStore } from './store';
 import { surahName } from './quran';
 import {
-  AUDIO_ERROR_AR, currentItem, initialQueue, queueReducer,
+  AUDIO_ERROR_AR, clipSpan, currentItem, initialQueue, queueReducer,
   type PlayItem, type QueueState,
 } from '@rafiq/core';
 
@@ -54,18 +54,54 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (state.status === 'playing') {
       const next = state.items[state.index + 1];
-      if (next && !pre.current) { try { pre.current = { url: next.url, player: createAudioPlayer({ uri: next.url }, { updateInterval: 250 }) }; } catch { pre.current = null; } }
+      if (next && !next.clip && !pre.current) { try { pre.current = { url: next.url, player: createAudioPlayer({ uri: next.url }, { updateInterval: 250 }) }; } catch { pre.current = null; } }
     } else if (state.status !== 'loading' && pre.current) {
       try { pre.current.player.remove(); } catch { /* released */ }
       pre.current = null;
     }
   }, [state.status, state.index, state.generation]);
 
+  // 0.7 timed sources (MP3Quran): one native player per surah file, reused across its consecutive clips so contiguous
+  // ayahs play without a gap; each clip seeks to its start (unless already there) and ends at its span's end.
+  const timed = useRef<{ url: string; player: AudioPlayer } | null>(null);
+  const dropTimed = () => { const t = timed.current; timed.current = null; if (t) { try { t.player.setActiveForLockScreen(false); } catch { /* */ } try { t.player.pause(); t.player.remove(); } catch { /* released */ } } };
+  useEffect(() => { if (['idle', 'ended', 'error'].includes(state.status)) dropTimed(); }, [state.status]);
+  useEffect(() => () => dropTimed(), []);
+  useEffect(() => {
+    const it = currentItem(state);
+    if (state.status !== 'loading' || !it?.clip) return;
+    const generation = state.generation, clip = it.clip;
+    let live = true, done = false, endMs = 0, sub: { remove(): void } | null = null, p: AudioPlayer | null = null;
+    const t = setTimeout(() => dispatch({ type: 'failed', message: 'timeout', generation }), 20000);
+    clipSpan(clip).then(async span => {
+      if (!live) return;
+      endMs = span.endMs;
+      if (timed.current?.url !== it.url) { dropTimed(); timed.current = { url: it.url, player: createAudioPlayer({ uri: it.url }, { updateInterval: 100 }) }; }
+      p = timed.current!.player;
+      player.current = p;
+      if (rate.current !== 1) { try { p.shouldCorrectPitch = true; p.setPlaybackRate(rate.current, 'high'); } catch { /* not supported */ } }
+      if (bg.current) { try { p.setActiveForLockScreen(true, { title: lockTitle(it), artist: label.current || 'رفيق', albumTitle: 'رفيق' }, { showSeekForward: false, showSeekBackward: false }); } catch { /* not available */ } }
+      const me = p;
+      sub = me.addListener('playbackStatusUpdate', status => {
+        if (!live || player.current !== me) return;
+        if (status.playing) { clearTimeout(t); dispatch({ type: 'started', generation }); }
+        if (status.error) dispatch({ type: 'failed', message: status.error, generation });
+        else if (!done && (status.didJustFinish || status.currentTime * 1000 >= endMs - 40)) { done = true; dispatch({ type: 'finished', generation }); }
+      });
+      for (let i = 0; i < 50 && !me.isLoaded; i++) await new Promise(r => setTimeout(r, 100));
+      if (!live) return;
+      if (!me.playing || Math.abs(me.currentTime * 1000 - span.startMs) > 400) { try { await me.seekTo(span.startMs / 1000); } catch { /* seek before load */ } }
+      if (!live) return;
+      try { me.play(); } catch (e) { dispatch({ type: 'failed', message: String(e), generation }); }
+    }).catch(() => { if (live) dispatch({ type: 'failed', message: 'timing', generation }); });
+    return () => { live = false; clearTimeout(t); sub?.remove(); if (player.current === p) player.current = null; };
+  }, [state.generation]);
+
   // A separate native player per occurrence (including repetitions and retries). Stale events from
   // a previous source cannot start or finish the next ayah. Release each retired player.
   useEffect(() => {
     const it = currentItem(state);
-    if (state.status !== 'loading' || !it) return;
+    if (state.status !== 'loading' || !it || it.clip) return;
     const generation = state.generation;
     let p: AudioPlayer;
     // 0.7: use the next ayah's player preloaded while the previous one played (fewer gaps between ayahs).

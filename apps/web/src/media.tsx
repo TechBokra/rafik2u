@@ -1,6 +1,6 @@
 import { useStore } from './store';
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react';
-import { AUDIO_ERROR_AR, currentItem, initialQueue, queueReducer, type PlayItem, type QueueState } from '@rafiq/core';
+import { AUDIO_ERROR_AR, clipSpan, currentItem, initialQueue, queueReducer, type PlayItem, type QueueState } from '@rafiq/core';
 
 /**
  * Web player: one HTMLAudioElement driven by the same tested queue reducer as Android.
@@ -30,15 +30,49 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (state.status === 'playing') {
       const next = state.items[state.index + 1];
-      if (next && !pre.current) { const n = new Audio(); n.preload = 'auto'; n.src = next.url; pre.current = { url: next.url, a: n }; }
+      if (next && !next.clip && !pre.current) { const n = new Audio(); n.preload = 'auto'; n.src = next.url; pre.current = { url: next.url, a: n }; }
     } else if (state.status !== 'loading' && pre.current) { pre.current.a.removeAttribute('src'); pre.current.a.load(); pre.current = null; }
   }, [state.status, state.index, state.generation]);
 
   // One HTMLAudioElement per queue occurrence. Late events and promises from a retired
   // element cannot alter the current ayah, including repeated files with the same URL.
+  // 0.7 timed sources (MP3Quran): one element per surah file, reused across its consecutive clips so contiguous
+  // ayahs play without a gap; each clip seeks to its start (unless already there) and ends at its span's end.
+  const timed = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    if (['idle', 'ended', 'error'].includes(state.status) && timed.current) { timed.current.pause(); timed.current.removeAttribute('src'); timed.current.load(); timed.current = null; }
+  }, [state.status]);
   useEffect(() => {
     const it = currentItem(state);
-    if (state.status !== 'loading' || !it) return;
+    if (state.status !== 'loading' || !it?.clip) return;
+    const generation = state.generation, clip = it.clip;
+    let live = true, done = false, a: HTMLAudioElement | null = null, endMs = 0;
+    const t = window.setTimeout(() => dispatch({ type: 'failed', generation, message: 'timeout' }), 20000);
+    const started = () => { clearTimeout(t); dispatch({ type: 'started', generation }); };
+    const tick = () => { if (!done && a && a.currentTime * 1000 >= endMs - 40) { done = true; dispatch({ type: 'finished', generation }); } };
+    const ended = () => { if (!done) { done = true; dispatch({ type: 'finished', generation }); } };
+    const failed = () => dispatch({ type: 'failed', generation, message: navigator.onLine ? 'media error' : 'offline' });
+    clipSpan(clip).then(span => {
+      if (!live) return;
+      endMs = span.endMs;
+      a = timed.current && timed.current.src === it.url ? timed.current : null;
+      if (!a) { if (timed.current) { timed.current.pause(); timed.current.removeAttribute('src'); } a = new Audio(); a.preload = 'auto'; a.src = it.url; timed.current = a; }
+      a.playbackRate = rate.current; a.defaultPlaybackRate = rate.current; audio.current = a;
+      a.addEventListener('playing', started); a.addEventListener('timeupdate', tick); a.addEventListener('ended', ended); a.addEventListener('error', failed);
+      if (a.paused || Math.abs(a.currentTime * 1000 - span.startMs) > 400) a.currentTime = span.startMs / 1000;
+      if (!a.paused) started();
+      a.play().catch(e => { if (live && (e as DOMException).name !== 'AbortError') dispatch({ type: 'failed', generation, message: String(e) }); });
+    }).catch(() => { if (live) dispatch({ type: 'failed', generation, message: navigator.onLine ? 'timing' : 'offline' }); });
+    return () => {
+      live = false; clearTimeout(t);
+      if (a) { a.removeEventListener('playing', started); a.removeEventListener('timeupdate', tick); a.removeEventListener('ended', ended); a.removeEventListener('error', failed); }
+      if (audio.current === a) audio.current = null;
+    };
+  }, [state.generation]);
+
+  useEffect(() => {
+    const it = currentItem(state);
+    if (state.status !== 'loading' || !it || it.clip) return;
     const generation = state.generation;
     const ready = pre.current; pre.current = null;
     const a = ready && ready.url === it.url && state.retries === 0 ? ready.a : new Audio();
@@ -58,13 +92,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const a = audio.current;
-    if (state.status === 'loading' && a) {
+    if (state.status === 'loading' && a) { // also resumes a paused timed clip (same generation)
       const generation = state.generation;
       timer.current = window.setTimeout(() => dispatch({ type: 'failed', generation, message: 'timeout' }), 20000);
       a.play().catch(e => { if (audio.current === a && (e as DOMException).name !== 'AbortError') dispatch({ type: 'failed', generation, message: String(e) }); });
       return () => { if (timer.current) clearTimeout(timer.current); };
     }
-    if (['paused', 'idle', 'ended', 'error'].includes(state.status)) a?.pause();
+    if (['paused', 'idle', 'ended', 'error'].includes(state.status)) { a?.pause(); timed.current?.pause(); }
   }, [state.status, state.generation]);
 
   const api: PlayerApi = {
