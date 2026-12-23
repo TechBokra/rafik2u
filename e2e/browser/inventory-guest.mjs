@@ -113,7 +113,7 @@ try {
   console.log('PASS: full Quran declaration is not mastery, a plan, or completed reviews');
   await fresh.close();
   const quizCtx=await browser.newContext({locale:'ar-EG'});
-  const q=await quizCtx.newPage();
+  const q=await quizCtx.newPage(); const qLogs=[]; q.on('console',m=>qLogs.push(m.type()+': '+m.text().slice(0,200))); q.on('pageerror',e=>qLogs.push('pageerror: '+String(e).slice(0,300)));
   await q.goto(URL);await q.getByTestId('ob-free').click();
   await q.getByLabel('السورة',{exact:true}).selectOption('112');
   await q.getByTestId('coverage-from').fill('1');await q.getByTestId('coverage-to').fill('1');
@@ -156,7 +156,8 @@ try {
   await q.reload({waitUntil:'networkidle'});
   // After a reload the app may already show Today (its tab button is then the current one); only switch if needed.
   // Wait until the app has rendered either Today's khatma card or the tabs (the Quran data loads lazily after reload).
-  await q.locator('[data-testid="khatma-status"], nav.rq-tabs').first().waitFor({timeout:60000});
+  try { await q.locator('[data-testid="khatma-status"], nav.rq-tabs').first().waitFor({timeout:60000}); }
+  catch (e) { console.log('DEBUG after reload, page shows:', (await q.locator('body').innerText()).slice(0, 600).replace(/\s+/g, ' ')); console.log('DEBUG console:', qLogs.slice(-15).join(' | ')); throw e; }
   if(!(await q.getByTestId('khatma-status').count()))await q.getByRole('button',{name:'اليوم',exact:true}).click({timeout:60000});
   await q.getByTestId('khatma-status').filter({hasText:'التالي: صفحة ٢٢'}).waitFor();
   // The exam above has one random question; when it was answered wrongly the ayah is listed on Today.
