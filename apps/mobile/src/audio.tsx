@@ -76,7 +76,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     clipSpan(clip).then(async span => {
       if (!live) return;
       endMs = span.endMs;
-      if (timed.current?.url !== it.url) { dropTimed(); timed.current = { url: it.url, player: createAudioPlayer({ uri: it.url }, { updateInterval: 100 }) }; }
+      if (timed.current?.url !== it.url) { dropTimed(); timed.current = { url: it.url, player: createAudioPlayer({ uri: it.url }, { updateInterval: 50 }) }; }
       p = timed.current!.player;
       player.current = p;
       if (rate.current !== 1) { try { p.shouldCorrectPitch = true; p.setPlaybackRate(rate.current, 'high'); } catch { /* not supported */ } }

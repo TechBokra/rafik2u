@@ -46,7 +46,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const it = currentItem(state);
     if (state.status !== 'loading' || !it?.clip) return;
     const generation = state.generation, clip = it.clip;
-    let live = true, done = false, a: HTMLAudioElement | null = null, endMs = 0;
+    let live = true, done = false, a: HTMLAudioElement | null = null, endMs = 0, poll = 0;
     const t = window.setTimeout(() => dispatch({ type: 'failed', generation, message: 'timeout' }), 20000);
     const started = () => { clearTimeout(t); dispatch({ type: 'started', generation }); };
     const tick = () => { if (!done && a && a.currentTime * 1000 >= endMs - 40) { done = true; dispatch({ type: 'finished', generation }); } };
@@ -59,12 +59,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       if (!a) { if (timed.current) { timed.current.pause(); timed.current.removeAttribute('src'); } a = new Audio(); a.preload = 'auto'; a.src = it.url; timed.current = a; }
       a.playbackRate = rate.current; a.defaultPlaybackRate = rate.current; audio.current = a;
       a.addEventListener('playing', started); a.addEventListener('timeupdate', tick); a.addEventListener('ended', ended); a.addEventListener('error', failed);
+      poll = window.setInterval(tick, 40); // 'timeupdate' fires only every ~250 ms (measured overshoot ~120 ms); 40 ms keeps clip ends tight
       if (a.paused || Math.abs(a.currentTime * 1000 - span.startMs) > 400) a.currentTime = span.startMs / 1000;
       if (!a.paused) started();
       a.play().catch(e => { if (live && (e as DOMException).name !== 'AbortError') dispatch({ type: 'failed', generation, message: String(e) }); });
     }).catch(() => { if (live) dispatch({ type: 'failed', generation, message: navigator.onLine ? 'timing' : 'offline' }); });
     return () => {
-      live = false; clearTimeout(t);
+      live = false; clearTimeout(t); clearInterval(poll);
       if (a) { a.removeEventListener('playing', started); a.removeEventListener('timeupdate', tick); a.removeEventListener('ended', ended); a.removeEventListener('error', failed); }
       if (audio.current === a) audio.current = null;
     };
