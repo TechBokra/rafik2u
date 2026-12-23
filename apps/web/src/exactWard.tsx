@@ -1,4 +1,5 @@
 import React,{useState} from 'react';
+import { SimilarCard } from './similar';
 import { Card, arNum } from '@rafiq/web-shared';
 import { ayahRangeFromSurah, countAyahRanges, rangesToSurahSegments, SURAH_AYAH_COUNTS, emptyExactLedger, exactPolicyForPlan, exactScopeProgress, ledgerWard, newSessionId, RATING_LABELS_AR, TOTAL_AYAH_IDS, type Rating, type SurahAyahRange } from '@rafiq/core';
 import { surahs } from '@rafiq/quran-text';
@@ -40,6 +41,7 @@ export function ExactWard({day,inventory,goal,testNow}:{day:string;inventory:()=
   {learned&&testNow&&!work&&<button className="rq-btn rq-btn--primary" data-testid="ward-test-now" onClick={()=>testNow(learned)}>اختبرني الآن في {label(learned)}</button>}
   {snap.exactLedger&&work&&<Card title={(work.kind==='new'?'حفظ جديد — ':'تسميع ومراجعة — ')+label(work.segment)}>
     <Passage {...work.segment} hidden={hidden}/><button className="rq-btn" disabled={busy} onClick={()=>setHidden(v=>!v)}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button>
+    {!hidden&&<SimilarCard surah={work.segment.surah} from={work.segment.from} to={work.segment.to}/>}
     <Listen {...work.segment}/><WebRecorder key={work.id} tag={work.id} beforeRecord={()=>player.stop()}/>
     <p className="rq-muted">{work.kind==='review'?'قيّم المقطع بعد التسميع: متقن = قرأته دون تعثر، فيه تردد = احتجت إلى تذكير، نسيت = لم تستطع إكماله. التقييم ذاتي.':'التأكيد ذاتي؛ لا يوجد تصحيح آلي للتلاوة.'}</p>
     {work.kind==='new'?<button className="rq-btn rq-btn--primary" data-testid="ward-save-new" disabled={busy||st.stale} onClick={()=>void save()}>حفظت هذا المقطع</button>:

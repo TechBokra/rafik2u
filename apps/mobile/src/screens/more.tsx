@@ -263,7 +263,7 @@ function ListeningSettings({ back }: { back: () => void }) {
   const r = st.prefs.reminder ?? DEFAULT_REMINDER;
   const [msg, setMsg] = React.useState<string | null>(null), [note, setNote] = React.useState<string | null>(null);
   const setReminder = (p: Partial<ReminderPrefs>) => st.setPrefs({ reminder: { ...r, ...p } });
-  const time = (h: number, m: number) => `${arNum(h > 12 ? h - 12 : h)}:${m ? arNum(m) : '٠٠'} ${h < 12 ? 'صباحًا' : 'مساءً'}`;
+  const time = (h: number, m: number) => `${arNum(h % 12 === 0 ? 12 : h % 12)}:${m ? arNum(m) : '٠٠'} ${h < 12 ? 'صباحًا' : 'مساءً'}`;
   return <>
     <Back onPress={back} />
     <Card title="الاستماع">
@@ -283,6 +283,12 @@ function ListeningSettings({ back }: { back: () => void }) {
       }} /></Row>
       {r.enabled && <><Muted>وقت التذكير:</Muted><Row>
         {REMINDER_TIMES.map(([h, m]) => <Toggle key={`${h}-${m}`} testID={`reminder-${h}-${m}`} title={time(h, m)} selected={r.hour === h && r.minute === m} onPress={() => void setReminder({ hour: h, minute: m })} />)}
+      </Row>
+      <Muted>أو اختر وقتًا آخر: {time(r.hour, r.minute)}</Muted><Row>
+        <Btn small testID="reminder-hour-dec" title="− ساعة" onPress={() => void setReminder({ hour: (r.hour + 23) % 24 })} />
+        <Btn small testID="reminder-hour-inc" title="+ ساعة" onPress={() => void setReminder({ hour: (r.hour + 1) % 24 })} />
+        <Btn small testID="reminder-min-dec" title="− ١٥ دقيقة" onPress={() => void setReminder({ minute: (r.minute + 45) % 60 - ((r.minute + 45) % 60) % 15 })} />
+        <Btn small testID="reminder-min-inc" title="+ ١٥ دقيقة" onPress={() => void setReminder({ minute: (r.minute + 15) % 60 - ((r.minute + 15) % 60) % 15 })} />
       </Row>
       <Btn testID="reminder-test" small title="جرّب: تذكير بعد دقيقة" onPress={async () => { setMsg(null); setNote((await scheduleTestReminder().catch(() => false)) ? 'سيصلك تذكير تجريبي بعد دقيقة تقريبًا، حتى لو أغلقت التطبيق.' : null); }} />
       {note && <Notice tone="ok">{note}</Notice>}</>}

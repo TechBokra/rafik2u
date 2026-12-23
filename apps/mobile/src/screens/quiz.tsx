@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
+import { loadSimilarity } from '../similar';
 import { Text } from 'react-native';
-import { exactCoverage, ledgerEvidence, localToday, unionAyahRanges, rangesToSurahSegments, makeQuizQuestion, gradeQuizAnswer, gradeSurahChoice, buildExam, summarizeExam, updateWeakAyahs, matchSurahName, buildPlaylist, reciterById, EXAM_SIZES, QUIZ_MODES, QUIZ_MODE_AR, QUIZ_WORD_STATUS_AR, QUIZ_INPUT_LIMIT, SURAH_AYAH_COUNTS, type ExamAnswer, type ExamSummary, type QuizMode, type QuizQuestion, type QuranCharComparisonResult, type SurahAyahRange } from '@rafiq/core';
+import { exactCoverage, ledgerEvidence, localToday, unionAyahRanges, rangesToSurahSegments, makeQuizQuestion, gradeQuizAnswer, gradeSurahChoice, buildExam, summarizeExam, updateWeakAyahs, similarSurahsOf, type QuizHints, matchSurahName, buildPlaylist, reciterById, EXAM_SIZES, QUIZ_MODES, QUIZ_MODE_AR, QUIZ_WORD_STATUS_AR, QUIZ_INPUT_LIMIT, SURAH_AYAH_COUNTS, type ExamAnswer, type ExamSummary, type QuizMode, type QuizQuestion, type QuranCharComparisonResult, type SurahAyahRange } from '@rafiq/core';
 import { getAyah,surahs,toDisplayText } from '@rafiq/quran-text';
 import { useStore } from '../store';
 import { usePlayer } from '../audio';
@@ -51,16 +52,18 @@ export function QuizScreen({inventory,preset}:{inventory:()=>void;preset?:readon
  const [exam,setExam]=useState<QuizQuestion[]|null>(null),[idx,setIdx]=useState(0),[answers,setAnswers]=useState<ExamAnswer[]>([]),[summary,setSummary]=useState<ExamSummary|null>(null),[startedAt,setStartedAt]=useState(0);
  const [left,setLeft]=useState(0),[last,setLast]=useState<Last|null>(null);
  const tick=useRef<ReturnType<typeof setInterval>|null>(null);
+ const [hints,setHints]=useState<QuizHints|undefined>(undefined);
+ useEffect(()=>{let live=true;loadSimilarity().then(({sim})=>{if(live)setHints({similarSurahs:(s,a)=>similarSurahsOf(sim,s,a)});}).catch(()=>undefined);return()=>{live=false;};},[]);
  useEffect(()=>{let live=true;fileKV.get(lastKey(st.uid)).then(r=>{if(live&&r)try{setLast(JSON.parse(r));}catch{/* ignore */}}).catch(()=>undefined);return()=>{live=false;};},[st.uid]);
  const segments=()=>scope==='saved'?saved:[{surah,from:1,to:SURAH_AYAH_COUNTS[surah-1]}];
  const show=(question:QuizQuestion)=>{setQ(question);setAnswer('');setResult(null);setChoice(null);setDone(false);setMsg('');setLeft(timer);};
  const start=(previous?:string)=>{
-  const question=makeQuizQuestion(segments(),mode,read,Math.floor(Math.random()*1e9),previous);
+  const question=makeQuizQuestion(segments(),mode,read,Math.floor(Math.random()*1e9),previous,hints);
   if(!question){setMsg('لا يوجد سؤال مناسب لهذا النطاق. اختر نوعًا آخر أو سورة أخرى.');return;}
   show(question);
  };
  const startExam=(from:readonly SurahAyahRange[]=segments())=>{
-  const list=buildExam(from,read,size,Math.floor(Math.random()*1e9),undefined,last?.weak??[]);
+  const list=buildExam(from,read,size,Math.floor(Math.random()*1e9),undefined,last?.weak??[],hints);
   if(!list.length){setMsg('لا توجد آيات كافية لبناء اختبار. حدّد محفوظك أو اختر سورة.');return;}
   setExam(list);setIdx(0);setAnswers([]);setSummary(null);setStartedAt(Date.now());show(list[0]);
  };
@@ -112,7 +115,7 @@ export function QuizScreen({inventory,preset}:{inventory:()=>void;preset?:readon
   {!saved.length&&<><Muted>لم تحدّد محفوظًا بعد. يمكنك التدريب من أي سورة.</Muted><Btn kind="ghost" title="تحديد محفوظي" onPress={inventory}/></>}
   {scope==='surah'&&<><Body bold>{surahName(surah)}</Body><Btn title="اختر السورة" onPress={()=>{setChoose(v=>!v);setQuery('');setLimit(12);}}/>
   {choose&&<><Field label="ابحث عن سورة" value={query} onChangeText={v=>{setQuery(v);setLimit(12);}}/><Row>{choices.slice(0,limit).map(s=><Btn key={s.n} small title={arNum(s.n)+' '+s.name} onPress={()=>{setSurah(s.n);setChoose(false);setMsg('');}}/>)}</Row>{choices.length>limit&&<Btn small title="عرض سور أخرى" onPress={()=>setLimit(v=>v+12)}/>}</>}</>}
-  {kind==='exam'?<><Body bold>عدد الأسئلة</Body><Row>{EXAM_SIZES.map(n=><Btn key={n} testID={'exam-size-'+n} kind={size===n?'primary':'default'} title={arNum(n)} onPress={()=>setSize(n)}/>)}</Row></>
+  {kind==='exam'?<><Body bold>عدد الأسئلة</Body><Row>{EXAM_SIZES.map(n=><Btn key={n} testID={'exam-size-'+n} kind={size===n?'primary':'default'} title={arNum(n)} onPress={()=>setSize(n)}/>)}</Row><Field label="أو اكتب عددًا (٣–٥٠)" testID="exam-size-custom" keyboardType="number-pad" value={EXAM_SIZES.includes(size as never)?'':String(size)} onChangeText={t=>{const n=((t:string)=>Number(String(t).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))))(t);if(Number.isInteger(n)&&n>=3&&n<=50)setSize(n);}}/></>
    :<><Body bold>نوع الاختبار</Body><Row>{QUIZ_MODES.map(m=><Btn key={m} testID={'quiz-mode-'+m} kind={mode===m?'primary':'default'} title={QUIZ_MODE_AR[m]} onPress={()=>{setMode(m);setMsg('');}}/>)}</Row></>}
   <Body bold>وقت كل سؤال</Body><Row>{TIMERS.map(t=><Btn key={t} testID={'quiz-timer-'+t} kind={timer===t?'primary':'default'} title={t?arNum(t)+' ثانية':'بلا وقت'} onPress={()=>setTimer(t)}/>)}</Row>
   <Btn testID="quiz-start" kind="primary" title={kind==='exam'?'ابدأ الاختبار الشامل':'ابدأ التدريب'} onPress={()=>kind==='exam'?startExam():start()} />

@@ -18,16 +18,19 @@ export function ayahOpening(canonical:string):string|null{
   if(ws.length>=3)return ws[0];
   return null;
 }
-function surahOptions(ranges:Ranges,surah:number,seed:number):number[]{
-  const pool=[...new Set(ranges.map(r=>r.surah))].filter(n=>n!==surah);
-  for(let d=1;pool.length<8&&d<114;d++)for(const n of [surah+d,surah-d])if(n>=1&&n<=114&&n!==surah&&!pool.includes(n))pool.push(n);
+/** Optional hints: surahs of look-alike ayahs (QUL similar-ayah / mutashabihat) make harder «من أي سورة؟» distractors. */
+export type QuizHints = { similarSurahs?: (surah:number, ayah:number)=>readonly number[] };
+function surahOptions(ranges:Ranges,surah:number,seed:number,similar:readonly number[]=[]):number[]{
+  const hard=[...new Set(similar)].filter(n=>n!==surah&&n>=1&&n<=114).slice(0,2);
+  const pool=[...new Set(ranges.map(r=>r.surah))].filter(n=>n!==surah&&!hard.includes(n));
+  for(let d=1;pool.length<8&&d<114;d++)for(const n of [surah+d,surah-d])if(n>=1&&n<=114&&n!==surah&&!pool.includes(n)&&!hard.includes(n))pool.push(n);
   const shuffle=(a:number[],salt:number)=>{for(let i=a.length-1;i>0;i--){const j=rand(seed,salt+i)%(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;};
-  const all=[surah,...shuffle(pool,200).slice(0,3)];
+  const all=[surah,...hard,...shuffle(pool,200).slice(0,3-hard.length)];
   for(let i=all.length-1;i>0;i--){const j=rand(seed,100+i)%(i+1);[all[i],all[j]]=[all[j],all[i]];}
   return all;
 }
 /** One question of `mode` about this ayah, or null when the mode does not fit it (e.g. no next ayah inside the segment). */
-function questionAt(ranges:Ranges,mode:QuizMode,surah:number,ayah:number,textAt:(s:number,a:number)=>string,seed:number,i:number):{q:QuizQuestion;exact:boolean}|null{
+function questionAt(ranges:Ranges,mode:QuizMode,surah:number,ayah:number,textAt:(s:number,a:number)=>string,seed:number,i:number,hints?:QuizHints):{q:QuizQuestion;exact:boolean}|null{
   const seg=ranges.find(r=>r.surah===surah&&r.from<=ayah&&r.to>=ayah);
   if(!seg)return null;
   if(mode==='next'&&ayah===seg.from)return null;
@@ -41,7 +44,7 @@ function questionAt(ranges:Ranges,mode:QuizMode,surah:number,ayah:number,textAt:
   }
   if(mode==='surah'){
     if(words(canonical).length<3)return null;   // very short ayahs (e.g. muqatta'at) recur across surahs
-    return {exact:true,q:{mode,surah,ayah,expected:String(surah),options:surahOptions(ranges,surah,seed+i),key:mode+':'+surah+':'+ayah}};
+    return {exact:true,q:{mode,surah,ayah,expected:String(surah),options:surahOptions(ranges,surah,seed+i,hints?.similarSurahs?.(surah,ayah)??[]),key:mode+':'+surah+':'+ayah}};
   }
   if(mode==='written'){
     const opening=ayahOpening(canonical);
@@ -51,7 +54,7 @@ function questionAt(ranges:Ranges,mode:QuizMode,surah:number,ayah:number,textAt:
 }
 /** Question selection never crosses a surah or a gap in declared coverage.
  * The supplied text reader is read-only. The expected text is canonical, never rewritten. */
-export function makeQuizQuestion(segments:readonly SurahAyahRange[], mode:QuizMode, textAt:(surah:number,ayah:number)=>string, seed:number, previousKey?:string):QuizQuestion|null {
+export function makeQuizQuestion(segments:readonly SurahAyahRange[], mode:QuizMode, textAt:(surah:number,ayah:number)=>string, seed:number, previousKey?:string, hints?:QuizHints):QuizQuestion|null {
   if(!Number.isFinite(seed))throw new RangeError('Invalid quiz seed');
   const ranges=segmentsOf(segments);
   const candidates:{surah:number;ayah:number}[]=[];
@@ -61,7 +64,7 @@ export function makeQuizQuestion(segments:readonly SurahAyahRange[], mode:QuizMo
   let fallback:QuizQuestion|null=null, loose:QuizQuestion|null=null;
   for(let i=0;i<candidates.length;i++){
     const {surah,ayah}=candidates[(start+i)%candidates.length];
-    const r=questionAt(ranges,mode,surah,ayah,textAt,seed,i);
+    const r=questionAt(ranges,mode,surah,ayah,textAt,seed,i,hints);
     if(!r)continue;
     if(!r.exact){loose??=r.q;continue;}
     if(r.q.key!==previousKey)return r.q;
@@ -77,7 +80,7 @@ export const EXAM_SIZES = [5,10,20] as const;
  * `priority`: ayahs answered wrongly before; up to half of the exam is taken from them first (only where they lie
  * inside the declared segments), the rest is spread over everything.
  */
-export function buildExam(segments:readonly SurahAyahRange[], textAt:(surah:number,ayah:number)=>string, count:number, seed:number, modes:readonly QuizMode[]=QUIZ_MODES, priority:readonly SurahAyahRange[]=[]):QuizQuestion[]{
+export function buildExam(segments:readonly SurahAyahRange[], textAt:(surah:number,ayah:number)=>string, count:number, seed:number, modes:readonly QuizMode[]=QUIZ_MODES, priority:readonly SurahAyahRange[]=[], hints?:QuizHints):QuizQuestion[]{
   if(!Number.isFinite(seed)||!Number.isFinite(count))throw new RangeError('Invalid exam input');
   const ranges=segmentsOf(segments);
   const all:{surah:number;ayah:number}[]=[];
@@ -94,7 +97,7 @@ export function buildExam(segments:readonly SurahAyahRange[], textAt:(surah:numb
       for(let k=0;k<order.length;k++){
         const idx=order[(base+k)%order.length];
         if(used.has(idx))continue;
-        const r=questionAt(ranges,mode,all[idx].surah,all[idx].ayah,textAt,seed,i);
+        const r=questionAt(ranges,mode,all[idx].surah,all[idx].ayah,textAt,seed,i,hints);
         if(r&&r.exact&&!keys.has(r.q.key)){out.push(r.q);keys.add(r.q.key);used.add(idx);return true;}
       }
     }
