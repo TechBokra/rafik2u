@@ -340,6 +340,7 @@ export function Account() {
     <div className="rq-row"><button className="rq-btn" disabled={busy || !name.trim()} onClick={() => void run(() => st.saveName(name), 'تم حفظ الاسم.')}>حفظ الاسم</button>
       <button className="rq-btn rq-btn--ghost" onClick={() => void st.signOut()}>تسجيل الخروج</button></div>
     <Msg m={msg} /><p className="rq-small">تقدّمك متزامن مع تطبيق أندرويد. التسجيلات الصوتية لا تُرفع أبدًا.</p>
+    <DeleteAccount />
   </Card>;
   return <Card title="احفظ تقدّمك في حساب">
     <p>عند إنشاء حساب أو الدخول، يمكنك اختيار نقل تقدّمك من هذا المتصفح إلى حسابك دون استبدال ما في حسابك.</p>
@@ -511,4 +512,34 @@ export function Coverage({ goal }: { goal?: () => void } = {}) {
     </Card>
     {goal&&<Card title="هدف الحفظ"><p>اختياري — يمكنك الحفظ الجديد أو المراجعة فقط.</p><button className="rq-btn rq-btn--primary" onClick={goal}>ضبط هدف الحفظ</button></Card>}
   </>;
+}
+
+const DELETION_STEP_AR: Record<string, string> = { verify: 'التحقق من هويتك', tombstone: 'إيقاف الكتابة في الحساب', data: 'حذف بياناتك من السحابة', auth: 'حذف الحساب', local: 'حذف نسخ هذا المتصفح', done: 'تم' };
+/** 0.7 (from v0.4, with Google re-authentication): delete the account from inside the app. */
+function DeleteAccount() {
+  const st = useStore();
+  const [open, setOpen] = useState(false), [typed, setTyped] = useState(''), [pw, setPw] = useState('');
+  const [step, setStep] = useState<string | null>(null), [msg, setMsg] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const providers = st.accountProviders(), google = providers.includes('google.com'), password = providers.includes('password') || !google;
+  const confirmed = typed.trim() === 'احذف';
+  const go = async (verify: { kind: 'password'; password: string } | { kind: 'google' }) => {
+    setBusy(true); setMsg(null);
+    try { await st.deleteAccount(verify, s => setStep(s)); }
+    catch (e) {
+      const code = (e as { code?: string })?.code;
+      setMsg(code === 'wrong-password' ? 'تعذّر التحقق: كلمة المرور غير صحيحة أو انتهت الجلسة.' : code === 'cancelled' ? 'أُلغي التحقق بجوجل. لم يُحذف شيء.' : 'توقف الحذف عند: ' + (DELETION_STEP_AR[(e as { step?: string })?.step ?? ''] ?? 'خطوة') + '. يمكنك المتابعة من حيث توقف.');
+    } finally { setBusy(false); }
+  };
+  if (!open) return <div className="rq-stack"><button className="rq-btn rq-btn--ghost" data-testid="delete-open" onClick={() => setOpen(true)}>حذف الحساب نهائيًا…</button></div>;
+  return <div className="rq-stack" data-testid="delete-panel">
+    <strong>حذف الحساب نهائيًا</strong>
+    <p>سيُحذف: خطتك وتقدّمك ومحفوظك وجلساتك في السحابة، وحساب الدخول نفسه، ونسخ هذا المتصفح. لا يمكن التراجع. التقدّم المحفوظ في المتصفح قبل الدخول يبقى.</p>
+    <label>اكتب «احذف» للتأكيد<input data-testid="delete-confirm" value={typed} onChange={e => setTyped(e.target.value)} /></label>
+    {password && <><label>كلمة المرور<input data-testid="delete-password" type="password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" /></label>
+      <button className="rq-btn" data-testid="delete-run-password" disabled={busy || !confirmed || !pw} onClick={() => void go({ kind: 'password', password: pw })}>احذف حسابي</button></>}
+    {google && <button className="rq-btn" data-testid="delete-run-google" disabled={busy || !confirmed} onClick={() => void go({ kind: 'google' })}>تحقق بجوجل واحذف حسابي</button>}
+    {step && <p className="rq-small">الخطوة: {DELETION_STEP_AR[step] ?? step}</p>}
+    {msg && <p className="rq-error" role="alert">{msg}</p>}
+    <button className="rq-btn rq-btn--ghost" disabled={busy} onClick={() => { setOpen(false); setTyped(''); setPw(''); setMsg(null); }}>إلغاء</button>
+  </div>;
 }

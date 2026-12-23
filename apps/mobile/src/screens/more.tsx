@@ -69,7 +69,8 @@ export function AccountScreen({ back }: { back: () => void }) {
         <Muted>تقدّمك متزامن مع بوابة الويب. التسجيلات الصوتية لا تُرفع أبدًا.</Muted>
         <Btn kind="ghost" title="تسجيل الخروج" onPress={() => void st.signOut()} />
       </Card>
-      <GuestProgressCard /></>;
+      <GuestProgressCard />
+      <DeleteAccountCard /></>;
   }
   return <><Back onPress={back} />
     <Card title="احفظ تقدّمك في حساب">
@@ -296,4 +297,35 @@ function ListeningSettings({ back }: { back: () => void }) {
       {msg && <Notice tone="error">{msg}</Notice>}
     </Card>
   </>;
+}
+
+const DELETION_STEP_AR: Record<string, string> = { verify: 'التحقق من هويتك', tombstone: 'إيقاف الكتابة في الحساب', data: 'حذف بياناتك من السحابة', auth: 'حذف الحساب', local: 'حذف نسخ هذا الجهاز', done: 'تم' };
+/** 0.7 (from v0.4, with Google re-authentication): delete the account from inside the app (required by Google Play). */
+function DeleteAccountCard() {
+  const st = useStore();
+  const [open, setOpen] = React.useState(false), [typed, setTyped] = React.useState(''), [pw, setPw] = React.useState('');
+  const [step, setStep] = React.useState<string | null>(null), [msg, setMsg] = React.useState<string | null>(null), [busy, setBusy] = React.useState(false);
+  const providers = st.accountProviders();
+  const google = providers.includes('google.com'), password = providers.includes('password') || !google;
+  const confirmed = typed.trim() === 'احذف';
+  const go = async (verify: { kind: 'password'; password: string } | { kind: 'google' }) => {
+    setBusy(true); setMsg(null);
+    try { await st.deleteAccount(verify, s => setStep(s)); }
+    catch (e) {
+      const code = (e as { code?: string })?.code;
+      setMsg(code === 'wrong-password' ? 'تعذّر التحقق: كلمة المرور غير صحيحة أو انتهت الجلسة.' : code === 'cancelled' ? 'أُلغي التحقق بجوجل. لم يُحذف شيء.' : code === 'needs-password' ? 'أدخل كلمة المرور للمتابعة.' : 'توقف الحذف عند: ' + (DELETION_STEP_AR[(e as { step?: string })?.step ?? ''] ?? 'خطوة') + '. يمكنك المتابعة من حيث توقف.');
+    } finally { setBusy(false); }
+  };
+  if (!open) return <Card title="حذف الحساب"><Muted>يحذف حسابك وكل بياناته من السحابة ومن هذا الجهاز نهائيًا.</Muted><Btn testID="delete-open" small kind="ghost" title="حذف الحساب نهائيًا…" onPress={() => setOpen(true)} /></Card>;
+  return <Card title="حذف الحساب نهائيًا">
+    <Body>سيُحذف: خطتك وتقدّمك ومحفوظك وجلساتك في السحابة، وحساب الدخول نفسه، ونسخ هذا الجهاز (التسجيلات والاختبارات والختمة). لا يمكن التراجع.</Body>
+    <Muted>التقدّم المحفوظ على الجهاز قبل الدخول (بلا حساب) يبقى كما هو.</Muted>
+    <Field testID="delete-confirm" label="اكتب «احذف» للتأكيد" value={typed} onChangeText={setTyped} />
+    {password && <><Field testID="delete-password" label="كلمة المرور" secureTextEntry value={pw} onChangeText={setPw} />
+      <Btn testID="delete-run-password" kind="forgot" title="احذف حسابي" disabled={busy || !confirmed || !pw} onPress={() => void go({ kind: 'password', password: pw })} /></>}
+    {google && <Btn testID="delete-run-google" kind="forgot" title="تحقق بجوجل واحذف حسابي" disabled={busy || !confirmed} onPress={() => void go({ kind: 'google' })} />}
+    {step && <Muted>الخطوة: {DELETION_STEP_AR[step] ?? step}</Muted>}
+    {msg && <Notice tone="error">{msg}</Notice>}
+    <Btn small kind="ghost" title="إلغاء" disabled={busy} onPress={() => { setOpen(false); setTyped(''); setPw(''); setMsg(null); }} />
+  </Card>;
 }

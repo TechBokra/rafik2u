@@ -61,7 +61,7 @@ This plan includes the Mahyay team's lessons (`claude/` project doc, 23 Dec).
 ### D. Website beta (dev link, small group)
 9. Merge to `feature/foundation-completion` → dev web at rafiq-dev-techbokra.web.app, plus a short checklist for the testers.
 ### E. Before any store or public release
-10. Account deletion in the app (v0.4 integration step 3).
+10. Account deletion in the app (v0.4 integration step 3) — **built in 0.7 batch 3** (Android + web, password or Google re-authentication, resumable, device cleanup). Live deletion test runs on the dev deploy after merge; deleting a test Google account on a phone is still to do.
 11. Play Console: foreground-service declaration and video for lock-screen playback.
 12. SHA-1 fingerprints for Google sign-in (upload key + Play App Signing).
 13. Production Firebase project, budget and privacy policy (owner decisions).

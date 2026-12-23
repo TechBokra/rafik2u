@@ -21,3 +21,10 @@ const expoFiles: FileOps = {
 };
 
 export const fileKV = atomicFileKV(expoFiles);
+
+/** Remove every stored key that starts with `prefix` (account deletion). Matches the `<key>.json` files and their temp/backup siblings. */
+export async function removeKeysWithPrefix(prefix: string): Promise<number> {
+  let n = 0;
+  try { for (const e of dir().list()) if (e instanceof File && e.name.startsWith(prefix)) { e.delete(); n++; } } catch { /* nothing stored */ }
+  return n;
+}

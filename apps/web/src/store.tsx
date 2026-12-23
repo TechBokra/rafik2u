@@ -6,8 +6,9 @@ import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firest
 import {
   canPlayAudio, createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday, setAudioListenerAllowed,
   type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
+  accountDeletion, type ReauthInput, type DeletionStep,
 } from '@rafiq/core';
-import { browserKV, firestoreRepo, getFirebaseClients, GOOGLE_ERRORS_AR, signInGoogle } from '@rafiq/web-shared';
+import { browserKV, firebaseDeletionBackend, firestoreRepo, getFirebaseClients, GOOGLE_ERRORS_AR, signInGoogle } from '@rafiq/web-shared';
 
 /**
  * Learner state for the web portal — same model as the Android app:
@@ -39,6 +40,9 @@ interface Store {
   resetPassword(email: string): Promise<void>;
   saveName(name: string): Promise<void>;
   signOut(): Promise<void>;
+  /** 0.7: delete the signed-in account (password or Google verification), its cloud data and this browser's copies. Resumable. */
+  deleteAccount(verify: ReauthInput, onStep?: (s: DeletionStep) => void): Promise<void>;
+  accountProviders(): string[];
 }
 const Ctx = createContext<Store | null>(null);
 const kv = browserKV();
@@ -111,6 +115,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else await setDoc(ref, { displayName: name.trim(), createdAt: serverTimestamp() });
       setAccount({ ...account, displayName: name.trim() });
     },
+    async deleteAccount(verify, onStep) {
+      const { auth: a, db: d } = need();
+      const uid = a.currentUser?.uid;
+      if (!uid) throw new Error('not signed in');
+      const cleanup = async (u: string) => {
+        for (const k of Object.keys(localStorage)) if (k.startsWith(`rafiq.guest.v1.archive.${u}`) || k.startsWith(`rafiq.guest.v1.archive.legacy-${u}`) || k === 'rafiq.exam.last.v1.' + u || k === 'rafiq.khatma.v1.' + u) localStorage.removeItem(k);
+      };
+      await accountDeletion(firebaseDeletionBackend(a, d), browserKV(), cleanup).run(uid, verify, onStep);
+      try { await fbSignOut(a); } catch { /* the user no longer exists */ }
+      setAccount({ kind: 'guest' });
+    },
+    accountProviders() { return (auth?.currentUser?.providerData ?? []).map(p => p.providerId); },
     async signOut() { if (auth) await fbSignOut(auth); setAccount({ kind: 'guest' }); },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
