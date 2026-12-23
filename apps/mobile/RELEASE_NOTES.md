@@ -8,6 +8,7 @@ Synthetic test data only — not for real students.
 - Daily-ward review: «انتبه للمتشابهات» appears after revealing the text, as in self-recitation.
 - Numbers become settings: any exam length (3–50), any khatma length (3–365 days), any reminder time (hour and 15-minute steps).
 - Account deletion inside the app (Android + web; required by Google Play): type «احذف», verify with the password or a fresh Google sign-in, then the account is frozen, its cloud data and login are deleted, and this device's copies (archives, exam results, khatma, recordings) are removed. Resumable after an interruption; a cancelled Google picker deletes nothing. Device progress saved before signing in is kept.
+- Research (not for learners): hidden R1 lab on the web at #r1 — the text stays hidden and words appear as the on-device recognizer hears them; an end board lists words heard differently. Audio never leaves the browser; no accuracy is claimed.
 - Browser test: the reload step no longer assumes which tab opens first (it caused an intermittent CI failure).
 
 ## 0.7.0 (in progress) — From the 0.6.0 device reviews (Omar, Abdelrahman, 20 Dec)

@@ -79,3 +79,5 @@ Teachers, circles and guardians (archived concept, PR #5); messaging/social feat
 - Default daily amount (5 ayahs) and whether to show the "ربط" warm-up every day.
 - Who reviews the Tajweed content.
 - Wording and tone of the home screen and onboarding (Egyptian vs neutral Arabic).
+
+**23 Dec 2026 (batch 3, continued):** R1 browser lab built at `#r1` (research only, not measured yet). Play preparation drafted in `docs/PLAY-PREP.md` (permissions, foreground-service text, data-safety draft, SHA-1 steps); the owner items there are still open.
