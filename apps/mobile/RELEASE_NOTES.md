@@ -1,0 +1,143 @@
+# Rafiq Android — internal release notes
+
+Newest first. CI uses the first section as the App Distribution release notes.
+Synthetic test data only — not for real students.
+
+## 0.7.1 (in progress)
+- Store builds (`EXPO_PUBLIC_RAFIQ_RELEASE=production`) no longer include the development client.
+- Pause marks (علامات الوقف ۖ ۗ ۚ ۛ …) in the Mushaf and passage display, from Tanzil's marks edition of the same release. Display only: hidden recitation, quiz correction and checksums use the canonical text without them.
+
+## 0.7.0 — tester round (23 Dec 2026)
+- Quran text from Tanzil Uthmani 1.1; one page index (1421H print) across the app.
+- Khatma with a daily portion and five-prayer split; missed exam ayahs come back in the next exam.
+- Look-alike ayahs (mutashabihat) after revealing the text; harder «من أي سورة؟» choices.
+- More reciters (MP3Quran, played ayah by ayah); smoother playback with preloading.
+- Settings for exam length, khatma days and reminder time; account deletion in the app.
+- More → «تجربة: المصحف الخفي (بحث)» opens the R1 browser lab (internal builds only).
+
+### Details — batch 3
+- «من أي سورة؟»: two of the wrong choices come from surahs that contain look-alike ayahs (QUL similar-ayah), so the question tests real confusion, not easy elimination.
+- Daily-ward review: «انتبه للمتشابهات» appears after revealing the text, as in self-recitation.
+- Numbers become settings: any exam length (3–50), any khatma length (3–365 days), any reminder time (hour and 15-minute steps).
+- Account deletion inside the app (Android + web; required by Google Play): type «احذف», verify with the password or a fresh Google sign-in, then the account is frozen, its cloud data and login are deleted, and this device's copies (archives, exam results, khatma, recordings) are removed. Resumable after an interruption; a cancelled Google picker deletes nothing. Device progress saved before signing in is kept.
+- Research (not for learners): hidden R1 lab on the web at #r1 — the text stays hidden and words appear as the on-device recognizer hears them; an end board lists words heard differently. Audio never leaves the browser; no accuracy is claimed.
+- R1 lab for testers: they say whether they recited correctly or made deliberate mistakes (ground truth), the screen stays on while listening, and the report is sent from the phone's share sheet. It holds no audio.
+- Browser test: the reload step no longer assumes which tab opens first (it caused an intermittent CI failure).
+
+### Details — batches 1–2, from the 0.6.0 device reviews (Omar, Abdelrahman, 20 Dec)
+- Smoother recitation: the next ayah is preloaded while the current one plays (Android and web). Pauses recorded inside a reciter's own files (e.g. Al-Minshawi murattal) remain.
+- Mushaf: «استمع لمقطع تختاره» — from surah/ayah to surah/ayah by number, across surahs, with the listening repeat settings.
+- Hidden self-recitation shows where the passage starts and ends (first words … last words).
+- «من أي سورة؟»: listen to the ayah from the chosen reciter, or type the surah name (tolerant spelling) instead of choosing.
+- Progress tab: summary memoized; the page map shows the first 60 pages with «عرض كل الصفحات» (a whole-Quran plan drew 604 tiles each visit).
+- «عن رفيق»: dedication requested by Omar.
+- Khatma (Today): choose 7/10/15/30/60 days; today's portion = pages left ÷ days left (rounded up), so a missed day spreads over the remaining days; reading today never shrinks today's portion; the rest of the portion is split over the five prayers; open it in the Mushaf, listen to it, mark it read. Local per account/guest (Android file, web browser storage).
+- Linking memorization and testing: ayahs missed in any exam (including «اختبرني الآن» after memorizing) are listed on Today with «اختبرني فيها الآن» until answered correctly.
+- Quran text now from Tanzil (Uthmani 1.1, verbatim, CC BY 3.0) instead of a deprecated QuranEnc repackaging; page index from the King Fahd Complex 1421H print (QUL layout, CC BY 4.0) — 25 pages had different boundaries. Pause marks are not in this edition.
+- New reciter source MP3Quran (7 editions: Minshawi murattal and muallim, Husary, Abdul Basit, Al-Banna, Tablawi, Alafasy): one file per surah with per-ayah timing; consecutive ayahs play from the same file without gaps, each ayah seeks to its start, repetition seeks back. Rights: host statement only, producers not cleared (internal testing).
+- «انتبه للمتشابهات»: after revealing the text in self-recitation, repeated phrases and where else they occur, plus look-alike ayahs (QUL, CC BY 4.0).
+- «عن رفيق» lists every content source and licence from one shared list; docs/CONTENT-LICENSES.md pins each file by SHA-256.
+- Fix found by the new test: Today could crash on a cold start if a card read Mushaf pages before the Quran text finished loading.
+
+## 0.6.0 — Review fixes, comprehensive exam, reminders and lock-screen listening
+- Test Yourself («اختبرني»): new comprehensive exam — 5, 10 or 20 questions spread over everything memorized, mixing every type (written by the ayah's opening words, missing word, next/previous, and the new «من أي سورة؟»). Optional time per question (60/120 s). Result by type, a list of ayahs to review, and «اختبرني فيها مجددًا». Results stay on the device and never change the ward or memorized records. Single-type practice is still available.
+- Hifz tab: every memorized segment is listed with a «سمّع» button (hidden-text self-recitation); a numbered guide explains adding several separate ranges before confirming; adding an existing range says it will not be counted twice. Same on web.
+- Android: optional daily reminder (local notification, off by default, permission asked only when turned on; every day in free mode, study days with a goal). Listening continues with the screen locked, with lock-screen controls (setting on by default; recording never runs in the background). Settings: More → «التذكير اليومي والاستماع».
+- Ayahs answered wrongly in an exam are carried into the next exams (up to half of the questions) until answered correctly (Omar's decision, 19 Dec). Still local; the ward is unchanged.
+- Memorize → listen → test: after saving a new segment in the daily ward, «اختبرني الآن في …» opens a short exam on exactly that segment (Android + web).
+- Gradual word hiding in self-recitation: with the text shown, «أخفِ كلمات أكثر» covers the last quarter, then the last half, then all but the first word, then everything (and back). Pause marks stay; the canonical text is unchanged (Android + web).
+- Listening speed: slower / normal / faster (0.75×, 1×, 1.25×) on Android and web.
+- Own-recording playback: full playback audio mode (loudspeaker), waits for the file to load and starts from 0; if nothing plays within 2.5 s, a visible message instead of silence (Abdelrahman's report).
+- Includes everything in 0.5.1 below.
+
+## 0.5.1 — Fixes from the 0.5.0 device reviews
+- Keyboard: the answer field (and any text field) is scrolled above the keyboard; the keyboard no longer hides what you type (Android 15+ edge-to-edge).
+- Test Yourself: «تخطَّ إلى سؤال آخر» is available before answering, on Android and web («سؤال آخر» after checking is unchanged).
+- Microphone: the first time the permission is granted, Rafiq explains once that choosing «أثناء استخدام التطبيق» stops Android from asking again (Android repeats the question each session after «هذه المرة فقط»; an app cannot prevent that).
+
+## 0.5.0 — Written learner practice
+- Separate Test Yourself tab on Android and learner web: full written ayah, missing word, next/previous ayah, from saved coverage or a selected surah.
+- Comparison uses the existing shared orthography-aware Quran text engine, exact reference and word-level differences; no audio or tajweed assessment.
+- Session-only attempts/matches; no account required and no effect on daily progress or mastery. No schema change.
+
+## 0.4.1 — Omar learner usability review
+- Direct Hifz tab and prominent whole-Quran/surah choices; tap ayah range selection.
+- Separate self-recitation, manual progressive reveal, clear self-ratings and actual per-surah progress.
+- No compulsory account, no automated recitation claims; existing development data remains untouched.
+
+## 0.4.0 — Unified learner ward (RAFIQ-15)
+- Optional plan, free start, whole Quran or precise disjoint memorized ayah ranges.
+- Daily ward uses exact coverage for review and excludes already covered verses from new work. Page targets can continue a partial page without opening another prematurely.
+- Practice, reveal/hide Quran text, audio when permitted, local recording and self-assessment; no automated recitation assessment claim.
+- Exact guest and cloud sessions persist atomically; review and new learning remain separate from self-declared coverage. Explicit guest transfer checks merged evidence before archive.
+- Android and learner web share the engine. Legacy plan-only users can opt into the unified ward; after activation, update all devices because old builds cannot write legacy sessions for that account.
+- Review intervals and capacity are provisional development settings (1/3/7 days by self-rating; one capacity unit about 20 ayahs), pending teacher review.
+- Dev release only, with no new testers invited. Physical device checks and licensed audio remain release gates for any production release.
+
+## 0.3.4 — Device feedback and stabilization (RAFIQ-14)
+- Partial memorization (Omar test 7): after confirming part of the ward, Rafiq now says exactly what was saved and what remains, e.g. «حُفظ: الناس ١–٣. المتبقي من ورد اليوم: الناس ٤–٥.» The confirm button names the range, and both the session and home cards are titled «المتبقي من ورد اليوم». On the emulator the scheduling was already correct (4–5 was offered after saving 1–3), but the screen did not say what had been saved or what remained.
+- Progress and review (test 10): the «التقدّم» tab (new icon) opens a screen titled «التقدّم والمراجعة». Ayah learners now see how many ayahs they have memorized instead of «٠ صفحات», plus a review card with «ابدأ المراجعة». Home has a «عرض التقدّم والمراجعة» button.
+- Moving guest progress into an account (test 12):
+  - Each surah on the device is compared with the account: missing in the account (transferred with your consent), the same, already further along in the account, or **further along on the device**.
+  - The last case is never called «موجود في حسابك». It is listed by name («الناس: على الجهاز ٥ آيات، وفي الحساب ٣»).
+  - Such progress is never overwritten in the account and never discarded. It stays on the device until you choose «الاحتفاظ بتقدّم الحساب فقط».
+  - After a transfer that could not carry everything, the guest space is no longer emptied.
+  - The status is always shown in «المزيد ← الحساب», and a dismissed offer can be brought back.
+- Google sign-in (test 16): closing the account picker shows «أُلغي اختيار الحساب. لم يتغيّر شيء». The guest progress is untouched.
+- Guest progress storage:
+  - Writes are crash-safe (temporary file, backup, then replace) and recover from an interrupted write.
+  - Reads and writes are queued, so they cannot interfere.
+  - Data that exists but cannot be read, or that comes from an incompatible version, is never treated as empty or overwritten; the app reports a loading problem instead.
+  - Existing files are read unchanged.
+- Navigation (test 18): not changed yet. On the test emulator a tab switch takes 33–83 ms, and an attempted change (keeping tabs loaded) did not make it faster, so it was withdrawn. The app now logs switch times so the slowness can be measured on a real phone.
+- Not in this build: v0.4 features (background playback, reminders, offline account saving, in-app account deletion), and the new free-memorization and assessment features (design only).
+
+## 0.3.3 — Founder device feedback (RAFIQ-12)
+- Isolated audio occurrences; reject late status/error/finish callbacks, highlight only confirmed playback.
+- Clearer partial memorization and next-day revision; refresh the ward across midnight and app resume.
+- Optional extra practice after completing the ward, without changing the saved daily target.
+- Avoid repeated microphone permission requests after denial; explicit Settings recovery.
+- Keep account/guest progress, existing app identity and signing unchanged. No Android Google login claim yet.
+
+## 0.3.2 — تثبيت إضافي (development)
+- Review of ayahs: when a fully reviewed page sits between memorized ayahs of the same surah, the surah review now lists the exact ranges (e.g. «البقرة ١–٥، البقرة ١٧–٢٤») and never repeats the ayahs of that page.
+- Moving device progress into an account is now resumable and safe: if the connection drops, nothing is lost, the progress is never offered to a different account, and the next sign-in to the same account offers «إكمال النقل». If you keep practising without an account while a move is running, that new work is kept.
+- Web portal (internal): your own recordings are tested automatically in a browser; Quran recitations play only for approved test accounts until audio rights are approved. Reading, memorizing and recording stay open to everyone.
+
+## 0.3.1 — تثبيت النسخة التجريبية الأولى (development)
+- Review of ayahs and short surahs: ayahs memorized in ayah mode are now reviewed even when their page is not complete (e.g. An-Nas, or the first ayahs of a long surah), on their own spaced schedule, sharing the daily review limit, never twice (pages already tracked are reviewed as pages). Existing history is kept.
+- Moving progress into an account is now always your choice: after signing in, Rafiq shows what it would add and asks «نقل إلى حسابي» or «احتفظ به على الجهاز فقط». Nothing in the account is ever overwritten. After moving, the device's guest progress is archived so it cannot be offered to another account.
+- Safer shared devices: switching accounts or signing out never shows or saves another account's data; saving waits until the right account has loaded; recordings are kept separately for each account and for the guest.
+- After signing in, the app returns to the screen you were on.
+- Audio sources: each now has its own rights record; internal testing only until permissions are approved.
+- Not in this build (planned): background/lock-screen listening, offline downloads, offline saving with an account, reminders.
+
+## 0.3.0 — رفيقك الشخصي في الحفظ والمراجعة (development)
+- New look: original Rafiq logo, app icon and splash screen; simpler navigation (اليوم · المصحف · تقدّمي · المزيد) and plain-language wording.
+- Start without an account: reading, listening, memorizing and recording all work on the device. Create an account later to sync with the web; your local progress is moved into the account without overwriting anything.
+- Today's journey: listen → memorize → recite to yourself (text hidden) → confirm, then review. Partial progress is saved.
+- Listen to the Quran with Egyptian reciters first (Al-Husary incl. the teaching edition, Al-Minshawi, Abdul Basit, Al-Tablawi, plus Al-Afasy): ayah by ayah, repeat each ayah, repeat a passage, whole page or whole surah; the playing ayah is highlighted; clear message and retry when there is no connection.
+- Self-recitation recording fixed (the first tap after allowing the microphone now records); record, listen, re-record and delete. Recordings stay on your phone only.
+- Memorize by ayahs (e.g. 5 a day) surah by surah, with a clear move to the next surah, or by pages as before. Daily review continues as before.
+- Tajweed section prepared; lessons appear only after review by a qualified teacher.
+
+## 0.2.1 — Phase 4 review corrections (development)
+- Daily target respected: finishing a session never adds extra mandatory new pages; nothing is due before the plan's start date; far review is capped per day; partial sessions are saved and the rest of the day stays available.
+- Safe sync between phone and web: each session has an id and is saved in one transaction. Retries and double taps are not counted twice, and a stale screen is asked to reload instead of overwriting newer progress.
+- New "what I already memorized" step (initial inventory) after the first plan, also available later; those pages enter review from tomorrow, a few per day.
+- All progress and ratings are labelled self-reported (تقييم ذاتي) — not teacher-validated.
+- Quran text now renders with the bundled Amiri Quran font (SIL OFL 1.1, see Settings → About) on every device; all Uthmani marks are covered.
+- Stricter server rules for plans, study days, review intervals, page ids, ratings and session/day consistency.
+- Each tab now opens at the top (it used to keep the previous tab's scroll position).
+
+## 0.2.0 — student journey (development)
+- Sign in / create a test account, display name.
+- Memorization plan with configurable scope, direction, daily pace, study days, recent and far review (spaced or cycle). Presets: Juz Amma, Juz Tabarak, Al-Baqarah, whole Quran.
+- Today: new pages + recent and far review with self-rating (متقن / فيه تردد / نسيت); progress is saved to Firestore and syncs with the web portal.
+- Mushaf reader: verified Hafs text, 604 pages, surah list.
+- Progress map, streak, session history.
+- More → on-device security checks (each must show ✓ rejected).
+- Known limits: no teacher/circle features yet; no automated recitation assessment; Quran text and review defaults await qualified teacher review.
+
+## 0.1.0 — foundation
+- Firebase-connected shell: sign-in, profile, isolation checks, audio permission test.

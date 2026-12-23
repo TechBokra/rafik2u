@@ -1,1 +1,19 @@
-{"extends":"expo/tsconfig.base","compilerOptions":{"strict":true,"noEmit":true},"include":["**/*.ts","**/*.tsx"]}
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "paths": {
+      "@rafiq/core": ["../../packages/core/src/index.ts"],
+      "@rafiq/shared-types": ["../../packages/shared-types/src/index.ts"],
+      "@rafiq/design-tokens": ["../../packages/design-tokens/src/index.ts"],
+      "@rafiq/quran-text": ["../../packages/quran-text/src/index.ts"],
+      "@rafiq/quran-text/data": ["../../packages/quran-text/data/quran-hafs.json"],
+      "@rafiq/quran-text/pause-marks": ["../../packages/quran-text/data/pause-marks.json"],
+      "@rafiq/quran-text/mutashabihat": ["../../packages/quran-text/sources/qul-mutashabihat.json"],
+      "@rafiq/quran-text/similar": ["../../packages/quran-text/sources/qul-similar-ayah.json"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx"]
+}

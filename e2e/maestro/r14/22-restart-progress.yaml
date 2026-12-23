@@ -1,0 +1,9 @@
+# RAFIQ-14 B: progress persists after the app is closed and reopened.
+appId: com.techbokra.rafiq.dev
+---
+- stopApp
+- launchApp: { stopApp: true, permissions: { all: deny } }
+- extendedWaitUntil: { visible: { id: "nav-progress" }, timeout: 90000 }
+- tapOn: { id: "nav-progress" }
+- waitForAnimationToEnd
+- takeScreenshot: r14-07-progress-after-restart
