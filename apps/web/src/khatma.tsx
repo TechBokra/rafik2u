@@ -24,8 +24,9 @@ export function KhatmaCard({ openPage }: { openPage: (p: number) => void }) {
   return <Card title={'ورد الختمة — ' + arNum(t.percent) + '٪'}><div className="rq-stack">
     <progress max={KHATMA_PAGES} value={k.pagesRead} aria-label="تقدّم الختمة" style={{ width: '100%' }} />
     {t.done ? <p data-testid="khatma-status">أنهيت ورد اليوم. التالي: صفحة {arNum(t.from)}.</p>
-      : <p data-testid="khatma-status"><strong>اقرأ اليوم: الصفحات {arNum(t.from)}–{arNum(t.to)}{t.behindDays ? ' (فيها ورد ' + arNum(t.behindDays) + ' يوم فائت)' : ''}</strong></p>}
-    <p className="rq-small">تنتهي الختمة يوم {t.lastDay}.</p>
+      : <p data-testid="khatma-status"><strong>اقرأ اليوم: الصفحات {arNum(t.from)}–{arNum(t.to)}</strong></p>}
+    {!t.done && <p className="rq-small" data-testid="khatma-prayers">{t.perPrayer.map((r, i) => r[0] ? ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'][i] + ': ' + arNum(r[0]) + (r[1] > r[0] ? '–' + arNum(r[1]) : '') : null).filter(Boolean).join(' · ')}</p>}
+    <p className="rq-small">تنتهي الختمة يوم {t.lastDay} (باقي {arNum(t.daysLeft)} يومًا). التأخير يتوزع على الأيام الباقية.</p>
     {!t.done && <div className="rq-row">
       <button className="rq-btn" data-testid="khatma-open" onClick={() => openPage(t.from)}>افتح في المصحف</button>
       {st.canListen && <button className="rq-btn" onClick={() => { const { first, last } = bounds(); p.play(passagePlaylist(reciterById(st.prefs.reciterId), { surah: first.surah, ayah: first.ayah }, { surah: last.surah, ayah: last.ayah }), 'ورد الختمة ' + t.from + '-' + t.to); }}>▶ استمع للورد</button>}

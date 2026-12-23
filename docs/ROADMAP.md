@@ -41,11 +41,11 @@ This plan includes the Mahyay team's lessons (`claude/` project doc, 23 Dec).
      - re-checking the font and the written-quiz tests against the new encoding (sukun forms, U+06DF/06E3/06EA/06EB);
      - Aṣ-Ṣāffāt 130 counts as two words in Tanzil.
 ### B. Memorization value
-4. **Mutashabihat and similar ayahs** (QUL, CC BY 4.0, vendored).
+4. **Mutashabihat and similar ayahs** (QUL, CC BY 4.0, vendored). *Self-recitation card done in 0.7; review notes and quiz distractors next.*
    - Shown in self-recitation only after the text is revealed.
    - A "beware of confusing it with…" note in long-range review.
    - Hard distractors in «من أي سورة؟».
-5. **Khatma formula:**
+5. **Khatma formula — done in 0.7:**
    - daily portion = remaining pages ÷ remaining days, rounded up (spreads any delay);
    - pages read today do not shrink today's target;
    - consecutive khatmas wrap after page 604;

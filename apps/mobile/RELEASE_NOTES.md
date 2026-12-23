@@ -10,7 +10,7 @@ Synthetic test data only — not for real students.
 - «من أي سورة؟»: listen to the ayah from the chosen reciter, or type the surah name (tolerant spelling) instead of choosing.
 - Progress tab: summary memoized; the page map shows the first 60 pages with «عرض كل الصفحات» (a whole-Quran plan drew 604 tiles each visit).
 - «عن رفيق»: dedication requested by Omar.
-- Khatma (Today): choose 7/10/15/30/60 days; a daily page portion that catches up on missed days, open it in the Mushaf, listen to it, mark it read. Local per account/guest (Android file, web browser storage).
+- Khatma (Today): choose 7/10/15/30/60 days; today's portion = pages left ÷ days left (rounded up), so a missed day spreads over the remaining days; reading today never shrinks today's portion; the rest of the portion is split over the five prayers; open it in the Mushaf, listen to it, mark it read. Local per account/guest (Android file, web browser storage).
 - Linking memorization and testing: ayahs missed in any exam (including «اختبرني الآن» after memorizing) are listed on Today with «اختبرني فيها الآن» until answered correctly.
 - Quran text now from Tanzil (Uthmani 1.1, verbatim, CC BY 3.0) instead of a deprecated QuranEnc repackaging; page index from the King Fahd Complex 1421H print (QUL layout, CC BY 4.0) — 25 pages had different boundaries. Pause marks are not in this edition.
 - «انتبه للمتشابهات»: after revealing the text in self-recitation, repeated phrases and where else they occur, plus look-alike ayahs (QUL, CC BY 4.0).
