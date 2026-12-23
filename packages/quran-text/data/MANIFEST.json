@@ -1,7 +1,7 @@
 {
   "file": "quran-hafs.json",
-  "sha256": "bdb90db0e8c46d43c6f39641cb6b84a06ee18bf52f2bd37bc9a51ed2674d8d0a",
-  "bytes": 1360288,
+  "sha256": "65a22b659b80d1f6e9beddc1115bcb5a3fdd7edcce6fda2337fbac6bad9965ac",
+  "bytes": 1360565,
   "ayahs": 6236,
   "surahs": 114,
   "pages": 604,
@@ -16,6 +16,12 @@
       "package": "quran-meta@7.1.0",
       "integrity": "sha512-FW/lZsGvB3wgj/k1IMj+ALkTcvYQpHu0lNqZxhj9ICdmPQijGXWKAe33+tk16o83DD2DTfylluXY6jlBNZz4ng==",
       "license": "MIT"
+    },
+    "pages": {
+      "file": "sources/qul-madani-lines-1421.tsv",
+      "sha256": "2e990f9a7b189b9b734157377cac9d0be5b7516c705b49134633fc898a44b993",
+      "origin": "Digital Khatt (KFGQPC V2 1421H print) layout, QUL / Tarteel, https://qul.tarteel.ai",
+      "license": "CC BY 4.0"
     }
   },
   "generatedBy": "scripts/build-data.mjs"
