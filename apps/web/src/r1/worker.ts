@@ -20,7 +20,8 @@ self.onmessage = async (e: MessageEvent) => {
     } else if (m.type === 'run') {
       if (!asr) throw new Error('model not loaded');
       const t0 = performance.now();
-      const out = await asr(m.audio, { task: 'transcribe', language: 'arabic' });
+      // No task/language: this fine-tune's generation config is Arabic-only and transformers.js rejects both options.
+      const out = await asr(m.audio, {});
       const text = Array.isArray(out) ? out.map(o => o.text).join(' ') : out.text;
       postMessage({ type: 'result', id: m.id, text, ms: Math.round(performance.now() - t0), seconds: m.audio.length / 16000 });
     }

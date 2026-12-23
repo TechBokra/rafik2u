@@ -12,7 +12,11 @@ import { useStore } from '../store';
 import { usePlayer } from '../media';
 
 const DEFAULT_MODEL = 'aaqibhabib/whisper-base-ar-quran-onnx';
-const RATE = 16000, SEGMENT_MAX_S = 25, TICK_MS = 2500;
+const RATE = 16000, SEGMENT_MAX_S = 25, SEGMENT_MIN_S = 3, PAUSE_MS = 600, SILENCE_RMS = 0.012;
+// Measured 23 Dec 2026 (desktop Chrome, WASM, single thread): one call takes ~9 s whatever the length, because
+// whisper always pads to a 30 s window. So we do not re-recognize a growing buffer; we cut at the reciter's
+// pauses (normally between ayat) and recognize each finished piece once, in order.
+const SAMPLE_FOLDER = 'muhammad-minshawi/r1';   // Minshawi murattal (MP3Quran), for measurement only
 const lexical = (w: string) => /[\u0621-\u063A\u0641-\u064A\u0671]/.test(w);
 
 /** Expected words of the passage, with the ayah each word belongs to (basmala counted as ayah 0). */
@@ -51,23 +55,23 @@ export function R1Lab() {
   const [quran, setQuran] = useState(false);
   useEffect(() => { void ensureQuran().then(() => setQuran(true)); }, []);
   const [surah, setSurah] = useState(112), [from, setFrom] = useState(1), [to, setTo] = useState(4);
-  const [model, setModel] = useState(DEFAULT_MODEL), [gpu, setGpu] = useState(false), [gpuOk, setGpuOk] = useState(false);
+  const [model, setModel] = useState(DEFAULT_MODEL), [queued, setQueued] = useState(0);
   const [phase, setPhase] = useState<'idle' | 'loading' | 'ready' | 'listening' | 'finishing' | 'done'>('idle');
   const [progress, setProgress] = useState(''), [err, setErr] = useState<string | null>(null), [loadMs, setLoadMs] = useState<number | null>(null);
   const [heard, setHeard] = useState(''), [stats, setStats] = useState<Stat[]>([]), [recUrl, setRecUrl] = useState<string | null>(null);
   const worker = useRef<Worker | null>(null), pending = useRef(new Map<number, (t: string) => void>()), nextId = useRef(1);
-  const committed = useRef<string[]>([]), segment = useRef<Float32Array[]>([]), all = useRef<Float32Array[]>([]), busy = useRef(false);
-  const audio = useRef<{ ctx: AudioContext; stream: MediaStream } | null>(null), tick = useRef<number | null>(null);
+  const committed = useRef<string[]>([]), segment = useRef<Float32Array[]>([]), segLen = useRef(0), silent = useRef(0), all = useRef<Float32Array[]>([]);
+  const queue = useRef<Float32Array[]>([]), pumping = useRef(false);
+  const audio = useRef<{ ctx: AudioContext; stream: MediaStream } | null>(null);
 
   useEffect(() => {
-    const nav = navigator as Navigator & { gpu?: { requestAdapter(): Promise<{ features: Set<string> } | null> } };
-    void nav.gpu?.requestAdapter().then(a => setGpuOk(!!a?.features.has('shader-f16'))).catch(() => undefined);
     return () => { worker.current?.terminate(); stopAudio(); };
   }, []);
 
   const passage = useMemo(() => quran ? passageWords(surah, from, Math.max(from, to)) : { words: [], ayahOf: [] }, [quran, surah, from, to]);
   const tracked: TrackedWord[] = useMemo(() => trackRecitation(passage.words, heard), [passage, heard]);
-  const board = useMemo(() => recitationBoard(tracked), [tracked]);
+  // The basmala before a surah is customary, not part of the surah: leaving it out is not listed on the board.
+  const board = useMemo(() => { const b = recitationBoard(tracked); return { ...b, skipped: b.skipped.filter(x => passage.ayahOf[x.index] !== 0) }; }, [tracked, passage]);
 
   const run = (samples: Float32Array) => new Promise<string>((resolve, reject) => {
     const id = nextId.current++; pending.current.set(id, resolve);
@@ -84,26 +88,39 @@ export function R1Lab() {
       if (m.type === 'progress' && m.p?.status === 'progress' && m.p.file) setProgress(`${m.p.file}: ${Math.round(m.p.progress ?? 0)}%`);
       else if (m.type === 'ready') { setLoadMs(m.ms); setPhase('ready'); setProgress(''); }
       else if (m.type === 'result') { setStats(s => [...s, { ms: m.ms, seconds: m.seconds }]); pending.current.get(m.id)?.(m.text); pending.current.delete(m.id); }
-      else if (m.type === 'error') { setErr(m.message); if (m.id) pending.current.delete(m.id); else setPhase('idle'); busy.current = false; }
+      else if (m.type === 'error') { setErr(m.message); if (m.id) { pending.current.get(m.id)?.(''); pending.current.delete(m.id); } else setPhase('idle'); }
     };
-    w.postMessage({ type: 'load', model: model.trim(), device: gpu ? 'webgpu' : 'wasm', dtype: gpu ? 'fp16' : 'q8' });
+    w.postMessage({ type: 'load', model: model.trim(), device: 'wasm', dtype: 'q8' });
   };
 
-  const recognizeCurrent = async (final: boolean) => {
-    if (busy.current && !final) return;
-    busy.current = true;
+  /** Recognize finished pieces one at a time, in order. */
+  const pump = async () => {
+    if (pumping.current) return;
+    pumping.current = true;
     try {
-      const samples = concat(segment.current);
-      if (samples.length < RATE * 0.8) { if (final) setHeard(joinSegments(committed.current, '')); return; }
-      const text = await run(samples);
-      if (final || samples.length >= RATE * SEGMENT_MAX_S) { committed.current.push(text); segment.current = []; setHeard(joinSegments(committed.current, '')); }
-      else setHeard(joinSegments(committed.current, text));
-    } catch (e) { setErr(String((e as Error).message)); }
-    finally { busy.current = false; }
+      while (queue.current.length) {
+        const piece = queue.current[0];
+        const text = await run(piece).catch(e => { setErr(String((e as Error).message)); return ''; });
+        queue.current.shift(); setQueued(queue.current.length);
+        committed.current.push(text); setHeard(joinSegments(committed.current, ''));
+      }
+    } finally { pumping.current = false; }
+  };
+  const closeSegment = () => {
+    const piece = concat(segment.current); segment.current = []; segLen.current = 0; silent.current = 0;
+    const rms = Math.sqrt(piece.reduce((s, x) => s + x * x, 0) / Math.max(1, piece.length));
+    if (piece.length < RATE * 0.5 || rms < SILENCE_RMS) return;   // nothing but silence
+    queue.current.push(piece); setQueued(queue.current.length); void pump();
+  };
+  const onSamples = (s: Float32Array) => {
+    segment.current.push(s); all.current.push(s); segLen.current += s.length;
+    const rms = Math.sqrt(s.reduce((a, x) => a + x * x, 0) / Math.max(1, s.length));
+    silent.current = rms < SILENCE_RMS ? silent.current + s.length : 0;
+    if ((segLen.current >= RATE * SEGMENT_MIN_S && silent.current >= RATE * PAUSE_MS / 1000) || segLen.current >= RATE * SEGMENT_MAX_S) closeSegment();
   };
 
   const start = async () => {
-    setErr(null); setHeard(''); setStats([]); committed.current = []; segment.current = []; all.current = [];
+    setErr(null); setHeard(''); setStats([]); committed.current = []; segment.current = []; segLen.current = 0; silent.current = 0; all.current = []; queue.current = []; setQueued(0);
     if (recUrl) { URL.revokeObjectURL(recUrl); setRecUrl(null); }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
@@ -111,30 +128,45 @@ export function R1Lab() {
       const url = URL.createObjectURL(new Blob([CAPTURE], { type: 'text/javascript' }));
       await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
       const node = new AudioWorkletNode(ctx, 'r1-capture');
-      node.port.onmessage = (e: MessageEvent<Float32Array>) => { const s = resample(e.data, ctx.sampleRate); segment.current.push(s); all.current.push(s); };
+      node.port.onmessage = (e: MessageEvent<Float32Array>) => onSamples(resample(e.data, ctx.sampleRate));
       ctx.createMediaStreamSource(stream).connect(node);
       audio.current = { ctx, stream };
-      tick.current = window.setInterval(() => void recognizeCurrent(false), TICK_MS);
       setPhase('listening');
     } catch (e) { setErr('تعذّر فتح الميكروفون: ' + String((e as Error).message)); }
   };
   function stopAudio() {
-    if (tick.current) { clearInterval(tick.current); tick.current = null; }
     audio.current?.stream.getTracks().forEach(t => t.stop()); void audio.current?.ctx.close(); audio.current = null;
   }
   const stop = async () => {
     stopAudio(); setPhase('finishing');
-    while (busy.current) await new Promise(r => setTimeout(r, 100));
-    await recognizeCurrent(true);
+    closeSegment();
+    while (queue.current.length || pumping.current) await new Promise(r => setTimeout(r, 200));
     setRecUrl(URL.createObjectURL(wav(concat(all.current))));
     setPhase('done');
+  };
+
+  /** Measurement without a microphone: stream a sheikh's surah recording (MP3Quran) through the same pipeline. */
+  const sample = async () => {
+    setErr(null); setHeard(''); setStats([]); committed.current = []; segment.current = []; segLen.current = 0; silent.current = 0; all.current = []; queue.current = []; setQueued(0);
+    if (recUrl) { URL.revokeObjectURL(recUrl); setRecUrl(null); }
+    setPhase('finishing');
+    try {
+      const buf = await (await fetch(`https://cdn.mp3quran.net/audio/${SAMPLE_FOLDER}/${String(surah).padStart(3, '0')}.mp3`)).arrayBuffer();
+      const tmp = new AudioContext(); const dec = await tmp.decodeAudioData(buf); void tmp.close();
+      const off = new OfflineAudioContext(1, Math.ceil(dec.duration * RATE), RATE); const src = off.createBufferSource(); src.buffer = dec; src.connect(off.destination); src.start();
+      const pcm = (await off.startRendering()).getChannelData(0);
+      for (let i = 0; i < pcm.length; i += 1600) onSamples(pcm.slice(i, i + 1600));   // 100 ms frames, as from the mic
+      closeSegment();
+      while (queue.current.length || pumping.current) await new Promise(r => setTimeout(r, 200));
+      setPhase('done');
+    } catch (e) { setErr('تعذّر تحميل التلاوة: ' + String((e as Error).message)); setPhase('ready'); }
   };
 
   const report = () => {
     const mem = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
     const data = {
       kind: 'rafiq-r1-measurement', note: 'No audio is included. Marks are recognizer differences, not verdicts.',
-      when: new Date().toISOString(), userAgent: navigator.userAgent, model, device: gpu ? 'webgpu/fp16' : 'wasm/q8', loadMs,
+      when: new Date().toISOString(), userAgent: navigator.userAgent, model, device: 'wasm/q8', loadMs,
       passage: { surah, from, to }, recognized: heard, board, inferences: stats, jsHeapBytes: mem ?? null,
     };
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
@@ -154,13 +186,15 @@ export function R1Lab() {
         <label>إلى آية<input type="number" min={from} max={Math.min(maxAyah, from + 19)} value={to} disabled={phase === 'listening'} onChange={e => setTo(Math.max(from, Math.min(maxAyah, from + 19, +e.target.value || from)))} /></label>
         <details><summary>إعدادات النموذج</summary>
           <label>النموذج<input value={model} onChange={e => setModel(e.target.value)} dir="ltr" /></label>
-          <label><input type="checkbox" checked={gpu} disabled={!gpuOk} onChange={e => setGpu(e.target.checked)} /> WebGPU (fp16){gpuOk ? '' : ' — غير متاح على هذا الجهاز'}</label>
+          <p className="rq-small">WebGPU غير مفعّل: نسخ النموذج المتاحة فشلت عليه في التجربة (٢٣ ديسمبر).</p>
         </details>
         {phase === 'idle' && <button className="rq-btn" data-testid="r1-load" onClick={load}>تحميل النموذج</button>}
         {phase === 'loading' && <p className="rq-muted" data-testid="r1-loading">جارٍ تحميل النموذج… {progress}</p>}
-        {(phase === 'ready' || phase === 'done') && <button className="rq-btn" data-testid="r1-start" onClick={() => void start()}>ابدأ التسميع</button>}
+        {(phase === 'ready' || phase === 'done') && <><button className="rq-btn" data-testid="r1-start" onClick={() => void start()}>ابدأ التسميع</button>
+          <button className="rq-btn rq-btn--ghost" data-testid="r1-sample" onClick={() => void sample()}>قياس على تلاوة المنشاوي للسورة كاملة (بدون ميكروفون)</button></>}
         {phase === 'listening' && <button className="rq-btn" data-testid="r1-stop" onClick={() => void stop()}>أنهيت التسميع</button>}
-        {phase === 'finishing' && <p className="rq-muted">جارٍ إنهاء التعرّف…</p>}
+        {phase === 'listening' && <p className="rq-small" data-testid="r1-queue">تظهر الكلمات بعد كل وقفة (عادة نهاية الآية)، بتأخير بضع ثوانٍ.{queued > 0 ? ` في الانتظار: ${arNum(queued)}` : ''}</p>}
+        {phase === 'finishing' && <p className="rq-muted">جارٍ إنهاء التعرّف…{queued > 0 ? ` (${arNum(queued)} متبقٍ)` : ''}</p>}
         {err && <p className="rq-error" role="alert">{err}</p>}
       </div>
     </Card>
