@@ -67,6 +67,8 @@ for (const a of data.ayahs) {
   for (const ch of d) used.add(ch.codePointAt(0));
 }
 for (const s of data.surahs) for (const ch of s.name) used.add(ch.codePointAt(0));
+// Pause marks (shown in the Mushaf from data/pause-marks.json) must render too.
+for (const e of JSON.parse(readFileSync(here('../data/pause-marks.json'), 'utf8')).ayahs) for (const ch of e.replace(/[0-9,]/g, '')) used.add(ch.codePointAt(0));
 used.delete(0x20);
 const missing = [...used].filter(c => !glyphs.has(c)).map(c => 'U+' + c.toString(16).toUpperCase().padStart(4, '0'));
 if (missing.length) fail(`font lacks glyphs for: ${missing.join(', ')}`);

@@ -11,6 +11,7 @@ const shared = {
   '@rafiq/design-tokens': path.join(root, 'packages/design-tokens/src/index.ts'),
   '@rafiq/quran-text': path.join(root, 'packages/quran-text/src/index.ts'),
   '@rafiq/quran-text/data': path.join(root, 'packages/quran-text/data/quran-hafs.json'),
+  '@rafiq/quran-text/pause-marks': path.join(root, 'packages/quran-text/data/pause-marks.json'),
   '@rafiq/quran-text/mutashabihat': path.join(root, 'packages/quran-text/sources/qul-mutashabihat.json'),
   '@rafiq/quran-text/similar': path.join(root, 'packages/quran-text/sources/qul-similar-ayah.json'),
 };

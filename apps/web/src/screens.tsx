@@ -8,7 +8,7 @@ import {
   learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
   validatePlan, WEEKDAYS_AR, type AyahSegment, type MemorizationPlan, type Rating, type SessionInput,
 } from '@rafiq/core';
-import { firstPageOfSurah, getAyah, getPage, juzOfAyahId, pageLabel, pagesCoveredBySurahs, surahs, toDisplayText, TOTAL_PAGES } from '@rafiq/quran-text';
+import { firstPageOfSurah, withPauseMarks, getAyah, getPage, juzOfAyahId, pageLabel, pagesCoveredBySurahs, surahs, toDisplayText, TOTAL_PAGES } from '@rafiq/quran-text';
 import { arNum, Card } from '@rafiq/web-shared';
 import { errorAr, useStore } from './store';
 import { usePlayer, WebRecorder } from './media';
@@ -33,7 +33,7 @@ export function Passage({ surah, from, to, hidden, onAyah, hideLevel = 0 }: { su
   return <div className="rq-passage" lang="ar">
     {from === 1 && surah !== 1 && surah !== 9 && <div className="rq-passage__basmala">{toDisplayText(getAyah(1, 1).text)}</div>}
     {items.map(a => <span key={a} className={`ayah${on && on.kind === 'ayah' && on.surah === surah && on.ayah === a ? ' on' : ''}`} onClick={onAyah ? () => onAyah(a) : undefined} role={onAyah?'button':undefined} tabIndex={onAyah?0:undefined} aria-label={onAyah?'اختيار الآية '+arNum(a):undefined} onKeyDown={onAyah?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onAyah(a);}}:undefined} style={onAyah?{cursor:'pointer'}:undefined}>
-      {hideLevel > 0 ? maskAyahWords(getAyah(surah, a).text, hideLevel).map(w => w.hidden ? '﹏﹏' : toDisplayText(w.text)).join(' ') : toDisplayText(getAyah(surah, a).text)}<span className="no">﴿{arNum(a)}﴾</span>
+      {hideLevel > 0 ? maskAyahWords(getAyah(surah, a).text, hideLevel).map(w => w.hidden ? '﹏﹏' : toDisplayText(w.text)).join(' ') : toDisplayText(withPauseMarks(getAyah(surah, a)))}<span className="no">﴿{arNum(a)}﴾</span>
     </span>)}
   </div>;
 }

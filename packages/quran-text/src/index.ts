@@ -118,3 +118,25 @@ const DISPLAY_MAP: Record<string, string> = { '\u0657': '\u08F0', '\u065E': '\u0
 export function toDisplayText(text: string): string {
   return text.replace(/[\u0656\u0657\u065E]/g, c => DISPLAY_MAP[c]);
 }
+
+/**
+ * Pause marks (waqf signs ۖ ۗ ۘ ۙ ۚ ۛ ۜ) from Tanzil's "with pause marks" edition of the same release,
+ * kept apart from the canonical text (data/pause-marks.json, verified by scripts/build-data.mjs).
+ * For DISPLAY only: comparison, search and checksums always use the canonical text without them.
+ */
+export interface PauseMarksData { format: string; ayahs: string[] }
+let PM: string[] | null = null;
+export function loadPauseMarks(data: PauseMarksData): void {
+  if (data.format !== 'rafiq-pause-marks/1' || data.ayahs.length !== TOTAL_AYAHS) throw new Error('Unexpected pause-marks format');
+  PM = data.ayahs;
+}
+export const hasPauseMarks = () => PM !== null;
+/** The ayah's canonical text with its pause marks inserted after their words (unchanged if marks are not loaded). */
+export function withPauseMarks(ref: AyahRef): string {
+  const e = PM?.[ref.id - 1];
+  if (!e) return ref.text;
+  const words = ref.text.split(' '), after = new Map<number, string>();
+  // Two marks after one word stay two tokens, as in the source line (e.g. «ۜ ۗ»).
+  for (const m of e.split(',')) { const k = parseInt(m, 10), mark = m.slice(String(k).length); after.set(k, after.has(k) ? `${after.get(k)} ${mark}` : mark); }
+  return words.map((w, i) => after.has(i + 1) ? `${w} ${after.get(i + 1)}` : w).join(' ');
+}

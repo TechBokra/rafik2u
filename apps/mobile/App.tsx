@@ -4,7 +4,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { configureAudioRelease, localToday, type SurahAyahRange } from '@rafiq/core';
-import { loadQuran, type QuranData } from '@rafiq/quran-text';
+import { loadPauseMarks, loadQuran, type PauseMarksData, type QuranData } from '@rafiq/quran-text';
+import pauseMarks from '@rafiq/quran-text/pause-marks';
 import quranData from '@rafiq/quran-text/data';
 import { colors } from './src/theme';
 import { StoreProvider, useStore } from './src/store';
@@ -21,6 +22,7 @@ import { Onboarding } from './src/screens/goal';
 import { Loading, Notice } from './src/ui';
 
 loadQuran(quranData as unknown as QuranData);
+loadPauseMarks(pauseMarks as unknown as PauseMarksData);
 // Release channel: 'production' only for a store release; it refuses audio sources without approved rights.
 configureAudioRelease(process.env.EXPO_PUBLIC_RAFIQ_RELEASE === 'production' ? 'production' : 'internal');
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);

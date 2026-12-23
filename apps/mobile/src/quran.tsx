@@ -1,7 +1,7 @@
 import React from 'react';
 import { maskAyahWords } from '@rafiq/core';
 import { Text, View } from 'react-native';
-import { getAyah, surahs, toDisplayText } from '@rafiq/quran-text';
+import { getAyah, surahs, toDisplayText, withPauseMarks } from '@rafiq/quran-text';
 import { colors } from './theme';
 import { arNum } from './ui';
 
@@ -28,7 +28,7 @@ export function Passage({ surah, from, to, playing, hidden, size = 26, onAyahPre
         {items.map(x => {
           const on = playing && playing.kind !== 'basmala' && playing.surah === surah && playing.ayah === x.ayah;
           return <Text key={x.ayah} onPress={onAyahPress ? () => onAyahPress(x.ayah) : undefined} style={on ? { backgroundColor: '#F6EBCF', color: colors.green } : undefined}>
-            {hideLevel > 0 ? maskAyahWords(x.text, hideLevel).map(w => w.hidden ? '﹏﹏' : toDisplayText(w.text)).join(' ') : toDisplayText(x.text)}<Text style={{ color: colors.goldDeep, fontSize: size * 0.62, fontFamily: undefined }}> ﴿{arNum(x.ayah)}﴾ </Text>
+            {hideLevel > 0 ? maskAyahWords(x.text, hideLevel).map(w => w.hidden ? '﹏﹏' : toDisplayText(w.text)).join(' ') : toDisplayText(withPauseMarks(getAyah(surah, x.ayah)))}<Text style={{ color: colors.goldDeep, fontSize: size * 0.62, fontFamily: undefined }}> ﴿{arNum(x.ayah)}﴾ </Text>
           </Text>;
         })}
       </Text>}
