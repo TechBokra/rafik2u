@@ -155,6 +155,8 @@ try {
   await q.getByTestId('khatma-status').filter({hasText:'أنهيت ورد اليوم'}).waitFor();
   await q.reload({waitUntil:'networkidle'});
   // After a reload the app may already show Today (its tab button is then the current one); only switch if needed.
+  // Wait until the app has rendered either Today's khatma card or the tabs (the Quran data loads lazily after reload).
+  await q.locator('[data-testid="khatma-status"], nav.rq-tabs').first().waitFor({timeout:60000});
   if(!(await q.getByTestId('khatma-status').count()))await q.getByRole('button',{name:'اليوم',exact:true}).click({timeout:60000});
   await q.getByTestId('khatma-status').filter({hasText:'التالي: صفحة ٢٢'}).waitFor();
   // The exam above has one random question; when it was answered wrongly the ayah is listed on Today.
