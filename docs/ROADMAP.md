@@ -81,3 +81,5 @@ Teachers, circles and guardians (archived concept, PR #5); messaging/social feat
 - Wording and tone of the home screen and onboarding (Egyptian vs neutral Arabic).
 
 **23 Dec 2026 (batch 3, continued):** R1 browser lab built at `#r1` (research only, not measured yet). Play preparation drafted in `docs/PLAY-PREP.md` (permissions, foreground-service text, data-safety draft, SHA-1 steps); the owner items there are still open.
+
+**23 Dec 2026 (afternoon):** 0.7.0 tester round sent to Omar and Abdelrahman (web R1 lab + Android preview build; replies expected 24–25 Dec). Pause marks added from Tanzil's marks edition of the same release (display only; `docs/CONTENT-LICENSES.md`). Store builds no longer include the development client. Open: an intermittent browser-test failure after the khatma reload (the test now prints what the page shows when it happens).
