@@ -39,7 +39,8 @@ module.exports = () => {
     },
     ios: { bundleIdentifier: pkg },
     plugins: [
-      'expo-dev-client',
+      // Development tool: never in a store (production) build.
+      ...(process.env.EXPO_PUBLIC_RAFIQ_RELEASE === 'production' ? [] : ['expo-dev-client']),
       ['expo-audio', { microphonePermission: 'يستخدم رفيق الميكروفون لتسجيل تلاوتك عند ضغطك زر التسجيل فقط. التسجيلات تبقى على جهازك ولا تُرفع.', enableBackgroundRecording: false, enableBackgroundPlayback: true }],
       // 0.6 local reminders only (no push / FCM).
       ['expo-notifications', { color: '#164638' }],

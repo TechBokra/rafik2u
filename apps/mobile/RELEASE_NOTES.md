@@ -4,6 +4,7 @@ Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
 ## 0.7.1 (in progress)
+- Store builds (`EXPO_PUBLIC_RAFIQ_RELEASE=production`) no longer include the development client.
 - Pause marks (علامات الوقف ۖ ۗ ۚ ۛ …) in the Mushaf and passage display, from Tanzil's marks edition of the same release. Display only: hidden recitation, quiz correction and checksums use the canonical text without them.
 
 ## 0.7.0 — tester round (23 Dec 2026)

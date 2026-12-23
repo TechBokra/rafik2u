@@ -17,7 +17,7 @@ From `apps/mobile/app.config.js` and the plugins it loads (expo-audio 56, expo-n
 
 Not requested: background recording (`enableBackgroundRecording: false`), location, contacts, camera, exact alarms.
 
-**Before a store build:** remove `expo-dev-client` from the plugin list for the production profile (it is a development tool).
+`expo-dev-client` (a development tool) is left out when `EXPO_PUBLIC_RAFIQ_RELEASE=production` (done 23 Dec 2026). Internal builds keep it.
 
 ## 2. Foreground service declaration (Play Console → App content → Foreground service permissions)
 
