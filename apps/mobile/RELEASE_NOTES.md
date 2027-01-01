@@ -4,6 +4,13 @@ Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
 ## 0.7.1 (in progress)
+- From Omar's 0.7.0 review (batch A):
+  - Home: the hadith «خيركم من تعلّم القرآن وعلّمه» (Bukhari 5027) at the top, then one button per page of the app.
+  - Exam result as a percentage, with the number of wrong questions and which ones.
+  - The Tajweed section is removed.
+  - Quizzes no longer show the surah name or ayah numbers while a question is open; they appear with the answer. «من أي سورة؟» uses up to three look-alike surahs.
+  - End of a new-memorization segment: a required question «هل أتممت حفظك أم تبقّى لديك بعض الآيات؟». Ayahs left are typed (e.g. ٣-٥) and are not recorded, so the next portion starts with them, then continues to the next surah in the chosen direction.
+  - First launch: the customization questions come first, with a small «تخطٍّ». More → «تخصيص رحلة جديدة» repeats the same questions and ends with «هل أنت واثق من تغيير طريقة الحفظ؟». What was memorized before is kept.
 - Store builds (`EXPO_PUBLIC_RAFIQ_RELEASE=production`) no longer include the development client.
 - Pause marks (علامات الوقف ۖ ۗ ۚ ۛ …) in the Mushaf and passage display, from Tanzil's marks edition of the same release. Display only: hidden recitation, quiz correction and checksums use the canonical text without them.
 

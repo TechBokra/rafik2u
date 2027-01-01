@@ -15,7 +15,8 @@ appId: com.techbokra.rafiq.dev
 - tapOn: { id: "coverage-save" }
 - extendedWaitUntil: { visible: { text: "تم حفظ.*آية.*" }, timeout: 30000 }
 - tapOn: { id: "nav-today" }
-- extendedWaitUntil: { visible: { id: "ward-activate" }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: "home-hadith" }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: "ward-activate" }, timeout: 30000 }
 - tapOn: { id: "ward-activate" }
 - scrollUntilVisible: { element: { id: "ward-start-review" }, timeout: 30000 }
 - tapOn: { id: "ward-start-review" }

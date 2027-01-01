@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { doc, getDoc, setDoc } from '@react-native-firebase/firestore';
-import { AUDIO_HOST_CREDIT, APP_DEDICATION_AR, CONTENT_SOURCES_AR, DEFAULT_REMINDER, type ReminderPrefs, learnerVisibleLessons, reciterById, TAJWEED_LESSONS } from '@rafiq/core';
+import { AUDIO_HOST_CREDIT, APP_DEDICATION_AR, CONTENT_SOURCES_AR, DEFAULT_REMINDER, type ReminderPrefs, reciterById } from '@rafiq/core';
 import { sourcesInfo } from '@rafiq/quran-text';
 import { useAudioPlayer } from 'expo-audio';
 import { colors } from '../theme';
@@ -10,14 +10,14 @@ import { authErrorAr, googleEnabled, useStore } from '../store';
 import { deleteAllRecordings, deleteRecording, listRecordings, type RecordingInfo } from '../recorder';
 import { surahName } from '../quran';
 import { arNum, Back, Body, Btn, Card, Field, Muted, Notice, Pill, Row, Title, Toggle } from '../ui';
-import { GoalEditor, InventoryScreen, ReciterList } from './goal';
+import { GoalEditor, InventoryScreen, Onboarding, ReciterList } from './goal';
 import { CoverageScreen } from './coverage';
 import { requestReminderPermission, scheduleTestReminder } from '../reminders';
 
 /** Research track R1 runs in the browser (on-device recognition); internal builds link to it. */
 const R1_LAB_URL = 'https://rafiq-dev-techbokra.web.app/#r1';
 
-export type Sub = null | 'listening' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'account' | 'recordings' | 'tajweed' | 'about' | 'testers';
+export type Sub = null | 'listening' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'account' | 'recordings' | 'journey' | 'about' | 'testers';
 
 /** The open sub-screen is kept by the Shell, so a reload (e.g. after signing in) returns to the same place. */
 export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s: Sub) => void; scrollToTop?: () => void }) {
@@ -30,7 +30,7 @@ export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s:
   if (sub === 'reciter') return <><Back onPress={back} /><Card title="القارئ"><ReciterList /></Card></>;
   if (sub === 'account') return <AccountScreen back={back} />;
   if (sub === 'recordings') return <RecordingsScreen back={back} />;
-  if (sub === 'tajweed') return <TajweedScreen back={back} />;
+  if (sub === 'journey') return <Onboarding renew done={back} />;
   if (sub === 'about') return <AboutScreen back={back} />;
   if (sub === 'testers') return <TesterTools back={back} />;
   const r = reciterById(st.prefs.reciterId);
@@ -42,11 +42,11 @@ export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s:
     {item('account', st.account.kind === 'account' ? 'حسابي والمزامنة' : 'احفظ تقدّمك في حساب', st.account.kind === 'account' ? (st.account.email ?? '') : 'اختياري — للمزامنة مع الويب وعدم فقدان التقدّم')}
     {item('reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`)}
     {item('listening', 'التذكير اليومي والاستماع', st.prefs.reminder?.enabled ? 'التذكير مفعّل' : 'تذكير بالورد، والتلاوة مع قفل الشاشة')}
+    {item('journey', 'تخصيص رحلة جديدة', 'ابدأ مسار حفظ جديدًا من البداية، ويبقى ما حفظته')}
     {item('goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ')}
     {item('inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك')}
     {st.snap?.plan && !st.snap.exactLedger && item('legacy-inventory', 'محفوظ الصفحات (سابقًا)', 'إضافة صفحات إلى المراجعة وفق الخطة الحالية')}
     {item('recordings', 'تسجيلاتي', 'على هذا الجهاز فقط')}
-    {item('tajweed', 'التجويد', 'دروس مبسّطة — قريبًا بعد مراجعة المعلمين')}
     {item('about', 'عن رفيق', 'المصادر والحقوق والخصوصية')}
     {process.env.EXPO_PUBLIC_RAFIQ_RELEASE !== 'production' && <Pressable testID="more-r1" accessibilityRole="link" onPress={() => void Linking.openURL(R1_LAB_URL)}
       style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: colors.line, gap: 2 }}>
@@ -119,21 +119,6 @@ function labelOf(tag: string) {
   if (m) return `سورة ${surahName(Number(m[1]))} — الآيات ${arNum(m[2])}–${arNum(m[3])}`;
   const p = tag.match(/^p(\d+)$/);
   return p ? `صفحة ${arNum(p[1])}` : tag;
-}
-
-// ─────────────── Tajweed (locked until reviewed) ───────────────
-function TajweedScreen({ back }: { back: () => void }) {
-  const visible = learnerVisibleLessons();
-  return <><Back onPress={back} />
-    <Card title="التجويد">
-      {visible.length === 0 ? <>
-        <Notice>دروس التجويد قيد المراجعة من معلم مؤهل، وستُتاح هنا بعد اعتمادها. لا نعرض محتوى تعليميًا غير مراجَع.</Notice>
-        {TAJWEED_LESSONS.map(l => <Row key={l.id}><Body>🔒 {l.titleAr}</Body><Pill label="قيد المراجعة" /></Row>)}
-      </> : visible.map(l => <View key={l.id} style={{ gap: 6 }}><Title>{l.titleAr}</Title><Body>{l.introAr}</Body>
-        {l.rules.map(r => <View key={r.id}><Body bold>{r.nameAr}</Body><Body>{r.definitionAr}</Body></View>)}
-        <Muted>راجعه: {l.review.reviewer} ({l.review.qualification}) في {l.review.reviewedOn}</Muted></View>)}
-      <Muted>لا يقيّم رفيق التجويد آليًا.</Muted>
-    </Card></>;
 }
 
 // ─────────────── About / credits ───────────────

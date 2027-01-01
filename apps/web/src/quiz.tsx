@@ -25,9 +25,10 @@ function Prompt({q,answered}:{q:QuizQuestion;answered:boolean}){
  if(q.mode==='surah')return <><p>من أي سورة هذه الآية؟</p><div className="rq-passage" lang="ar">{toDisplayText(read(q.surah,q.ayah))}</div><QuizListen q={q}/></>;
  if(q.mode==='missing')return <><p>اكتب الكلمة الناقصة.</p><div className="rq-passage" lang="ar">{toDisplayText(q.before??'')} _____ {toDisplayText(q.after??'')}</div></>;
  if(q.mode==='written')return q.opening&&!answered?<><p>اكتب من حفظك الآية التي أولها:</p><div className="rq-passage" lang="ar" data-testid="quiz-opening">{toDisplayText(q.opening)} …</div></>:<p>اكتب الآية من حفظك.</p>;
- return <><p>{q.mode==='next'?'اكتب الآية التالية لهذا النص.':'اكتب الآية السابقة لهذا النص.'}</p><Passage surah={q.surah} from={q.promptAyah!} to={q.promptAyah!}/></>;
+ return <><p>{q.mode==='next'?'اكتب الآية التالية لهذا النص.':'اكتب الآية السابقة لهذا النص.'}</p><Passage surah={q.surah} from={q.promptAyah!} to={q.promptAyah!} noNumbers={!answered}/></>;
 }
-const refLine=(q:QuizQuestion,answered:boolean)=>name(q.surah)+(q.mode==='surah'&&!answered?'':q.opening&&!answered?'':q.promptAyah?' · من الآية '+arNum(q.promptAyah):' · الآية '+arNum(q.ayah));
+// Omar (0.7 review): no surah name and no ayah number while a question is open, in every quiz; both appear with the answer.
+const refLine=(q:QuizQuestion,answered:boolean)=>!answered?'':name(q.surah)+(q.promptAyah?' · من الآية '+arNum(q.promptAyah):' · الآية '+arNum(q.ayah));
 
 function Feedback({q,result,choice}:{q:QuizQuestion;result:QuranCharComparisonResult|null;choice:number|null}){
  if(q.mode==='surah'){const ok=choice!==null&&gradeSurahChoice(q,choice);return <p data-testid="quiz-result" className={ok?'rq-success':'rq-error'}>{choice===null?'انتهى الوقت.':ok?'إجابة صحيحة.':'الإجابة: سورة '+name(q.surah)+'.'} (الآية {arNum(q.ayah)})</p>;}
@@ -91,7 +92,9 @@ export function Quiz({inventory,preset}:{inventory:()=>void;preset?:readonly Sur
 
  if(summary)return <>
   <Card title="نتيجة الاختبار الشامل">
-   <h3 data-testid="exam-score">{arNum(summary.correct)} من {arNum(summary.total)} · نحو {arNum(minutes)} دقيقة</h3>
+   <div data-testid="exam-percent" style={{fontSize:'2.6rem',fontWeight:700,textAlign:'center',color:summary.percent>=80?'var(--rafiq-green)':'var(--rafiq-goldDeep)'}}>{arNum(summary.percent)}٪</div>
+   <h3 data-testid="exam-score">{arNum(summary.correct)} صحيحة من {arNum(summary.total)} · نحو {arNum(minutes)} دقيقة</h3>
+   {summary.wrongQuestions.length>0?<p data-testid="exam-wrong">أخطأت في {arNum(summary.wrongQuestions.length)} {summary.wrongQuestions.length===1?'سؤال':'أسئلة'}: رقم {summary.wrongQuestions.map(arNum).join('، ')}</p>:<p>لا أخطاء. أحسنت.</p>}
    {QUIZ_MODES.filter(m=>summary.byMode[m]).map(m=><p key={m}>{QUIZ_MODE_AR[m]}: {arNum(summary.byMode[m]!.correct)} من {arNum(summary.byMode[m]!.total)}</p>)}
    <p className="rq-muted">مقارنة نصية فقط، وليست تقييمًا للتجويد. الآيات التي أخطأت فيها تدخل اختبارك القادم حتى تجيبها صحيحة. النتيجة تبقى على جهازك ولا تغيّر وردك أو محفوظك.</p>
   </Card>
@@ -115,7 +118,7 @@ export function Quiz({inventory,preset}:{inventory:()=>void;preset?:readonly Sur
   {last&&kind==='exam'&&<><p className="rq-muted">آخر اختبار: {arNum(last.correct)} من {arNum(last.total)}{last.weak.length?' · آيات أخطأت فيها وستدخل اختبارك القادم: '+last.weak.slice(0,3).map(segLabel).join('، ')+(last.weak.length>3?'…':''):''}</p>
    {last.weak.length>0&&<button className="rq-btn rq-btn--ghost" onClick={()=>startExam(last.weak)}>اختبرني في أخطائي فقط</button>}</>}
  </Card>:<Card title={(exam?'سؤال '+arNum(idx+1)+' من '+arNum(exam.length)+' — ':'')+QUIZ_MODE_AR[q.mode]}>
-  <strong data-testid="quiz-ref">{refLine(q,done)}</strong>
+  {done&&<strong data-testid="quiz-ref">{refLine(q,done)}</strong>}
   {timer>0&&!done&&<p className="rq-muted" role="timer">الوقت المتبقي: {arNum(Math.max(0,left))} ثانية</p>}
   <Prompt q={q} answered={done}/>
   {q.mode==='surah'?<><div className="rq-row">{q.options!.map(n=><button key={n} className={'rq-btn'+(done&&String(n)===q.expected?' rq-btn--primary':'')} data-testid={'quiz-option-'+n} disabled={done} onClick={()=>pick(n)}>{name(n)}</button>)}</div>

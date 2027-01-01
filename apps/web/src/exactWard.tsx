@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import { SimilarCard } from './similar';
 import { Card, arNum } from '@rafiq/web-shared';
-import { ayahRangeFromSurah, countAyahRanges, rangesToSurahSegments, SURAH_AYAH_COUNTS, emptyExactLedger, exactPolicyForPlan, exactScopeProgress, ledgerWard, newSessionId, RATING_LABELS_AR, TOTAL_AYAH_IDS, type Rating, type SurahAyahRange } from '@rafiq/core';
+import { memorizedParts, parseRemainingAyahs, ayahRangeFromSurah, countAyahRanges, rangesToSurahSegments, SURAH_AYAH_COUNTS, emptyExactLedger, exactPolicyForPlan, exactScopeProgress, ledgerWard, newSessionId, RATING_LABELS_AR, TOTAL_AYAH_IDS, type Rating, type SurahAyahRange } from '@rafiq/core';
 import { surahs } from '@rafiq/quran-text';
 import { useStore, errorAr } from './store';
 import { usePlayer, WebRecorder } from './media';
@@ -14,8 +14,9 @@ export function ExactWard({day,inventory,goal,testNow}:{day:string;inventory:()=
  const st=useStore(),player=usePlayer(),snap=st.snap!;
  const policy=exactPolicyForPlan(snap.plan,day);
  const task=ledgerWard(snap,snap.exactLedger??emptyExactLedger(),day,policy);
+ const [done,setDone]=useState<''|'all'|'some'>(''),[left,setLeft]=useState('');
  const [learned,setLearned]=useState<SurahAyahRange|null>(null),[work,setWork]=useState<Work|null>(null),[hidden,setHidden]=useState(true),[busy,setBusy]=useState(false),[msg,setMsg]=useState<{ok:boolean;t:string}|null>(null);
- const start=(kind:Work['kind'],segment:SurahAyahRange)=>{setLearned(null);
+ const start=(kind:Work['kind'],segment:SurahAyahRange)=>{setLearned(null);setDone('');setLeft('');
   player.stop();setMsg(null);setHidden(kind==='review');setWork({kind,segment:{...segment,to:Math.min(segment.to,segment.from+19)},id:newSessionId()});
  };
  const activate=async()=>{
@@ -23,13 +24,16 @@ export function ExactWard({day,inventory,goal,testNow}:{day:string;inventory:()=
   setBusy(true);setMsg(null);
   try{await st.repo.activateExactWard(st.uid);}catch(e){setMsg({ok:false,t:errorAr(e)});}finally{setBusy(false);}
  };
+ const leftParsed=work&&done==='some'?parseRemainingAyahs(left,work.segment):null;
  const save=async(rating?:Rating)=>{
   if(!work||!st.repo.commitExactSession||busy||st.stale)return;
   const range=ayahRangeFromSurah(work.segment);
+  // Omar (0.7 review): ayahs the learner says are still left are not recorded; tomorrow's new portion starts with them.
+  const parts=work.kind==='new'&&leftParsed&&'ayahs' in leftParsed?memorizedParts(work.segment,leftParsed.ayahs):[work.segment];
   setBusy(true);setMsg(null);player.stop();
   try {
-   await st.repo.commitExactSession(st.uid,day,policy,{newRanges:work.kind==='new'?[range]:[],reviews:work.kind==='review'&&rating?[{range,rating}]:[]},work.id);
-   setWork(null);setLearned(work.kind==='new'?work.segment:null);setMsg({ok:true,t:'تم حفظ نتيجة المقطع. بارك الله فيك.'});
+   await st.repo.commitExactSession(st.uid,day,policy,{newRanges:work.kind==='new'?parts.map(ayahRangeFromSurah):[],reviews:work.kind==='review'&&rating?[{range,rating}]:[]},work.id);
+   setWork(null);setLearned(work.kind==='new'&&parts.length?parts[0]:null);setMsg({ok:true,t:work.kind==='new'&&parts.length<1?'لم يُسجَّل شيء بعد؛ ستعود هذه الآيات في وردك القادم.':work.kind==='new'&&done==='some'?'سُجّل ما حفظته، والآيات المتبقية تبدأ بها وردك القادم. بارك الله فيك.':'تم حفظ نتيجة المقطع. بارك الله فيك.'});
   } catch(e){setMsg({ok:false,t:errorAr(e)});}finally{setBusy(false);}
  };
  return <>
@@ -44,7 +48,15 @@ export function ExactWard({day,inventory,goal,testNow}:{day:string;inventory:()=
     {!hidden&&<SimilarCard surah={work.segment.surah} from={work.segment.from} to={work.segment.to}/>}
     <Listen {...work.segment}/><WebRecorder key={work.id} tag={work.id} beforeRecord={()=>player.stop()}/>
     <p className="rq-muted">{work.kind==='review'?'قيّم المقطع بعد التسميع: متقن = قرأته دون تعثر، فيه تردد = احتجت إلى تذكير، نسيت = لم تستطع إكماله. التقييم ذاتي.':'التأكيد ذاتي؛ لا يوجد تصحيح آلي للتلاوة.'}</p>
-    {work.kind==='new'?<button className="rq-btn rq-btn--primary" data-testid="ward-save-new" disabled={busy||st.stale} onClick={()=>void save()}>حفظت هذا المقطع</button>:
+    {work.kind==='new'?<div className="rq-stack" data-testid="ward-done-question">
+      <strong>هل أتممت حفظك أم تبقّى لديك بعض الآيات؟</strong>
+      <div className="rq-row"><button className="rq-btn" data-testid="ward-done-all" aria-pressed={done==='all'} disabled={busy} onClick={()=>setDone('all')}>أتممت حفظ المقطع كله</button>
+        <button className="rq-btn" data-testid="ward-done-some" aria-pressed={done==='some'} disabled={busy} onClick={()=>setDone('some')}>تبقّت بعض الآيات</button></div>
+      {done==='some'&&<label>أرقام الآيات المتبقية (مثل {arNum(work.segment.from)}-{arNum(Math.min(work.segment.to,work.segment.from+2))} أو {arNum(work.segment.from)}، {arNum(Math.min(work.segment.to,work.segment.from+1))})
+        <input data-testid="ward-left" value={left} onChange={e=>setLeft(e.target.value)} disabled={busy}/></label>}
+      {done==='some'&&left.trim()!==''&&leftParsed&&'error' in leftParsed&&<p className="rq-error" role="alert">{leftParsed.error}</p>}
+      <button className="rq-btn rq-btn--primary" data-testid="ward-save-new" disabled={busy||st.stale||!done||(done==='some'&&!(leftParsed&&'ayahs' in leftParsed))} onClick={()=>void save()}>سجّل</button>
+    </div>:
       <div className="rq-row">{(['good','hard','forgot'] as Rating[]).map(r=><button key={r} className="rq-btn" data-testid={'ward-rate-'+r} disabled={busy||st.stale} onClick={()=>void save(r)}>{RATING_LABELS_AR[r]}</button>)}</div>}
     <button className="rq-btn rq-btn--ghost" disabled={busy} onClick={()=>{player.stop();setWork(null);}}>رجوع إلى الورد</button>
   </Card>}

@@ -5,7 +5,7 @@ import {
   maskAyahWords, APP_DEDICATION_AR, CONTENT_SOURCES_AR, segmentCue, passagePlaylist,
   ayahRangeFromSurah, exactCoverage, ledgerEvidence, unionAyahRanges, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, type AyahIdRange, type SurahAyahRange,
   attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildExtraMemorizationTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
-  learnerVisibleLessons, localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize, TAJWEED_LESSONS,
+  localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize,
   validatePlan, WEEKDAYS_AR, type AyahSegment, type MemorizationPlan, type Rating, type SessionInput,
 } from '@rafiq/core';
 import { firstPageOfSurah, withPauseMarks, getAyah, getPage, juzOfAyahId, pageLabel, pagesCoveredBySurahs, surahs, toDisplayText, TOTAL_PAGES } from '@rafiq/quran-text';
@@ -25,15 +25,15 @@ const Bar = ({ v }: { v: number }) => <div className="rq-bar" role="progressbar"
 const Msg = ({ m }: { m: { ok: boolean; t: string } | null }) => (m ? <p className={m.ok ? 'rq-success' : 'rq-error'} role="status">{m.t}</p> : null);
 
 // ─────────────── Passage + listening ───────────────
-export function Passage({ surah, from, to, hidden, onAyah, hideLevel = 0 }: { surah: number; from: number; to: number; hidden?: boolean; onAyah?: (a: number) => void; hideLevel?: number }) {
+export function Passage({ surah, from, to, hidden, onAyah, hideLevel = 0, noNumbers }: { surah: number; from: number; to: number; hidden?: boolean; onAyah?: (a: number) => void; hideLevel?: number; /** quizzes: no ayah numbers until answered */ noNumbers?: boolean }) {
   const p = usePlayer();
   const on = p.item && (p.state.status === 'playing' || p.state.status === 'loading') ? p.item : null;
   if (hidden) return <div className="rq-passage rq-passage--hidden">النص مخفي — تلُ من حفظك ﴿{arNum(from)}–{arNum(to)}﴾</div>;
   const items = []; for (let a = from; a <= to; a++) items.push(a);
   return <div className="rq-passage" lang="ar">
-    {from === 1 && surah !== 1 && surah !== 9 && <div className="rq-passage__basmala">{toDisplayText(getAyah(1, 1).text)}</div>}
+    {!noNumbers && from === 1 && surah !== 1 && surah !== 9 && <div className="rq-passage__basmala">{toDisplayText(getAyah(1, 1).text)}</div>}
     {items.map(a => <span key={a} className={`ayah${on && on.kind === 'ayah' && on.surah === surah && on.ayah === a ? ' on' : ''}`} onClick={onAyah ? () => onAyah(a) : undefined} role={onAyah?'button':undefined} tabIndex={onAyah?0:undefined} aria-label={onAyah?'اختيار الآية '+arNum(a):undefined} onKeyDown={onAyah?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onAyah(a);}}:undefined} style={onAyah?{cursor:'pointer'}:undefined}>
-      {hideLevel > 0 ? maskAyahWords(getAyah(surah, a).text, hideLevel).map(w => w.hidden ? '﹏﹏' : toDisplayText(w.text)).join(' ') : toDisplayText(withPauseMarks(getAyah(surah, a)))}<span className="no">﴿{arNum(a)}﴾</span>
+      {hideLevel > 0 ? maskAyahWords(getAyah(surah, a).text, hideLevel).map(w => w.hidden ? '﹏﹏' : toDisplayText(w.text)).join(' ') : toDisplayText(withPauseMarks(getAyah(surah, a)))}{noNumbers ? <span className="no"> ۝ </span> : <span className="no">﴿{arNum(a)}﴾</span>}
     </span>)}
   </div>;
 }
@@ -278,23 +278,31 @@ function PlanFields({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<Me
     {validatePlan(plan).map(e => <p key={e} className="rq-error">{e}</p>)}
   </>;
 }
-export function Onboarding({ haveAccount, freeStart }: { haveAccount?: () => void; freeStart: () => void }) {
+export function Onboarding({ haveAccount, freeStart, renew, done }: { haveAccount?: () => void; freeStart?: () => void; renew?: boolean; done?: () => void }) {
   const st = useStore(); const player = usePlayer();
-  const [step, setStep] = useState(0);
+  // renew = «تخصيص رحلة جديدة» from More: the same questions, then a last confirmation (Omar, 0.7 review).
+  const [step, setStep] = useState(renew ? 1 : 0);
   const [plan, setPlan] = useState<MemorizationPlan>(() => defaultPlan(localToday(), { ...GOALS[0].plan, newAyahsPerDay: 5, studyDays: [0, 1, 2, 3, 4, 5, 6] }));
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const set = (p: Partial<MemorizationPlan>) => setPlan(x => ({ ...x, ...p }));
+  const finish = async () => {
+    try { player.stop(); await st.repo.savePlan(st.uid, { ...plan, startDate: localToday() }); st.setPrefs({ onboarded: true, lastPage: plan.scope.fromPage }); await st.reload(); done?.(); } catch (e) { setMsg({ ok: false, t: errorAr(e) }); }
+  };
   return <Card>
     {step === 0 && <div className="rq-stack"><h1>أهلًا بك في رفيق</h1>
       <p>كل يوم: تستمع إلى آيات قليلة بصوت قارئ متقن، تحفظها، تسمّعها لنفسك وتسجّل تلاوتك إن شئت، ثم تراجع ما حفظته في وقته.</p>
       <p className="rq-small">لا تحتاج حسابًا للبدء؛ تقدّمك يبقى في هذا المتصفح، ويمكنك حفظه في حساب لاحقًا.</p>
-      <div className="rq-row"><button className="rq-btn rq-btn--primary" onClick={() => setStep(1)} >لنبدأ</button><button className="rq-btn" data-testid="ob-free" onClick={freeStart}>ابدأ دون خطة</button>{haveAccount && <button className="rq-btn rq-btn--ghost" onClick={haveAccount}>لدي حساب بالفعل</button>}</div></div>}
+      <div className="rq-row"><button className="rq-btn rq-btn--primary" data-testid="ob-next" onClick={() => setStep(1)} >لنبدأ تخصيص رحلتك</button>{freeStart && <button className="rq-btn rq-btn--ghost rq-small" data-testid="ob-free" onClick={freeStart}>تخطٍّ الآن (المصحف والمراجعة فقط)</button>}{haveAccount && <button className="rq-btn rq-btn--ghost" onClick={haveAccount}>لدي حساب بالفعل</button>}</div></div>}
     {step === 1 && <div className="rq-stack"><h2>ماذا تريد أن تحفظ؟ وكم كل يوم؟</h2><PlanFields plan={plan} set={set} />
-      <div className="rq-row"><button className="rq-btn" onClick={() => setStep(0)}>→ رجوع</button><button className="rq-btn rq-btn--primary" disabled={validatePlan(plan).length > 0} onClick={() => setStep(2)}>التالي</button></div></div>}
+      <div className="rq-row"><button className="rq-btn" onClick={() => renew ? done?.() : setStep(0)}>→ رجوع</button><button className="rq-btn rq-btn--primary" disabled={validatePlan(plan).length > 0} onClick={() => setStep(2)}>التالي</button></div></div>}
     {step === 2 && <div className="rq-stack"><h2>اختر القارئ</h2><Reciters /><Msg m={msg} />
-      <div className="rq-row"><button className="rq-btn" onClick={() => setStep(1)}>→ رجوع</button><button className="rq-btn rq-btn--primary" onClick={async () => {
-        try { player.stop(); await st.repo.savePlan(st.uid, plan); st.setPrefs({ onboarded: true, lastPage: plan.scope.fromPage }); await st.reload(); } catch (e) { setMsg({ ok: false, t: errorAr(e) }); }
-      }}>ابدأ رحلتي</button></div></div>}
+      <div className="rq-row"><button className="rq-btn" onClick={() => setStep(1)}>→ رجوع</button>{renew
+        ? <button className="rq-btn rq-btn--primary" data-testid="ob-next" onClick={() => setStep(3)}>التالي</button>
+        : <button className="rq-btn rq-btn--primary" data-testid="ob-finish" onClick={() => void finish()}>ابدأ رحلتي</button>}</div></div>}
+    {step === 3 && <div className="rq-stack"><h2>هل أنت واثق من تغيير طريقة الحفظ؟</h2>
+      <p className="rq-small">تبدأ الخطة الجديدة من اليوم. ما حفظته من قبل يبقى في محفوظك ومراجعتك.</p><Msg m={msg} />
+      <div className="rq-row"><button className="rq-btn" data-testid="journey-cancel" onClick={() => done?.()}>لا، أبقِ رحلتي الحالية</button>
+        <button className="rq-btn rq-btn--primary" data-testid="journey-confirm" onClick={() => void finish()}>نعم، ابدأ الرحلة الجديدة</button></div></div>}
   </Card>;
 }
 function Reciters() {
@@ -307,7 +315,7 @@ function Reciters() {
 }
 
 // ─────────────── More ───────────────
-export type Sub = null | 'account' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'tajweed' | 'about';
+export type Sub = null | 'account' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'journey' | 'about';
 export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   const st = useStore();
   const back = <button className="rq-btn rq-btn--ghost" style={{ justifySelf: 'start' }} onClick={() => setSub(null)}>→ رجوع</button>;
@@ -316,13 +324,13 @@ export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   if (sub === 'goal') return <>{back}<GoalEditor /></>;
   if (sub === 'inventory') return <>{back}<Coverage key={st.uid} /></>;
   if (sub === 'legacy-inventory' && st.snap?.plan && !st.snap.exactLedger) return <>{back}<Inventory /></>;
-  if (sub === 'tajweed') return <>{back}<Tajweed /></>;
+  if (sub === 'journey') return <Onboarding renew done={() => setSub(null)} />;
   if (sub === 'about') return <>{back}<About /></>;
   const r = reciterById(st.prefs.reciterId);
   const items: [Sub, string, string][] = [
     ['account', st.account.kind === 'account' ? 'حسابي والمزامنة' : 'احفظ تقدّمك في حساب', st.account.kind === 'account' ? st.account.email ?? '' : 'اختياري — للمزامنة مع أندرويد'],
     ['reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`], ['goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ'],
-    ['inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك'], ['tajweed', 'التجويد', 'قريبًا بعد مراجعة المعلمين'], ['about', 'عن رفيق', 'المصادر والحقوق والخصوصية'],
+    ['journey', 'تخصيص رحلة جديدة', 'ابدأ مسار حفظ جديدًا من البداية، ويبقى ما حفظته'], ['inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك'], ['about', 'عن رفيق', 'المصادر والحقوق والخصوصية'],
   ];
   if (st.snap?.plan && !st.snap.exactLedger) items.splice(4,0,['legacy-inventory','محفوظ الصفحات (سابقًا)','إضافة صفحات إلى المراجعة وفق الخطة الحالية']);
   return <Card><ul className="rq-list">{items.map(([id, t, s]) => <li key={String(id)} onClick={() => setSub(id)} style={{ cursor: 'pointer' }}><div><div className="rq-list__t">{t}</div><div className="rq-list__s">{s}</div></div><span>←</span></li>)}</ul></Card>;
@@ -383,14 +391,6 @@ function Inventory() {
       setBusy(true); try { const n = await st.repo.addInventory(st.uid, snap, toAdd, localToday()); setMsg({ ok: true, t: `أُضيفت ${arNum(n)} صفحة.` }); setSel(new Set()); await st.reload(); } catch (e) { setMsg({ ok: false, t: errorAr(e) }); } finally { setBusy(false); }
     }}>أضف ({arNum(toAdd.length)} صفحة)</button>
   </Card>;
-}
-function Tajweed() {
-  const v = learnerVisibleLessons();
-  return <Card title="التجويد">{v.length === 0 ? <>
-    <p className="rq-note">دروس التجويد قيد المراجعة من معلم مؤهل، وستُتاح هنا بعد اعتمادها. لا نعرض محتوى تعليميًا غير مراجَع.</p>
-    <ul className="rq-list">{TAJWEED_LESSONS.map(l => <li key={l.id}><span>🔒 {l.titleAr}</span><Pill>قيد المراجعة</Pill></li>)}</ul>
-  </> : v.map(l => <div key={l.id}><h3>{l.titleAr}</h3><p>{l.introAr}</p>{l.rules.map(r => <p key={r.id}><strong>{r.nameAr}:</strong> {r.definitionAr}</p>)}<p className="rq-small">راجعه: {l.review.reviewer} ({l.review.qualification})</p></div>)}
-    <p className="rq-small">لا يقيّم رفيق التجويد آليًا.</p></Card>;
 }
 function About() {
   return <Card title="عن رفيق"><div className="rq-stack">
