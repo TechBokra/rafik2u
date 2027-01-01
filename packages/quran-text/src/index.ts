@@ -140,3 +140,4 @@ export function withPauseMarks(ref: AyahRef): string {
   for (const m of e.split(',')) { const k = parseInt(m, 10), mark = m.slice(String(k).length); after.set(k, after.has(k) ? `${after.get(k)} ${mark}` : mark); }
   return words.map((w, i) => after.has(i + 1) ? `${w} ${after.get(i + 1)}` : w).join(' ');
 }
+export * from './content';

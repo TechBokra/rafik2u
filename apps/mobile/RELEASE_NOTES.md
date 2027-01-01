@@ -4,6 +4,7 @@ Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
 ## 0.7.1 (in progress)
+- Mushaf (Omar item 10, batch B; content reviewed by the Mahyay team): index with «السور» and «الأجزاء» tabs and start pages; «استكمل القراءة» on the home screen; page header with surah, juz and hizb, and quarter starts (۞ ربع الحزب…); ornamental frame; «ضع علامة»; «نص متصل» (the whole surah); swipe (and arrow keys on the web) between pages; slightly larger Quran text. Tapping an ayah opens: listen from here, highlight (kept on the device), tafsir «المختصر» (Tafsir Center, CC BY 4.0) and «الوجيز» (al-Wahidi, public domain), look-alike ayahs, and «عن السورة» (order, revelation, type, counts, aim).
 - From Omar's 0.7.0 review (batch A):
   - Home: the hadith «خيركم من تعلّم القرآن وعلّمه» (Bukhari 5027) at the top, then one button per page of the app.
   - Exam result as a percentage, with the number of wrong questions and which ones.

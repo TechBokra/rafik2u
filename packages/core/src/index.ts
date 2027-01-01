@@ -34,5 +34,11 @@ export const CONTENT_SOURCES_AR: readonly { what: string; source: string; licens
   { what: 'نص المصحف', source: 'رواية حفص، نص Tanzil العثماني (Uthmani 1.1)، حقوقه لمشروع Tanzil 2007-2026، منسوخ حرفيًا دون تعديل', license: 'CC BY 3.0 وشروط Tanzil', url: 'https://tanzil.net' },
   { what: 'ترقيم الصفحات', source: 'مصحف المدينة، طبعة مجمع الملك فهد 1421هـ (604 صفحات)، تخطيط Digital Khatt من QUL / Tarteel', license: 'CC BY 4.0', url: 'https://qul.tarteel.ai' },
   { what: 'الخط', source: 'Amiri Quran', license: 'SIL OFL 1.1', url: 'https://github.com/aliftype/amiri' },
+  { what: 'علامات الوقف', source: 'نسخة Tanzil العثمانية بعلامات الوقف (الإصدار نفسه)، للعرض فقط', license: 'CC BY 3.0 وشروط Tanzil', url: 'https://tanzil.net' },
+  { what: 'التفسير', source: 'المختصر في التفسير — مركز تفسير للدراسات القرآنية', license: 'CC BY 4.0', url: 'https://tafsir.net' },
+  { what: 'التفسير', source: 'الوجيز في تفسير الكتاب العزيز، للواحدي (ت 468هـ)، من Quranic Universal Library', license: 'ملكية عامة', url: 'https://qul.tarteel.ai/resources/tafsir/al-wajiz-wahidi' },
+  { what: 'عن السورة', source: 'بيانات السور ومقاصدها — مركز تفسير للدراسات القرآنية', license: 'CC BY 4.0', url: 'https://tafsir.net' },
+  { what: 'الأحزاب والأرباع والسجدات', source: 'Quran Metadata — Tanzil.info', license: 'CC BY 3.0', url: 'https://tanzil.net/docs/quran_metadata' },
+  { what: 'المتشابهات', source: 'Mutashabihat ul Quran وSimilar Ayah — QUL / Tarteel', license: 'CC BY 4.0', url: 'https://qul.tarteel.ai' },
 ];
 export * from './similarity';

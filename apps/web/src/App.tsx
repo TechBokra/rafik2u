@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { HOME_HADITH_AR, localToday, type SurahAyahRange } from '@rafiq/core';
-import { Brand, ensureQuran } from '@rafiq/web-shared';
+import { arNum, Brand, ensureQuran } from '@rafiq/web-shared';
+import { getPage, juzOfAyahId, surahs } from '@rafiq/quran-text';
 import { useStore } from './store';
 import { usePlayer } from './media';
 import { Account, Coverage, Home, ImportOffer, More, Mushaf, Onboarding, Progress, Session, type Sub } from './screens';
@@ -17,7 +18,8 @@ const HOME_LINKS: { id: Tab | 'journey'; label: string; sub: string; icon: strin
   { id: 'journey', label: 'رحلة جديدة', sub: 'تخصيص الحفظ', icon: '🧭' }, { id: 'more', label: 'المزيد', sub: 'القارئ والإعدادات', icon: '☰' },
 ];
 /** Top of the home screen (Omar, 0.7 review): the hadith, then one button per page. */
-function HomeTop({ open }: { open: (id: Tab | 'journey') => void }) {
+function HomeTop({ open, page, openPage }: { open: (id: Tab | 'journey') => void; page: number; openPage: (p: number) => void }) {
+  const a = getPage(page)[0];
   return <div className="rq-stack">
     <div data-testid="home-hadith" style={{ background: 'var(--rafiq-green)', color: '#fff', borderRadius: 16, padding: '14px 16px', textAlign: 'center' }}>
       <div style={{ fontFamily: 'var(--rafiq-font-quran)', fontSize: '1.35rem', lineHeight: 1.9 }}>{HOME_HADITH_AR.text}</div>
@@ -27,6 +29,9 @@ function HomeTop({ open }: { open: (id: Tab | 'journey') => void }) {
       {HOME_LINKS.map(l => <button key={l.id} className="rq-btn" data-testid={'home-link-' + l.id} onClick={() => open(l.id)} style={{ display: 'grid', gap: 2, padding: '12px 8px' }}>
         <span style={{ fontSize: '1.3rem' }} aria-hidden>{l.icon}</span><strong>{l.label}</strong><span className="rq-small">{l.sub}</span></button>)}
     </nav>
+    <button className="rq-resume" data-testid="home-resume" onClick={() => openPage(page)}>
+      <span><span className="rq-small" style={{ color: 'var(--rafiq-goldDeep)', fontWeight: 700 }}>استكمل القراءة</span><br /><strong>سورة {surahs()[a.surah - 1].name} · الجزء {arNum(juzOfAyahId(a.id))} · صفحة {arNum(page)} من ٦٠٤</strong></span>
+      <span style={{ color: 'var(--rafiq-green)', fontWeight: 700 }}>افتح ←</span></button>
   </div>;
 }
 
@@ -75,7 +80,7 @@ export function App() {
   else body = <ExactWard key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset([s]);}} />;
 
   // Only once the Quran data has loaded: the khatma and weak cards read pages (the intermittent blank page after reload).
-  if (loaded && !st.loadError && tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><HomeTop open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id); }} /><KhatmaCard key={st.uid} openPage={openPage} /><WeakCard key={'w'+st.uid} test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
+  if (loaded && !st.loadError && tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><HomeTop page={st.prefs.lastPage} openPage={openPage} open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id); }} /><KhatmaCard key={st.uid} openPage={openPage} /><WeakCard key={'w'+st.uid} test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
   return <div className="rq-app">
     <header className="rq-top"><div className="rq-top__inner">
       <Brand subtitle="رفيقك في حفظ القرآن ومراجعته" />

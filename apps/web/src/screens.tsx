@@ -192,7 +192,7 @@ export function Session({ close, initialExtra = false }: { close: () => void; in
 
 // ─────────────── Mushaf ───────────────
 /** 0.7 (Omar): a passage chosen by number, possibly spanning surahs. */
-function PassagePicker({ start, end }: { start: { surah: number; ayah: number }; end: { surah: number; ayah: number } }) {
+export function PassagePicker({ start, end }: { start: { surah: number; ayah: number }; end: { surah: number; ayah: number } }) {
   const st = useStore(), p = usePlayer();
   const [f, setF] = useState(start), [t, setT] = useState(end);
   const valid = f.ayah >= 1 && f.ayah <= SURAH_AYAH_COUNTS[f.surah - 1] && t.ayah >= 1 && t.ayah <= SURAH_AYAH_COUNTS[t.surah - 1] && f.surah * 1000 + f.ayah <= t.surah * 1000 + t.ayah;
@@ -205,31 +205,7 @@ function PassagePicker({ start, end }: { start: { surah: number; ayah: number };
     <p className="rq-small">تكرار كل آية {arNum(st.prefs.repeatEach)} والمقطع كله {arNum(st.prefs.repeatRange)} (من إعدادات الاستماع).</p>
   </div>;
 }
-export function Mushaf() {
-  const st = useStore(); const p = usePlayer(); const r = reciterById(st.prefs.reciterId);
-  const page = st.prefs.lastPage; const setPage = (n: number) => st.setPrefs({ lastPage: Math.min(TOTAL_PAGES, Math.max(1, n)) });
-  const ayahs = getPage(page); const segs = pageSegments(page);
-  const playFrom = (s: number, a: number, wholeSurah = false) => {
-    if (!st.canListen) return;
-    const to = wholeSurah ? SURAH_AYAH_COUNTS[s - 1] : segs.find(x => x.surah === s)!.to;
-    p.play(buildPlaylist(r, { surah: s, from: a, to, repeatEach: 1 }), `${surahName(s)} ${a}-${to}`);
-  };
-  return <Card title={`صفحة ${arNum(page)} · سورة ${surahName(ayahs[0].surah)}`} aside={<span className="rq-small">الجزء {arNum(juzOfAyahId(ayahs[0].id))}</span>}>
-    <div className="rq-row">
-      <button className="rq-btn" disabled={page <= 1} onClick={() => setPage(page - 1)}>→ السابقة</button>
-      <select aria-label="السورة" value="" onChange={e => setPage(firstPageOfSurah(Number(e.target.value)))}><option value="">انتقل إلى سورة…</option>{surahs().map(x => <option key={x.n} value={x.n}>{arNum(x.n)}. {x.name}</option>)}</select>
-      <button className="rq-btn" disabled={page >= TOTAL_PAGES} onClick={() => setPage(page + 1)}>التالية ←</button>
-      {st.canListen && <><button className="rq-btn rq-btn--primary" onClick={() => playFrom(segs[0].surah, segs[0].from)}>▶ استمع للصفحة</button>
-      <button className="rq-btn" onClick={() => playFrom(segs[0].surah, 1, true)}>▶ السورة كاملة</button></>}
-      {p.state.status !== 'idle' && <button className="rq-btn" onClick={p.toggle}>{p.state.status === 'playing' ? '❚❚' : '▶'}</button>}
-      {p.state.status !== 'idle' && <button className="rq-btn rq-btn--ghost" onClick={p.stop}>■</button>}
-    </div>
-    {st.canListen && <details data-testid="passage"><summary className="rq-small">▶ استمع لمقطع تختاره (من آية إلى آية، ولو عبر سورتين)</summary><PassagePicker start={{ surah: segs[0].surah, ayah: segs[0].from }} end={{ surah: segs[segs.length - 1].surah, ayah: segs[segs.length - 1].to }} /></details>}
-    {p.errorText && <div className="rq-row"><p className="rq-error">{p.errorText}</p><button className="rq-btn" onClick={p.retry}>إعادة المحاولة</button></div>}
-    {segs.map(x => <div key={x.surah}>{x.from === 1 && <h3 style={{ textAlign: 'center', color: 'var(--rafiq-green)' }}>سورة {surahName(x.surah)}</h3>}<Passage {...x} onAyah={a => playFrom(x.surah, a)} /></div>)}
-    {st.canListen ? <p className="rq-small">اضغط على أي آية للاستماع منها. {attributionAr(r)}</p> : <p className="rq-note" data-testid="audio-restricted">{AUDIO_RESTRICTED_AR}</p>}
-  </Card>;
-}
+export { Mushaf } from './mushaf';
 
 // ─────────────── Progress ───────────────
 export function Progress({ openPage }: { openPage: (p: number) => void }) {

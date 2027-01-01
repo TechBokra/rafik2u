@@ -36,3 +36,14 @@ Candidate source: MP3Quran. Its privacy page states: «جميع الحقوق م�
 - QUL recitations and word timings ("personal use").
 - KFGQPC QCF fonts (written permission needed).
 - Quranic Corpus morphology (GPL with extra terms).
+
+## Mushaf reading aids (added 2 Jan 2027, from Mahyay)
+
+Copied from Mahyay (TechBokra/mahyay, same owner), whose team reviewed the licences; the rows below mirror Mahyay's `content/LICENSES.md`. Built by `packages/quran-text/scripts/build-content.mjs`, which pins each file's SHA-256 and checks every reference against the Quran index. The texts are shown as written; nothing is mixed into the Quran text.
+
+| File (in `packages/quran-text/sources/content/`) | Source | Licence | Use |
+| --- | --- | --- | --- |
+| `tafsircenter-mukhtasar-ar.jsonl` (6,236 ayahs) | «المختصر في التفسير», Tafsir Center for Quranic Studies — Hugging Face `tafsircenter/tafsir-mcp-data` at dbbfa775 (quran.db, QuranTafseer.Mukhtasarar), via Mahyay | CC BY 4.0 (commercial use allowed) | Ayah panel → التفسير. Credit shown under the text |
+| `qul-wajiz-wahidi-ar.jsonl` (1,510 entries) | «الوجيز في تفسير الكتاب العزيز», al-Wahidi (d. 468 AH) — QUL `qul-wajiz-wahidi`, via Mahyay (HTML tags removed there) | Public domain per the QUL resource page | Ayah panel → التفسير → الوجيز. «لم يعلّق الواحدي على هذه الآية» where no entry exists |
+| `tafsircenter-surah-info.jsonl` (114) | Surah stats and aims (surah_stats, surahGoals), Tafsir Center, same dataset | CC BY 4.0 | Ayah panel → عن السورة |
+| `tanzil-metadata-quarters.json` | Quran Metadata 1.0, Copyright (C) 2008-2009 Tanzil.info (quarterStarts, sajdas), via Mahyay `core:content` | CC BY 3.0 | Page header: juz, hizb and quarter starts |

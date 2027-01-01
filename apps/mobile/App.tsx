@@ -4,7 +4,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { configureAudioRelease, localToday, type SurahAyahRange } from '@rafiq/core';
-import { loadPauseMarks, loadQuran, type PauseMarksData, type QuranData } from '@rafiq/quran-text';
+import { loadContentMeta, loadPauseMarks, loadQuran, type ContentMeta, type PauseMarksData, type QuranData } from '@rafiq/quran-text';
+import contentMeta from '@rafiq/quran-text/content-meta';
 import pauseMarks from '@rafiq/quran-text/pause-marks';
 import quranData from '@rafiq/quran-text/data';
 import { colors } from './src/theme';
@@ -24,6 +25,7 @@ import { HomeTop, type HomeLink } from './src/home';
 
 loadQuran(quranData as unknown as QuranData);
 loadPauseMarks(pauseMarks as unknown as PauseMarksData);
+loadContentMeta(contentMeta as unknown as ContentMeta);
 // Release channel: 'production' only for a store release; it refuses audio sources without approved rights.
 configureAudioRelease(process.env.EXPO_PUBLIC_RAFIQ_RELEASE === 'production' ? 'production' : 'internal');
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -108,7 +110,7 @@ function Shell() {
   else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} />;
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<SessionScreen initialExtra={extraSession} onSaved={()=>scroll.current?.scrollTo({y:0,animated:true})} close={()=>setInSession(false)}/>:<><TodayHome openProgress={()=>go('progress')} start={extra=>{mark(extra?'session-extra':'session');setExtraSession(!!extra);setInSession(true);}}/><ExactWardSwitchScreen/></>;
   else body = <ExactWardScreen key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset([s]);}} />;
-  if (tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><HomeTop links={HOME_LINKS} open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id as Tab); }} /><KhatmaCard openPage={openPage} /><WeakCard test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
+  if (tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><HomeTop links={HOME_LINKS} resume={{ page: st.prefs.lastPage, openPage }} open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id as Tab); }} /><KhatmaCard openPage={openPage} /><WeakCard test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
   const showTabs = loaded && !st.loadError && (hasPlan || freeMode);
   // Screen transitions including completion of onboarding need a fresh scroll offset.
   const scrollKey = showTabs ? `${st.uid}-${tab}-${inSession}-${moreSub ?? ''}` : `${st.uid}-onboarding-${accountFirst}`;
