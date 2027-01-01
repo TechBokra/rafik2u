@@ -103,6 +103,8 @@ export const audioReleaseProblems = (release: AudioRelease): string[] =>
 let audioRelease: AudioRelease = 'internal';
 /** Set once at app start from the build's release channel. Production refuses unapproved sources at URL level. */
 export function configureAudioRelease(release: AudioRelease) { audioRelease = release; }
+/** «الاستماع» (whole surahs from MP3Quran's catalogue) is internal-only until the owner approves those rights for production. */
+export const fullSurahListeningAllowed = () => audioRelease !== 'production';
 export const currentAudioRelease = () => audioRelease;
 export class AudioSourceNotApprovedError extends Error { constructor(id: string) { super(`audio source not approved for production: ${id}`); } }
 

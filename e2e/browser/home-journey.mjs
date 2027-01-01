@@ -41,6 +41,19 @@ await p.getByTestId('ayah-2-1').waitFor();
 await p.getByTestId('mushaf-mode').click();
 await p.getByTestId('ayah-2-286').waitFor();
 await p.getByTestId('mushaf-mode').click();
+// «الاستماع»: MP3Quran catalogue (mocked here), search by name; guests on the dev site see the audio notice instead.
+await p.route('https://www.mp3quran.net/api/v3/reciters**', r => r.fulfill({ json: { reciters: [
+  { id: 1, name: 'محمد صديق المنشاوي', moshaf: [{ id: 11, name: 'حفص عن عاصم - مرتل', server: 'https://server10.mp3quran.net/minsh/', surah_list: '1,112,114' }] },
+  { id: 2, name: 'محمود خليل الحصري', moshaf: [{ id: 21, name: 'حفص عن عاصم - مرتل', server: 'https://server13.mp3quran.net/husr/', surah_list: '1,2' }] }] } }));
+await p.getByRole('button', { name: 'الاستماع', exact: true }).click();
+if (await p.getByTestId('audio-restricted').count()) console.log('(audio restricted for guests: listening list not shown)');
+else {
+  await p.getByTestId('listen-search').fill('المنشاوى');
+  await p.getByTestId('listen-reciter-1').click();
+  assert.equal(await p.getByTestId('listen-reciter-2').count(), 0);
+  await p.getByTestId('listen-surah-112').waitFor();
+  console.log('PASS: listening section lists reciters, search by name, surahs of the chosen recitation');
+}
 console.log('PASS: Mushaf index by surah and juz, hizb header, tafsir (al-Mukhtasar, al-Wajiz), about the surah, highlight and bookmark persist, arrow paging, continuous text');
 await p.getByRole('button', { name: 'المزيد', exact: true }).click();
 assert.equal(await p.getByText('التجويد', { exact: true }).count(), 0, 'no Tajweed section');

@@ -7,13 +7,14 @@ import { usePlayer } from './media';
 import { Account, Coverage, Home, ImportOffer, More, Mushaf, Onboarding, Progress, Session, type Sub } from './screens';
 import { KhatmaCard, WeakCard } from './khatma';
 import { Quiz } from './quiz';
+import { ListenAll } from './listenAll';
 import { ExactWard, ExactProgress, ExactWardSwitch } from './exactWard';
 
-type Tab = 'today' | 'mushaf' | 'hifz' | 'quiz' | 'progress' | 'more';
-const TABS: { id: Tab; label: string }[] = [{ id: 'today', label: 'اليوم' }, { id: 'mushaf', label: 'المصحف' }, { id: 'hifz', label: 'الحفظ' }, { id: 'quiz', label: 'اختبر نفسك' }, { id: 'progress', label: 'تقدّمي' }, { id: 'more', label: 'المزيد' }];
+type Tab = 'today' | 'mushaf' | 'listen' | 'hifz' | 'quiz' | 'progress' | 'more';
+const TABS: { id: Tab; label: string }[] = [{ id: 'today', label: 'اليوم' }, { id: 'mushaf', label: 'المصحف' }, { id: 'listen', label: 'الاستماع' }, { id: 'hifz', label: 'الحفظ' }, { id: 'quiz', label: 'اختبر نفسك' }, { id: 'progress', label: 'تقدّمي' }, { id: 'more', label: 'المزيد' }];
 
 const HOME_LINKS: { id: Tab | 'journey'; label: string; sub: string; icon: string }[] = [
-  { id: 'mushaf', label: 'المصحف', sub: '٦٠٤ صفحات', icon: '📖' }, { id: 'hifz', label: 'الحفظ', sub: 'محفوظي والتسميع', icon: '✦' },
+  { id: 'mushaf', label: 'المصحف', sub: '٦٠٤ صفحات', icon: '📖' }, { id: 'listen', label: 'الاستماع', sub: 'السور كاملة بصوت من تختار', icon: '🎧' }, { id: 'hifz', label: 'الحفظ', sub: 'محفوظي والتسميع', icon: '✦' },
   { id: 'quiz', label: 'اختبر نفسك', sub: 'اختبارات الحفظ', icon: '?' }, { id: 'progress', label: 'تقدّمي', sub: 'ما أنجزته', icon: '📈' },
   { id: 'journey', label: 'رحلة جديدة', sub: 'تخصيص الحفظ', icon: '🧭' }, { id: 'more', label: 'المزيد', sub: 'القارئ والإعدادات', icon: '☰' },
 ];
@@ -71,6 +72,7 @@ export function App() {
   else if (st.loadError) body = <div className="rq-stack"><p className="rq-error">{st.loadError}</p><button className="rq-btn" onClick={() => void st.reload()}>إعادة المحاولة</button></div>;
   else if (!hasPlan && !freeMode) body = accountFirst ? <><button className="rq-btn rq-btn--ghost" style={{ justifySelf: 'start' }} onClick={() => setAccountFirst(false)}>→ رجوع</button><Account /></> : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} freeStart={freeStart} />;
   else if (tab === 'mushaf') body = <Mushaf />;
+  else if (tab === 'listen') body = <ListenAll />;
   else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgress day={day} openInventory={()=>go('hifz')} />;
   else if (tab === 'progress') body = <Progress openPage={openPage} />;
   else if (tab === 'quiz') body = <Quiz key={st.uid+(quizPreset?.length?`-${quizPreset[0].surah}-${quizPreset[0].from}-${quizPreset.length}`:'')} preset={quizPreset} inventory={()=>go('hifz')} />;
@@ -87,7 +89,7 @@ export function App() {
       {loaded && !st.loadError && (hasPlan || freeMode) && <nav className="rq-tabs" aria-label="التنقل">{TABS.map(t => <button key={t.id} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>{t.label}</button>)}</nav>}
       <span className="rq-small" style={{ marginInlineStart: 'auto', opacity: .85 }}>{st.account.kind === 'account' ? '☁ متزامن' : 'في هذا المتصفح'} · تجريبي</span>
     </div></header>
-    {player.state.status !== 'idle' && player.state.status !== 'ended' && tab !== 'mushaf' && !inSession && <div style={{ width: 'min(1120px,100%)', margin: '8px auto 0', padding: '0 24px' }}>
+    {player.state.status !== 'idle' && player.state.status !== 'ended' && tab !== 'mushaf' && tab !== 'listen' && !inSession && <div style={{ width: 'min(1120px,100%)', margin: '8px auto 0', padding: '0 24px' }}>
       <button className="rq-btn" onClick={player.toggle}>{player.state.status === 'playing' ? '❚❚' : '▶'} {player.label}</button>
     </div>}
     <main className="rq-main">{loaded && !st.loadError && <ImportOffer />}{body}</main>

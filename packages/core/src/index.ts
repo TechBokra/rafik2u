@@ -28,6 +28,7 @@ export const APP_DEDICATION_AR = ['صدقة جارية على روح إبراه�
 export const HOME_HADITH_AR = { text: 'قال رسول الله ﷺ: «خيركم من تعلّم القرآن وعلّمه»', source: 'رواه البخاري (٥٠٢٧)' } as const;
 export * from './khatma';
 export * from './memorizeCheck';
+export * from './listening';
 export * from './recitationTracker';
 /** Content sources shown in «عن رفيق» (one list for Android and web). Keep in step with docs/CONTENT-LICENSES.md. */
 export const CONTENT_SOURCES_AR: readonly { what: string; source: string; license: string; url: string }[] = [
