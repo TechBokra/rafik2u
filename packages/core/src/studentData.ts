@@ -240,6 +240,7 @@ export function planFromDoc(d: Record<string, unknown> | undefined): Memorizatio
     newAyahsPerDay: Number.isInteger(d.newAyahsPerDay) ? Number(d.newAyahsPerDay) : 5,
     studyDays: (d.studyDays as number[]).map(Number), startDate: String(d.startDate), technique: String(d.technique),
     review: { recentDays: r.recentDays, farMethod: r.farMethod, intervalsDays: [...r.intervalsDays], cycleDays: r.cycleDays, maxReviewPerDay: r.maxReviewPerDay },
+    ...(d.catchUp === 'spread' || d.catchUp === 'rest' || d.catchUp === 'extend' ? { catchUp: d.catchUp } : {}),
   };
 }
 

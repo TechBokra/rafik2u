@@ -12,7 +12,7 @@ const count=(xs:SurahAyahRange[])=>xs.reduce((n,x)=>n+x.to-x.from+1,0);
 type Work={kind:'new'|'review';segment:SurahAyahRange;id:string};
 export function ExactWard({day,inventory,goal,testNow}:{day:string;inventory:()=>void;goal:()=>void;testNow?:(s:SurahAyahRange)=>void}) {
  const st=useStore(),player=usePlayer(),snap=st.snap!;
- const policy=exactPolicyForPlan(snap.plan,day);
+ const policy=exactPolicyForPlan(snap.plan,day,snap.exactLedger);
  const task=ledgerWard(snap,snap.exactLedger??emptyExactLedger(),day,policy);
  const [done,setDone]=useState<''|'all'|'some'>(''),[left,setLeft]=useState('');
  const [learned,setLearned]=useState<SurahAyahRange|null>(null),[work,setWork]=useState<Work|null>(null),[hidden,setHidden]=useState(true),[busy,setBusy]=useState(false),[msg,setMsg]=useState<{ok:boolean;t:string}|null>(null);
@@ -69,7 +69,7 @@ export function ExactWard({day,inventory,goal,testNow}:{day:string;inventory:()=
  </>;
 }
 export function ExactProgress({day,openInventory}:{day:string;openInventory?:()=>void}) {
- const st=useStore(),snap=st.snap!,policy=exactPolicyForPlan(snap.plan,day),t=ledgerWard(snap,snap.exactLedger??emptyExactLedger(),day,policy),scope=exactScopeProgress(policy.scope,t.all);
+ const st=useStore(),snap=st.snap!,policy=exactPolicyForPlan(snap.plan,day,snap.exactLedger),t=ledgerWard(snap,snap.exactLedger??emptyExactLedger(),day,policy),scope=exactScopeProgress(policy.scope,t.all);
  const [expanded,setExpanded]=useState(false);
  const bySurah=new Map<number,number>();for(const x of rangesToSurahSegments(t.all))bySurah.set(x.surah,(bySurah.get(x.surah)??0)+x.to-x.from+1);
  const entries=Array.from(bySurah.entries());

@@ -64,9 +64,15 @@ await p.getByText('هل أنت واثق من تغيير طريقة الحفظ؟'
 await p.getByTestId('journey-cancel').click();
 assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('rafiq.guest.v1') ?? '{}').plan ?? null), null, 'cancel saves nothing');
 await p.getByText('تخصيص رحلة جديدة', { exact: true }).click();
+// Plan choices (Omar item 10, from Mahyay): expected finish in Gregorian and Hijri, missed-day rule, a specific juz.
+assert.match(await p.getByTestId('plan-finish').innerText(), /موعد الإتمام المتوقع: .*[٠-٩]{4} — .*هـ/);
+await p.getByTestId('catchup-spread').check();
+await p.getByTestId('goal-juz').selectOption('2');
+assert.match(await p.getByTestId('plan-finish').innerText(), /المتبقي ٢٠ صفحة/);
 await p.getByRole('button', { name: 'التالي', exact: true }).click();
 await p.getByTestId('ob-next').click();
 await p.getByTestId('journey-confirm').click();
-await p.waitForFunction(() => !!JSON.parse(localStorage.getItem('rafiq.guest.v1') ?? '{}').plan);
+await p.waitForFunction(() => JSON.parse(localStorage.getItem('rafiq.guest.v1') ?? '{}').plan?.catchUp === 'spread');
+assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('rafiq.guest.v1')).plan.scope), { fromPage: 22, toPage: 41 });
 console.log('PASS: no Tajweed; new journey asks for confirmation, cancel keeps everything, confirm saves a plan');
 await browser.close();

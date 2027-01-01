@@ -16,3 +16,6 @@ describe('Mushaf reading aids',()=>{
   expect(isSajdaId(7+286+200+176+120+165+206)).toBe(true);        // 7:206
  });
 });
+import data from '../../quran-text/data/quran-hafs.json';
+import {loadQuran,juzPages} from '@rafiq/quran-text';
+describe('juz pages',()=>{it('juz 1, 2, 30',()=>{loadQuran(data as never);expect(juzPages(1)).toEqual({fromPage:1,toPage:21});expect(juzPages(2).fromPage).toBe(22);expect(juzPages(30)).toEqual({fromPage:582,toPage:604});});});

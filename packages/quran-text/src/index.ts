@@ -67,6 +67,14 @@ export function juzOfAyahId(id: number): number {
   return j;
 }
 
+/** Pages of a juz (1–30): from the page where it starts to the page before the next juz starts (or shares that page). */
+export function juzPages(j: number): { fromPage: number; toPage: number } {
+  const js = q().juzStart;
+  if (!(j >= 1 && j <= 30)) throw new RangeError('juz out of range');
+  const from = pageOfAyahId(js[j - 1]), to = j === 30 ? 604 : pageOfAyahId(js[j] - 1);
+  return { fromPage: from, toPage: to };
+}
+
 /** All ayahs on a mushaf page, in order. */
 export function getPage(page: number): AyahRef[] {
   const ps = q().pageStart;

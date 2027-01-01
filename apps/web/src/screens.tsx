@@ -6,9 +6,9 @@ import {
   ayahRangeFromSurah, exactCoverage, ledgerEvidence, unionAyahRanges, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, type AyahIdRange, type SurahAyahRange,
   attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildExtraMemorizationTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
   localToday, newSessionId, RATING_LABELS_AR, availableReciters, reciterById, SURAH_AYAH_COUNTS, summarize,
-  validatePlan, WEEKDAYS_AR, type AyahSegment, type MemorizationPlan, type Rating, type SessionInput,
+  validatePlan, WEEKDAYS_AR, CATCH_UP_AR, planFinishFromLedger, type CatchUp, type AyahSegment, type MemorizationPlan, type Rating, type SessionInput,
 } from '@rafiq/core';
-import { firstPageOfSurah, withPauseMarks, getAyah, getPage, juzOfAyahId, pageLabel, pagesCoveredBySurahs, surahs, toDisplayText, TOTAL_PAGES } from '@rafiq/quran-text';
+import { firstPageOfSurah, juzPages, withPauseMarks, getAyah, getPage, juzOfAyahId, pageLabel, pagesCoveredBySurahs, surahs, toDisplayText, TOTAL_PAGES } from '@rafiq/quran-text';
 import { arNum, Card } from '@rafiq/web-shared';
 import { errorAr, useStore } from './store';
 import { usePlayer, WebRecorder } from './media';
@@ -251,8 +251,25 @@ function PlanFields({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<Me
       : [1, 2].map(n => <button key={n} aria-pressed={plan.newPagesPerDay === n} onClick={() => set({ newPagesPerDay: n })}>{n === 1 ? 'صفحة' : 'صفحتان'}</button>)}</div></div>
     <div className="rq-row"><span className="rq-small">أيام الحفظ:</span><div className="rq-days">{WEEKDAYS_AR.map((d, i) => <label key={d} className="rq-check"><input type="checkbox" checked={plan.studyDays.includes(i)}
       onChange={() => set({ studyDays: plan.studyDays.includes(i) ? plan.studyDays.filter(x => x !== i) : [...plan.studyDays, i].sort() })} />{d}</label>)}</div></div>
+    <PlanChoices plan={plan} set={set} />
     {validatePlan(plan).map(e => <p key={e} className="rq-error">{e}</p>)}
   </>;
+}
+/** Omar 0.7 (from Mahyay's plan screen): a specific juz, the daily amount, what happens after a missed day, and the expected finish. */
+function PlanChoices({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<MemorizationPlan>) => void }) {
+  const st = useStore();
+  const f = validatePlan(plan).length ? null : planFinishFromLedger(plan, st.snap?.exactLedger ?? null, localToday());
+  return <div className="rq-stack">
+    <label>جزء محدد<select data-testid="goal-juz" value="" onChange={e => { const j = Number(e.target.value); if (j) set({ unit: 'page', scope: juzPages(j), direction: 'forward', newPagesPerDay: Math.max(1, plan.newPagesPerDay) }); }}>
+      <option value="">اختر جزءًا…</option>{Array.from({ length: 30 }, (_, i) => <option key={i} value={i + 1}>الجزء {arNum(i + 1)}</option>)}</select></label>
+    <label>{plan.unit === 'ayah' ? 'آيات جديدة كل يوم (١–٢٠)' : 'صفحات جديدة كل يوم (١–٥)'}<input data-testid="plan-dose" type="number" min={1} max={plan.unit === 'ayah' ? 20 : 5}
+      value={plan.unit === 'ayah' ? plan.newAyahsPerDay : Math.max(1, plan.newPagesPerDay)} onChange={e => { const v = Math.round(Number(e.target.value)); if (Number.isFinite(v)) set(plan.unit === 'ayah' ? { newAyahsPerDay: Math.min(20, Math.max(1, v)) } : { newPagesPerDay: Math.min(5, Math.max(1, v)) }); }} /></label>
+    <fieldset className="rq-stack"><legend>إذا فاتك يوم</legend>{(['extend', 'spread', 'rest'] as CatchUp[]).map(c => <label key={c} className="rq-check">
+      <input type="radio" name="catchup" data-testid={'catchup-' + c} checked={(plan.catchUp ?? 'extend') === c} onChange={() => set({ catchUp: c })} /><span><strong>{CATCH_UP_AR[c].title}</strong> <span className="rq-small">— {CATCH_UP_AR[c].sub}</span></span></label>)}</fieldset>
+    {f && <p className="rq-note" data-testid="plan-finish">{f.total - f.done > 0
+      ? <>موعد الإتمام المتوقع: <strong>{f.gregorian}</strong> — {f.hijri}. المتبقي {arNum(f.total - f.done)} {plan.unit === 'ayah' ? 'آية' : 'صفحة'}{f.debt ? ` (فاتك ${arNum(f.debt)})` : ''}.</>
+      : <>أتممت هذا الهدف. اختر هدفًا جديدًا.</>}</p>}
+  </div>;
 }
 export function Onboarding({ haveAccount, freeStart, renew, done }: { haveAccount?: () => void; freeStart?: () => void; renew?: boolean; done?: () => void }) {
   const st = useStore(); const player = usePlayer();
@@ -274,7 +291,7 @@ export function Onboarding({ haveAccount, freeStart, renew, done }: { haveAccoun
     {step === 2 && <div className="rq-stack"><h2>اختر القارئ</h2><Reciters /><Msg m={msg} />
       <div className="rq-row"><button className="rq-btn" onClick={() => setStep(1)}>→ رجوع</button>{renew
         ? <button className="rq-btn rq-btn--primary" data-testid="ob-next" onClick={() => setStep(3)}>التالي</button>
-        : <button className="rq-btn rq-btn--primary" data-testid="ob-finish" onClick={() => void finish()}>ابدأ رحلتي</button>}</div></div>}
+        : <button className="rq-btn rq-btn--primary" data-testid="ob-finish" onClick={() => void finish()}>ابدأ الخطة</button>}</div></div>}
     {step === 3 && <div className="rq-stack"><h2>هل أنت واثق من تغيير طريقة الحفظ؟</h2>
       <p className="rq-small">تبدأ الخطة الجديدة من اليوم. ما حفظته من قبل يبقى في محفوظك ومراجعتك.</p><Msg m={msg} />
       <div className="rq-row"><button className="rq-btn" data-testid="journey-cancel" onClick={() => done?.()}>لا، أبقِ رحلتي الحالية</button>

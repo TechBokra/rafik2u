@@ -43,6 +43,7 @@ test('plan: valid plans accepted; study days, intervals and ranges strictly vali
   const ref = p(`users/${A}/plan/active`);
   await assertSucceeds(setDoc(ref, plan()));
   await assertSucceeds(setDoc(ref, plan({ review: { recentDays: 0, farMethod: 'cycle', intervalsDays: [1, 1, 2], cycleDays: 7, maxReviewPerDay: 5 } })));
+  for (const catchUp of ['extend', 'spread', 'rest']) await assertSucceeds(setDoc(ref, plan({ catchUp })));   // 0.7.1 missed-day rule
   for (const bad of [
     plan({ studyDays: [7] }), plan({ studyDays: [-1] }), plan({ studyDays: [1, 1] }), plan({ studyDays: ['sun'] }), plan({ studyDays: [] }),
     plan({ review: { recentDays: 5, farMethod: 'spaced', intervalsDays: [3, 1], cycleDays: 14, maxReviewPerDay: 10 } }),
@@ -52,7 +53,7 @@ test('plan: valid plans accepted; study days, intervals and ranges strictly vali
     plan({ review: { recentDays: 5, farMethod: 'spaced', intervalsDays: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], cycleDays: 14, maxReviewPerDay: 10 } }),
     plan({ review: { recentDays: 5, farMethod: 'ai', intervalsDays: [1], cycleDays: 14, maxReviewPerDay: 10 } }),
     plan({ scope: { fromPage: 0, toPage: 10 } }), plan({ scope: { fromPage: 50, toPage: 10 } }), plan({ newPagesPerDay: 6 }),
-    plan({ startDate: 'tomorrow' }), plan({ updatedAt: D }), { ...plan(), role: 'teacher' },
+    plan({ startDate: 'tomorrow' }), plan({ updatedAt: D }), { ...plan(), role: 'teacher' }, plan({ catchUp: 'skip' }), plan({ catchUp: 1 }),
   ]) await assertFails(setDoc(ref, bad));
   await assertFails(setDoc(p(`users/${A}/plan/other`), plan()));
   await assertFails(deleteDoc(ref));
