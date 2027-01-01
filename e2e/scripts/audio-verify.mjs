@@ -70,7 +70,12 @@ for (const c of CANDIDATES) {
 writeFileSync(new URL('../audio-verify.json', import.meta.url), JSON.stringify(report, null, 2));
 
 // The app's catalogue must only use verified folders.
-const catalog = [...readFileSync(new URL('../../packages/core/src/audio.ts', import.meta.url), 'utf8').matchAll(/base: '(https:[^']+)'/g)].map(m => m[1]);
+// Per-ayah folders only (a literal base). MP3Quran whole-surah files (base built from a folder name, with per-ayah
+// timing) are a different kind of source: release-gated in audio.ts and listed here for the record, not probed as folders.
+const audioSrc = readFileSync(new URL('../../packages/core/src/audio.ts', import.meta.url), 'utf8');
+const catalog = [...audioSrc.matchAll(/base: '(https:[^']+\/)'\s*[,}]/g)].map(m => m[1]);
+const timedHosts = [...new Set([...audioSrc.matchAll(/base: '(https:[^']+)'\s*\+/g)].map(m => m[1]))];
+if (timedHosts.length) console.log('timed whole-surah sources (not folder-probed):', timedHosts);
 const verified = new Set(report.reciters.map(r => r.verified?.base).filter(Boolean));
 const missing = catalog.filter(b => !verified.has(b));
 console.log(`catalogue: ${catalog.length} reciters, ${catalog.length - missing.length} verified`);
