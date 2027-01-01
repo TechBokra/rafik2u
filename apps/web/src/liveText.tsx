@@ -16,17 +16,19 @@ const LANGS = ['ar-SA'];
  * (Chrome's processLocally). Browsers that would send audio to a server are refused, so audio never leaves.
  */
 export function LiveText({ surah, from, to }: { surah: number; from: number; to: number }) {
-  const [state, setState] = useState<'checking' | 'ready' | 'installable' | 'unsupported'>('checking');
+  const [state, setState] = useState<'idle' | 'checking' | 'installable' | 'unsupported'>('idle');
   const [on, setOn] = useState(false), [text, setText] = useState(''), [partial, setPartial] = useState(''), [err, setErr] = useState<string | null>(null);
   const rec = useRef<SR | null>(null);
   const expected = useMemo(() => { const w: string[] = []; for (let a = from; a <= to; a++) w.push(...getAyah(surah, a).text.split(' ').filter(lexical)); return w; }, [surah, from, to]);
-  useEffect(() => {
+  // Probed only when the learner presses the button (some headless/embedded browsers crash on the probe).
+  useEffect(() => () => rec.current?.abort(), []);
+  const start = async () => {
     const C = ctor(); if (!C?.available) { setState('unsupported'); return; }
-    C.available({ langs: LANGS, processLocally: true }).then(s => setState(s === 'available' ? 'ready' : s === 'downloadable' || s === 'downloading' ? 'installable' : 'unsupported')).catch(() => setState('unsupported'));
-    return () => rec.current?.abort();
-  }, []);
-  const start = () => {
-    const C = ctor(); if (!C) return;
+    setState('checking');
+    const s = await C.available({ langs: LANGS, processLocally: true }).catch(() => 'unavailable');
+    if (s === 'downloadable' || s === 'downloading') { setState('installable'); return; }
+    if (s !== 'available') { setState('unsupported'); return; }
+    setState('idle');
     const r = new C(); r.lang = LANGS[0]; r.continuous = true; r.interimResults = true; r.processLocally = true;
     if (r.processLocally !== true) { setState('unsupported'); return; }
     r.onresult = e => { let fin = '', mid = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) fin += ' ' + x[0].transcript; else mid += ' ' + x[0].transcript; }
@@ -40,10 +42,10 @@ export function LiveText({ surah, from, to }: { surah: number; from: number; to:
   return <section className="rq-card" data-testid="live-card"><h3>التسميع بالكتابة (تجريبي)</h3>
     <p className="rq-muted">يكتب المتصفح ما يسمعه منك أثناء التسميع. يعمل فقط إن كان التعرّف على جهازك نفسه، ولا يُرسل الصوت. قد يخطئ حتى في التلاوة الصحيحة، فهو ليس تقييمًا.</p>
     {state === 'unsupported' && <p className="rq-note" data-testid="live-unsupported">هذا المتصفح لا يتيح التعرّف على الجهاز. جرّبها في تطبيق رفيق على أندرويد، أو في Chrome حديث.</p>}
-    {state === 'installable' && <button className="rq-btn" onClick={() => { ctor()?.install?.({ langs: LANGS, processLocally: true }).then(ok => setState(ok ? 'ready' : 'unsupported')).catch(() => setState('unsupported')); }}>نزّل حزمة العربية للمتصفح</button>}
+    {state === 'installable' && <button className="rq-btn" onClick={() => { ctor()?.install?.({ langs: LANGS, processLocally: true }).then(ok => setState(ok ? 'idle' : 'unsupported')).catch(() => setState('unsupported')); }}>نزّل حزمة العربية للمتصفح</button>}
     {err && <p className="rq-error">{err}</p>}
-    {state === 'ready' && (on ? <button className="rq-btn rq-btn--primary" data-testid="live-stop" onClick={() => rec.current?.stop()}>■ أنهيت التسميع</button>
-      : <button className="rq-btn rq-btn--primary" data-testid="live-start" onClick={start}>🎙 ابدأ التسميع بالكتابة</button>)}
+    {state !== 'unsupported' && state !== 'installable' && (on ? <button className="rq-btn rq-btn--primary" data-testid="live-stop" onClick={() => rec.current?.stop()}>■ أنهيت التسميع</button>
+      : <button className="rq-btn rq-btn--primary" data-testid="live-start" disabled={state === 'checking'} onClick={() => void start()}>🎙 ابدأ التسميع بالكتابة</button>)}
     {(on || heard) && <p className="rq-passage" data-testid="live-text">{heard || '…'}</p>}
     {board && <p className="rq-muted">سمع المتصفح {ar(board.matched)} كلمة مطابقة من {ar(expected.length)}{board.differs.length ? ` · مختلفة: ${board.differs.slice(0, 5).map(d => toDisplayText(d.text)).join('، ')}` : ''}{board.skipped.length ? ` · لم تُسمع: ${ar(board.skipped.length)}` : ''}.</p>}
   </section>;
