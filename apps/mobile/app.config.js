@@ -42,6 +42,8 @@ module.exports = () => {
       // Development tool: never in a store (production) build.
       ...(process.env.EXPO_PUBLIC_RAFIQ_RELEASE === 'production' ? [] : ['expo-dev-client']),
       ['expo-audio', { microphonePermission: 'يستخدم رفيق الميكروفون لتسجيل تلاوتك عند ضغطك زر التسجيل فقط. التسجيلات تبقى على جهازك ولا تُرفع.', enableBackgroundRecording: false, enableBackgroundPlayback: true }],
+      // 0.7.1 experimental live text while reciting (Omar): on-device recognition only; audio is never sent anywhere.
+      ['expo-speech-recognition', { microphonePermission: 'يستخدم رفيق الميكروفون لتسجيل تلاوتك أو لعرضها مكتوبة عند ضغطك الزر فقط. الصوت يبقى على جهازك.', speechRecognitionPermission: 'يتعرّف رفيق على تلاوتك على جهازك فقط لعرضها مكتوبة.', androidSpeechServicePackages: ['com.google.android.as', 'com.google.android.googlequicksearchbox'] }],
       // 0.6 local reminders only (no push / FCM).
       ['expo-notifications', { color: '#164638' }],
       ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 220, backgroundColor: '#164638', resizeMode: 'contain' }],

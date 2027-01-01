@@ -81,7 +81,7 @@ service cloud.firestore {
         }
         function validPlan() {
           return planId == 'active'
-            && d().keys().hasOnly(['version', 'unit', 'scope', 'direction', 'newPagesPerDay', 'newAyahsPerDay', 'studyDays', 'startDate', 'technique', 'review', 'updatedAt'])
+            && d().keys().hasOnly(['version', 'unit', 'scope', 'direction', 'newPagesPerDay', 'newAyahsPerDay', 'studyDays', 'startDate', 'technique', 'review', 'catchUp', 'updatedAt'])
             && d().keys().hasAll(['version', 'unit', 'scope', 'direction', 'newPagesPerDay', 'studyDays', 'startDate', 'technique', 'review', 'updatedAt'])
             && d().version == 1 && d().unit in ['page', 'ayah']
             && (!('newAyahsPerDay' in d()) || intIn(d().newAyahsPerDay, 1, 20))
@@ -92,6 +92,7 @@ service cloud.firestore {
             && d().studyDays is list && d().studyDays.size() >= 1 && d().studyDays.size() <= 7
             && d().studyDays.hasOnly([0, 1, 2, 3, 4, 5, 6]) && d().studyDays.toSet().size() == d().studyDays.size()
             && isDate(d().startDate) && d().technique is string && d().technique.size() <= 40
+            && (!('catchUp' in d()) || d().catchUp in ['extend', 'spread', 'rest'])
             && validReview(d().review) && d().updatedAt == request.time;
         }
         allow get: if owner(uid) || isAdmin();

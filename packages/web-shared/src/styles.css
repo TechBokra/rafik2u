@@ -171,3 +171,24 @@ textarea { min-height: 90px; resize: vertical; }
 .rq-choice button { text-align: right; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--rafiq-line); background: var(--rafiq-paper); cursor: pointer; }
 .rq-choice button[aria-pressed='true'] { border-color: var(--rafiq-green); background: var(--rafiq-greenSoft); font-weight: 700; }
 .rq-local { font-size: 12px; color: var(--rafiq-muted); }
+
+/* Mushaf (Omar 0.7): ornamental double frame like a printed page, header with juz and hizb, highlights. */
+.rq-mushaf { background: #fffdf6; border: 3px double #c9a75a; outline: 1px solid #c9a75a; outline-offset: 4px; border-radius: 16px; padding: 14px 18px 10px; margin: 6px; touch-action: pan-y; }
+.rq-mushaf__head { display: flex; justify-content: space-between; color: var(--rafiq-goldDeep); font-size: .85rem; font-weight: 700; border-bottom: 1px solid #e8dcb5; padding-bottom: 6px; }
+.rq-mushaf__quarter { text-align: center; color: var(--rafiq-goldDeep); font-size: .85rem; margin-top: 4px; }
+.rq-mushaf__text { font-family: var(--rafiq-font-quran); font-size: 31px; line-height: 2.2; text-align: center; color: #1e2a24; }
+.rq-mushaf__text .ayah { cursor: pointer; border-radius: 6px; }
+.rq-mushaf__text .ayah:focus-visible { outline: 2px solid var(--rafiq-green); }
+.rq-mushaf__text .ayah.hl { background: #fbefc8; }
+.rq-mushaf__text .ayah.on { background: #f6ebcf; color: var(--rafiq-green); }
+.rq-mushaf__text .ayah.sel { background: var(--rafiq-greenSoft); color: var(--rafiq-green); }
+.rq-mushaf__text .no { color: var(--rafiq-goldDeep); font-size: .6em; font-family: var(--rafiq-font); }
+.rq-mushaf__surah { color: var(--rafiq-green); font-size: .8em; margin: 6px 0; }
+.rq-mushaf__foot { text-align: center; color: var(--rafiq-goldDeep); border-top: 1px solid #e8dcb5; padding-top: 4px; font-size: .9rem; }
+@media (max-width: 560px) { .rq-mushaf__text { font-size: 26px; } .rq-mushaf { padding: 10px 10px 8px; } }
+.rq-index { list-style: none; margin: 0; padding: 0; }
+.rq-index button { width: 100%; display: grid; grid-template-columns: 40px 1fr auto auto; gap: 10px; align-items: center; background: none; border: 0; border-bottom: 1px solid var(--rafiq-line); padding: 10px 4px; text-align: right; font: inherit; cursor: pointer; }
+.rq-index button:hover { background: var(--rafiq-greenSoft); }
+.rq-index .n { color: var(--rafiq-goldDeep); font-weight: 700; text-align: center; }
+.rq-index .pg { color: var(--rafiq-muted); font-size: .85rem; }
+.rq-resume { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #fbf3dc; border: 1px solid #e8dcb5; border-radius: 14px; padding: 12px 14px; cursor: pointer; font: inherit; text-align: right; }

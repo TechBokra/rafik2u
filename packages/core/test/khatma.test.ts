@@ -30,3 +30,9 @@ describe('khatma (remaining pages ÷ remaining days)',()=>{
   expect(khatmaToday(k,'2026-12-28').finished).toBe(true);
  });
 });
+import {editKhatmaDays as edit} from '../src';
+describe('edit khatma days',()=>{it('keeps start and pages, never ends before today',()=>{
+  const k={startDate:'2027-01-01',days:30,pagesRead:100};
+  expect(edit(k,60,'2027-01-05')).toEqual({...k,days:60});
+  expect(edit(k,2,'2027-01-05').days).toBe(5);
+});});

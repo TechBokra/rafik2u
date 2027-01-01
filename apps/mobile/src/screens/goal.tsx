@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
-  availableReciters, buildPlaylist, defaultPlan, localToday, reciterById, validatePlan, WEEKDAYS_AR,
-  type MemorizationPlan,
+  availableReciters, buildPlaylist, CATCH_UP_AR, defaultPlan, localToday, planFinishFromLedger, reciterById, validatePlan, WEEKDAYS_AR,
+  type CatchUp, type MemorizationPlan,
 } from '@rafiq/core';
-import { pagesCoveredBySurahs, surahs } from '@rafiq/quran-text';
+import { juzPages, pagesCoveredBySurahs, surahs } from '@rafiq/quran-text';
 import { authErrorAr, useStore } from '../store';
 import { usePlayer } from '../audio';
 import { arNum, Back, Body, Btn, Card, Muted, Notice, Pill, Row, Stepper, Title, Toggle } from '../ui';
@@ -25,6 +25,30 @@ function AmountPicker({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<
 }
 function DaysPicker({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<MemorizationPlan>) => void }) {
   return <Row>{WEEKDAYS_AR.map((d, i) => <Toggle key={i} testID={`day-${i}`} title={d} selected={plan.studyDays.includes(i)} onPress={() => set({ studyDays: plan.studyDays.includes(i) ? plan.studyDays.filter(x => x !== i) : [...plan.studyDays, i].sort() })} />)}</Row>;
+}
+
+/** Omar 0.7 (from Mahyay's plan screen): a specific juz, the daily amount, what happens after a missed day, and the expected finish. */
+export function PlanChoices({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<MemorizationPlan>) => void }) {
+  const st = useStore();
+  const [juz, setJuz] = useState(false);
+  const f = validatePlan(plan).length ? null : planFinishFromLedger(plan, st.snap?.exactLedger ?? null, localToday());
+  const unitWord = plan.unit === 'ayah' ? 'آية' : 'صفحة';
+  return <View style={{ gap: 8 }}>
+    <Btn small testID="goal-juz" kind={juz ? 'primary' : 'ghost'} title="جزء محدد…" onPress={() => setJuz(v => !v)} />
+    {juz && <Row>{Array.from({ length: 30 }, (_, i) => i + 1).map(j => <Toggle key={j} testID={`juz-${j}`} title={arNum(j)}
+      selected={plan.scope.fromPage === juzPages(j).fromPage && plan.scope.toPage === juzPages(j).toPage}
+      onPress={() => set({ unit: 'page', scope: juzPages(j), direction: 'forward', newPagesPerDay: Math.max(1, plan.newPagesPerDay) })} />)}</Row>}
+    {plan.unit === 'ayah'
+      ? <Stepper label="آيات جديدة كل يوم" value={plan.newAyahsPerDay} min={1} max={20} onChange={v => set({ newAyahsPerDay: v })} />
+      : <Stepper label="صفحات جديدة كل يوم" value={Math.max(1, plan.newPagesPerDay)} min={1} max={5} onChange={v => set({ newPagesPerDay: v })} />}
+    <Body bold>إذا فاتك يوم</Body>
+    {(['extend', 'spread', 'rest'] as CatchUp[]).map(c => <View key={c} style={{ gap: 2 }}>
+      <Toggle testID={`catchup-${c}`} title={CATCH_UP_AR[c].title} selected={(plan.catchUp ?? 'extend') === c} onPress={() => set({ catchUp: c })} />
+      <Muted>{CATCH_UP_AR[c].sub}</Muted></View>)}
+    {f && <Notice>{f.total - f.done > 0
+      ? <>موعد الإتمام المتوقع: {f.gregorian} — {f.hijri}. المتبقي {arNum(f.total - f.done)} {unitWord}{f.debt ? ` (فاتك ${arNum(f.debt)})` : ''}.</>
+      : <>أتممت هذا الهدف. اختر هدفًا جديدًا.</>}</Notice>}
+  </View>;
 }
 
 // ─────────────── First launch (no account needed) ───────────────
@@ -63,7 +87,7 @@ export function Onboarding({ haveAccount, freeStart, renew, done }: { haveAccoun
       <Body bold>أيام الحفظ ({arNum(plan.studyDays.length)} من ٧)</Body>
       <DaysPicker plan={plan} set={set} />
       <Btn small kind="ghost" title="كل أيام الأسبوع" onPress={() => set({ studyDays: [0, 1, 2, 3, 4, 5, 6] })} />
-      <Notice>اختيارك الحالي: {plan.unit === 'ayah' ? `${arNum(plan.newAyahsPerDay)} آيات` : `${arNum(plan.newPagesPerDay)} صفحة`} في أيام الحفظ.</Notice>
+      <PlanChoices plan={plan} set={set} />
       {validatePlan(plan).map(e => <Notice key={e} tone="error">{e}</Notice>)}
       <Row><Btn small title="→ رجوع" onPress={() => setStep(1)} /><Btn testID="ob-next" kind="primary" title="التالي" disabled={validatePlan(plan).length > 0} onPress={() => setStep(3)} /></Row>
     </>}
@@ -73,7 +97,7 @@ export function Onboarding({ haveAccount, freeStart, renew, done }: { haveAccoun
       {err && <Notice tone="error">{err}</Notice>}
       <Row><Btn small title="→ رجوع" onPress={() => setStep(2)} />{renew
         ? <Btn testID="ob-next" kind="primary" title="التالي" onPress={() => setStep(4)} />
-        : <Btn testID="ob-finish" kind="primary" disabled={busy} title={busy ? '…' : 'ابدأ رحلتي'} onPress={() => void finish()} />}</Row>
+        : <Btn testID="ob-finish" kind="primary" disabled={busy} title={busy ? '…' : 'ابدأ الخطة'} onPress={() => void finish()} />}</Row>
     </>}
     {step === 4 && <>
       <Title sub="تبدأ الخطة الجديدة من اليوم. ما حفظته من قبل يبقى في محفوظك ومراجعتك">هل أنت واثق من تغيير طريقة الحفظ؟</Title>
@@ -122,6 +146,7 @@ export function GoalEditor({ back }: { back: () => void }) {
       <AmountPicker plan={plan} set={set} />
       <Body bold>أيام الحفظ</Body>
       <DaysPicker plan={plan} set={set} />
+      <PlanChoices plan={plan} set={set} />
       <Btn small kind="ghost" title={adv ? 'إخفاء الإعدادات المتقدمة' : 'إعدادات متقدمة'} onPress={() => setAdv(v => !v)} />
       {adv && <>
         <Notice>هذه الإعدادات مؤقتة وقابلة للتغيير حتى تُعتمد طرق الحفظ مع المعلمين.</Notice>

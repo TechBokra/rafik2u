@@ -8,6 +8,7 @@ import { usePlayer } from '../audio';
 import { Passage } from '../quran';
 import { ListenControls } from '../listen';
 import { RecordPanel } from '../recorder';
+import { LiveText } from '../liveText';
 import { arNum, Back, Body, Btn, Card, Field, Muted, Notice, Pill, Row } from '../ui';
 
 /** Self-reported inventory is independent from daily assignment, mastery and reviews. */
@@ -52,6 +53,7 @@ export function CoverageScreen({ back, goal, scrollToTop }: { back?: () => void;
       <Row>{hidden && revealed < practiceTo-practice.from && <Btn testID="coverage-reveal-next" title="اكشف الآية التالية" onPress={()=>setRevealed(v=>v+1)} />}
         <Btn title={hidden?'أظهر الآيات':'أخفِ الآيات'} onPress={()=>{setHidden(v=>!v);setRevealed(0);setLevel(0);}} /></Row>
       <RecordPanel key={practice.surah+'-'+practice.from} tag={practice.surah+'-'+practice.from+'-'+practiceTo} beforeRecord={()=>player.stop()} />
+      {hidden && <LiveText key={'live-'+practice.surah+'-'+practice.from} surah={practice.surah} from={practice.from} to={practiceTo} beforeStart={()=>player.stop()} />}
       <ListenControls surah={practice.surah} from={practice.from} to={practiceTo} compact />
       {practiceTo<practice.to && <Btn kind="primary" title="المقطع التالي" onPress={()=>startPractice({...practice,from:practiceTo+1})} />}
       <Btn kind="ghost" title="إنهاء التدريب" onPress={endPractice} />

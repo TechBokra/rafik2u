@@ -4,7 +4,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { configureAudioRelease, localToday, type SurahAyahRange } from '@rafiq/core';
-import { loadPauseMarks, loadQuran, type PauseMarksData, type QuranData } from '@rafiq/quran-text';
+import { loadContentMeta, loadPauseMarks, loadQuran, type ContentMeta, type PauseMarksData, type QuranData } from '@rafiq/quran-text';
+import contentMeta from '@rafiq/quran-text/content-meta';
 import pauseMarks from '@rafiq/quran-text/pause-marks';
 import quranData from '@rafiq/quran-text/data';
 import { colors } from './src/theme';
@@ -13,6 +14,7 @@ import { PlayerProvider, usePlayer } from './src/audio';
 import { TodayHome, SessionScreen } from './src/screens/today';
 import { ExactWardScreen, ExactProgressScreen, ExactWardSwitchScreen } from './src/screens/exactWard';
 import { MushafScreen } from './src/screens/mushaf';
+import { ListenAllScreen } from './src/screens/listenAll';
 import { ProgressScreen } from './src/screens/progress';
 import { AccountScreen, ImportOfferCard, MoreScreen, type Sub } from './src/screens/more';
 import { KhatmaCard, WeakCard } from './src/khatma';
@@ -24,18 +26,19 @@ import { HomeTop, type HomeLink } from './src/home';
 
 loadQuran(quranData as unknown as QuranData);
 loadPauseMarks(pauseMarks as unknown as PauseMarksData);
+loadContentMeta(contentMeta as unknown as ContentMeta);
 // Release channel: 'production' only for a store release; it refuses audio sources without approved rights.
 configureAudioRelease(process.env.EXPO_PUBLIC_RAFIQ_RELEASE === 'production' ? 'production' : 'internal');
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
-type Tab = 'today' | 'mushaf' | 'hifz' | 'quiz' | 'progress' | 'more';
+type Tab = 'today' | 'mushaf' | 'listen' | 'hifz' | 'quiz' | 'progress' | 'more';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'today', label: 'اليوم', icon: '☀' }, { id: 'mushaf', label: 'المصحف', icon: '📖' },
   { id: 'hifz', label: 'الحفظ', icon: '✦' }, { id: 'quiz', label: 'اختبرني', icon: '?' }, { id: 'progress', label: 'التقدّم', icon: '📈' }, { id: 'more', label: 'المزيد', icon: '☰' },
 ];
 
 const HOME_LINKS: HomeLink[] = [
-  { id: 'mushaf', label: 'المصحف', icon: '📖', sub: '٦٠٤ صفحات' }, { id: 'hifz', label: 'الحفظ', icon: '✦', sub: 'محفوظي والتسميع' },
+  { id: 'mushaf', label: 'المصحف', icon: '📖', sub: '٦٠٤ صفحات' }, { id: 'listen', label: 'الاستماع', icon: '🎧', sub: 'السور كاملة' }, { id: 'hifz', label: 'الحفظ', icon: '✦', sub: 'محفوظي والتسميع' },
   { id: 'quiz', label: 'اختبرني', icon: '?', sub: 'اختبارات الحفظ' }, { id: 'progress', label: 'التقدّم', icon: '📈', sub: 'ما أنجزته' },
   { id: 'journey', label: 'رحلة جديدة', icon: '🧭', sub: 'تخصيص الحفظ' }, { id: 'more', label: 'المزيد', icon: '☰', sub: 'القارئ والإعدادات' },
 ];
@@ -101,6 +104,7 @@ function Shell() {
   else if (st.loadError) body = <Notice tone="error">{st.loadError}</Notice>;
   else if (!hasPlan && !freeMode) body = accountFirst ? <AccountScreen back={() => setAccountFirst(false)} /> : <Onboarding haveAccount={st.canSync ? () => setAccountFirst(true) : undefined} freeStart={freeStart} />;
   else if (tab === 'mushaf') body = <MushafScreen />;
+  else if (tab === 'listen') body = <ListenAllScreen />;
   else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgressScreen day={day} openInventory={()=>go('hifz')} />;
   else if (tab === 'progress') body = <ProgressScreen openPage={openPage} startReview={() => { go('today'); mark('session'); setExtraSession(false); setInSession(true); }} />;
   else if (tab === 'quiz') body = <QuizScreen key={st.uid+(quizPreset?.length?`-${quizPreset[0].surah}-${quizPreset[0].from}-${quizPreset.length}`:'')} preset={quizPreset} inventory={()=>go('hifz')} />;
@@ -108,7 +112,7 @@ function Shell() {
   else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} />;
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<SessionScreen initialExtra={extraSession} onSaved={()=>scroll.current?.scrollTo({y:0,animated:true})} close={()=>setInSession(false)}/>:<><TodayHome openProgress={()=>go('progress')} start={extra=>{mark(extra?'session-extra':'session');setExtraSession(!!extra);setInSession(true);}}/><ExactWardSwitchScreen/></>;
   else body = <ExactWardScreen key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset([s]);}} />;
-  if (tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><HomeTop links={HOME_LINKS} open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id as Tab); }} /><KhatmaCard openPage={openPage} /><WeakCard test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
+  if (tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><HomeTop links={HOME_LINKS} resume={{ page: st.prefs.lastPage, openPage }} open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id as Tab); }} /><KhatmaCard openPage={openPage} /><WeakCard test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
   const showTabs = loaded && !st.loadError && (hasPlan || freeMode);
   // Screen transitions including completion of onboarding need a fresh scroll offset.
   const scrollKey = showTabs ? `${st.uid}-${tab}-${inSession}-${moreSub ?? ''}` : `${st.uid}-onboarding-${accountFirst}`;
@@ -122,7 +126,7 @@ function Shell() {
       </View>
       <Text style={st_.badge}>{st.account.kind === 'account' ? '☁ متزامن' : 'على هذا الجهاز'} · تجريبي</Text>
     </View>
-    {player.state.status !== 'idle' && player.state.status !== 'ended' && tab !== 'mushaf' && !inSession && <Pressable onPress={player.toggle} style={st_.mini}>
+    {player.state.status !== 'idle' && player.state.status !== 'ended' && tab !== 'mushaf' && tab !== 'listen' && !inSession && <Pressable onPress={player.toggle} style={st_.mini}>
       <Text style={{ color: colors.green, fontWeight: '700' }}>{player.state.status === 'playing' ? '❚❚' : '▶'}  {player.label}</Text>
     </Pressable>}
     <ScrollView ref={scroll} key={scrollKey} style={{flex:1}} contentContainerStyle={[st_.content, keyboardH ? { paddingBottom: 36 + keyboardH } : null]} keyboardShouldPersistTaps="handled"

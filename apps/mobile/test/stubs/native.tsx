@@ -24,3 +24,6 @@ export const cancelAllScheduledNotificationsAsync = async () => undefined;
 export const scheduleNotificationAsync = async () => '';
 export const AndroidImportance = { DEFAULT: 3 };
 export const SchedulableTriggerInputTypes = { DATE: 'date' };
+// expo-speech-recognition (0.7.1 experimental live text): unit tests never start recognition.
+export const ExpoSpeechRecognitionModule = { supportsOnDeviceRecognition: () => false, getSupportedLocales: async () => ({ locales: [], installedLocales: [] }), requestPermissionsAsync: async () => ({ granted: false }), start() {}, stop() {}, abort() {}, androidTriggerOfflineModelDownload: async () => ({ status: 'download_canceled' }) };
+export const useSpeechRecognitionEvent = () => undefined;

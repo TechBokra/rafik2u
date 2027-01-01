@@ -100,3 +100,8 @@ These are in `docs/drafts/rights-letters.md`. Each needs the owner's approval, t
   | 106 | muhammad-tablawi/r1 | Tablawi, murattal |
   | 123 | mishary-alafasy/r1 | Alafasy, murattal |
 - The Mahyay team asked MP3Quran for written confirmation (no reply yet). Nothing has been sent from Rafiq.
+
+### «الاستماع» — whole surahs from the MP3Quran catalogue (added 2 Jan 2027)
+- The reciter list comes from `https://www.mp3quran.net/api/v3/reciters?language=ar` at run time (cached 7 days); files play from MP3Quran's servers (`*.mp3quran.net`, https only).
+- Basis: MP3Quran's statement on its privacy page that any visitor or developer may use any material or link from the site. Producers' and reciters' rights are not separately cleared.
+- Gate: `fullSurahListeningAllowed()` is false in production builds, and the web shows it only to accounts allowed to play audio. **Owner decision needed before a store release.**

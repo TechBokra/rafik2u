@@ -18,8 +18,9 @@ import { firebaseDeletionBackend } from './accountDeletion';
 import { cleanupAccountOnDevice } from './localCleanup';
 import { syncReminders } from './reminders';
 
-export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean; backgroundPlay: boolean; reminder: ReminderPrefs; rate: number }
-const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, continuous: false, backgroundPlay: true, reminder: DEFAULT_REMINDER, rate: 1 };
+export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean; backgroundPlay: boolean; reminder: ReminderPrefs; rate: number;
+  /** Mushaf (Omar 0.7): «ضع علامة» page, highlighted ayah ids, reading mode. */ bookmark: number | null; highlights: number[]; mushafMode: 'page' | 'continuous' }
+const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, continuous: false, backgroundPlay: true, reminder: DEFAULT_REMINDER, rate: 1, bookmark: null, highlights: [], mushafMode: 'page' };
 const PREFS_KEY = 'rafiq.prefs.v1';
 const googleClientId = process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_WEB_CLIENT_ID;
 export const googleEnabled = mode === 'dev' && process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_TEST === '1' && !!googleClientId;

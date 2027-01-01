@@ -42,7 +42,11 @@ export interface MemorizationPlan {
   startDate: string; // YYYY-MM-DD
   technique: string; // free label, e.g. 'default-placeholder'
   review: ReviewSettings;
+  /** What happens after a missed study day (Omar 0.7, from Mahyay M06): push the finish date, spread the backlog
+   *  over the next study days (at most half a dose extra per day), or make it up on rest days. Absent = 'extend'. */
+  catchUp?: CatchUp;
 }
+export type CatchUp = 'extend' | 'spread' | 'rest';
 
 export type PageOrigin = 'new' | 'inventory';
 
@@ -145,6 +149,7 @@ export function validatePlan(p: MemorizationPlan): string[] {
   if (!r.intervalsDays.length || r.intervalsDays.length > 10 || r.intervalsDays.some((d, i) => !Number.isInteger(d) || d < 1 || d > 365 || (i > 0 && d < r.intervalsDays[i - 1]))) e.push('فواصل المراجعة يجب أن تكون أعدادًا متزايدة بين ١ و٣٦٥.');
   if (!Number.isInteger(r.cycleDays) || r.cycleDays < 1 || r.cycleDays > 60) e.push('دورة المراجعة بين ١ و٦٠ يومًا.');
   if (!Number.isInteger(r.maxReviewPerDay) || r.maxReviewPerDay < 1 || r.maxReviewPerDay > 40) e.push('الحد اليومي للمراجعة بين ١ و٤٠.');
+  if (p.catchUp !== undefined && !['extend', 'spread', 'rest'].includes(p.catchUp)) e.push('اختيار الأيام الفائتة غير معروف.');
   return e;
 }
 

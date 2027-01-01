@@ -1,41 +1,97 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { attributionAr, buildPlaylist, passagePlaylist, reciterById, SURAH_AYAH_COUNTS } from '@rafiq/core';
-import { firstPageOfSurah, getAyah, getPage, juzOfAyahId, surahs, toDisplayText, TOTAL_PAGES, withPauseMarks } from '@rafiq/quran-text';
+import { firstPageOfSurah, getAyah, getPage, juzOfAyahId, QUARTER_AR, quarterOfId, quarterStartsIn, surahInfo, surahInfoCredit, surahs, tafsirCredit, tafsirOf, toDisplayText, TOTAL_PAGES, withPauseMarks } from '@rafiq/quran-text';
+import { ensureTafsir } from '../tafsir';
+import { SimilarCard } from '../similar';
 import { colors } from '../theme';
 import { useStore } from '../store';
 import { usePlayer } from '../audio';
 import { QURAN_FONT, surahName } from '../quran';
-import { arNum, Body, Btn, Card, Field, Muted, Notice, Row } from '../ui';
+import { arNum, Body, Btn, Card, Field, Muted, Notice, Row, Toggle } from '../ui';
 
-/** Read and listen. Tap an ayah to play from it; the playing ayah is highlighted. */
+type Tab = 'surahs' | 'juz';
+const JUZ_PAGES: number[] = (() => { const out: number[] = []; for (let p = 1; p <= TOTAL_PAGES; p++) { const j = juzOfAyahId(getPage(p)[0].id); if (!out[j - 1]) out[j - 1] = p; } return out; })();
+const SWIPE = 60;
+
+/** Omar 0.7: index by surah and juz, page header with juz and hizb quarters, ornamental frame, bookmark, continuous text,
+ *  swipe between pages, and an ayah panel (highlight, two tafsirs, look-alike ayahs, about the surah). Layout and colours are Rafiq's. */
 export function MushafScreen() {
   const st = useStore();
   const p = usePlayer();
   const page = st.prefs.lastPage;
-  const setPage = (n: number) => void st.setPrefs({ lastPage: Math.min(TOTAL_PAGES, Math.max(1, n)) });
-  const [pick, setPick] = useState(false), [passage, setPassage] = useState(false);
+  const setPage = (n: number) => { setSel(null); void st.setPrefs({ lastPage: Math.min(TOTAL_PAGES, Math.max(1, n)) }); };
+  const [index, setIndex] = useState<Tab | null>(null), [passage, setPassage] = useState(false), [sel, setSel] = useState<number | null>(null);
+  const continuous = st.prefs.mushafMode === 'continuous';
   const ayahs = useMemo(() => getPage(page), [page]);
+  const firstSurah = ayahs[0].surah;
+  const shown = useMemo(() => continuous ? Array.from({ length: SURAH_AYAH_COUNTS[firstSurah - 1] }, (_, i) => getAyah(firstSurah, i + 1)) : ayahs, [continuous, firstSurah, ayahs]);
   const r = reciterById(st.prefs.reciterId);
   const label = (s: number, a: number, b: number) => `${surahName(s)} ${arNum(a)}–${arNum(b)}`;
   const playFrom = (surah: number, ayah: number, toEndOfSurah = false) => {
-    const lastOnPage = Math.max(...ayahs.filter(x => x.surah === surah).map(x => x.ayah));
-    const to = toEndOfSurah ? SURAH_AYAH_COUNTS[surah - 1] : lastOnPage;
+    const lastOnPage = Math.max(...ayahs.filter(x => x.surah === surah).map(x => x.ayah), ayah);
+    const to = toEndOfSurah || continuous ? SURAH_AYAH_COUNTS[surah - 1] : lastOnPage;
     p.play(buildPlaylist(r, { surah, from: ayah, to, repeatEach: 1 }), label(surah, ayah, to));
   };
   const playing = p.item && p.state.status === 'playing' ? p.item : null;
-  const firstSurah = ayahs[0].surah;
+  const quarters = quarterStartsIn(ayahs[0].id, ayahs[ayahs.length - 1].id);
+  const q0 = quarterOfId(ayahs[0].id);
+  const highlights = new Set(st.prefs.highlights);
+  const marked = st.prefs.bookmark === page;
+  const swipe = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+    onPanResponderRelease: (_e, g) => { if (g.dx > SWIPE) pageRef.current(1); else if (g.dx < -SWIPE) pageRef.current(-1); },
+  })).current;
+  const pageRef = useRef((d: number) => setPage(page + d)); pageRef.current = (d: number) => { if (!continuous) setPage(page + d); };
+  const selAyah = sel ? shown.find(x => x.id === sel) ?? null : null;
+
+  if (index) return <Card title="فهرس المصحف">
+    <Row><Toggle testID="index-surahs" title="السور" selected={index === 'surahs'} onPress={() => setIndex('surahs')} /><Toggle testID="index-juz" title="الأجزاء" selected={index === 'juz'} onPress={() => setIndex('juz')} />
+      <Btn small kind="ghost" title="إغلاق" onPress={() => setIndex(null)} /></Row>
+    {st.prefs.bookmark && <Btn testID="index-bookmark" small title={`★ العلامة: صفحة ${arNum(st.prefs.bookmark)}`} onPress={() => { setPage(st.prefs.bookmark!); setIndex(null); }} />}
+    {index === 'surahs' ? surahs().map(x => <Pressable key={x.n} testID={`index-surah-${x.n}`} onPress={() => { setPage(firstPageOfSurah(x.n)); setIndex(null); }} style={st_.indexRow}>
+      <Text style={st_.indexNum}>{arNum(x.n)}</Text><Text style={st_.indexName}>{x.name} <Text style={{ color: colors.muted, fontWeight: '400', fontSize: 13 }}>· {arNum(x.ayahs)} آية</Text></Text><Text style={st_.indexPage}>ص {arNum(firstPageOfSurah(x.n))}</Text>
+    </Pressable>) : JUZ_PAGES.map((pg, i) => <Pressable key={i} testID={`index-juz-${i + 1}`} onPress={() => { setPage(pg); setIndex(null); }} style={st_.indexRow}>
+      <Text style={st_.indexNum}>{arNum(i + 1)}</Text><Text style={st_.indexName}>الجزء {arNum(i + 1)} <Text style={{ color: colors.muted, fontWeight: '400', fontSize: 13 }}>· {surahName(getPage(pg)[0].surah)}</Text></Text><Text style={st_.indexPage}>ص {arNum(pg)}</Text>
+    </Pressable>)}
+  </Card>;
 
   return <>
-    <Card title={`صفحة ${arNum(page)} · سورة ${surahName(firstSurah)}`} aside={<Muted>الجزء {arNum(juzOfAyahId(ayahs[0].id))}</Muted>}>
+    <Row>
+      <Btn small title="→ السابقة" disabled={continuous || page <= 1} onPress={() => setPage(page - 1)} />
+      <Btn small testID="pick-surah" title="الفهرس" onPress={() => setIndex('surahs')} />
+      <Btn small testID="mushaf-bookmark" kind={marked ? 'primary' : 'default'} title={marked ? '★ العلامة هنا' : '☆ ضع علامة'} onPress={() => void st.setPrefs({ bookmark: marked ? null : page })} />
+      <Btn small testID="mushaf-mode" title={continuous ? 'عرض الصفحات' : 'نص متصل'} onPress={() => { setSel(null); void st.setPrefs({ mushafMode: continuous ? 'page' : 'continuous' }); }} />
+      <Btn small title="التالية ←" disabled={continuous || page >= TOTAL_PAGES} onPress={() => setPage(page + 1)} />
+    </Row>
+    <View {...swipe.panHandlers} style={st_.frameOuter}><View style={st_.frameInner}>
+      <View style={st_.head}>
+        <Text style={st_.headText}>سورة {surahName(firstSurah)}</Text>
+        <Text style={st_.headText}>الجزء {arNum(juzOfAyahId(ayahs[0].id))}{q0 ? ` · الحزب ${arNum(q0.hizb)}` : ''}</Text>
+      </View>
+      {!continuous && quarters.map(x => <Text key={x.id} style={st_.quarter}>۞ {QUARTER_AR[x.quarter - 1]} {arNum(x.hizb)}</Text>)}
+      <Text style={st_.quran}>
+        {shown.map(a => {
+          const on = playing && playing.kind === 'ayah' && playing.surah === a.surah && playing.ayah === a.ayah;
+          const hl = highlights.has(a.id), picked = sel === a.id;
+          return <React.Fragment key={a.id}>
+            {a.ayah === 1 && <Text>{'\n'}<Text style={st_.surahTitle}>﴿ سورة {surahName(a.surah)} ﴾</Text>{'\n'}{a.surah !== 1 && a.surah !== 9 ? <Text style={{ color: colors.green }}>{toDisplayText(getAyah(1, 1).text)}{'\n'}</Text> : null}</Text>}
+            <Text testID={`ayah-${a.surah}-${a.ayah}`} onPress={() => setSel(picked ? null : a.id)}
+              style={[hl && { backgroundColor: '#FBEFC8' }, on && { backgroundColor: '#F6EBCF', color: colors.green }, picked && { backgroundColor: colors.greenSoft, color: colors.green }]}>{toDisplayText(withPauseMarks(a))}</Text>
+            <Text style={{ color: colors.goldDeep, fontSize: 17, fontFamily: undefined }}> ﴿{arNum(a.ayah)}﴾ </Text>
+          </React.Fragment>;
+        })}
+      </Text>
+      <Text style={st_.pageNo}>{continuous ? `نص متصل · ${arNum(SURAH_AYAH_COUNTS[firstSurah - 1])} آية` : arNum(page)}</Text>
+    </View></View>
+    {selAyah && <AyahPanel a={selAyah} highlighted={highlights.has(selAyah.id)} close={() => setSel(null)}
+      toggleHighlight={() => void st.setPrefs({ highlights: highlights.has(selAyah.id) ? st.prefs.highlights.filter(x => x !== selAyah.id) : [...st.prefs.highlights, selAyah.id].slice(-500) })}
+      play={() => playFrom(selAyah.surah, selAyah.ayah)} />}
+    {!selAyah && <Muted>اسحب يمينًا أو يسارًا للتنقل بين الصفحات. المس أي آية لتظليلها أو قراءة تفسيرها أو الاستماع منها.</Muted>}
+    <Card>
       <Row>
-        <Btn small title="→ السابقة" disabled={page <= 1} onPress={() => setPage(page - 1)} />
-        <Btn small testID="pick-surah" title="السور" onPress={() => setPick(v => !v)} />
-        <Btn small title="التالية ←" disabled={page >= TOTAL_PAGES} onPress={() => setPage(page + 1)} />
-      </Row>
-      <Row>
-        <Btn small testID="play-page" kind="primary" title="▶ استمع للصفحة" onPress={() => playFrom(ayahs[0].surah, ayahs[0].ayah)} />
-        <Btn small title="▶ السورة كاملة" onPress={() => playFrom(firstSurah, 1, true)} />
+        <Btn small testID="play-page" kind="primary" title={continuous ? '▶ استمع للسورة' : '▶ استمع للصفحة'} onPress={() => playFrom(shown[0].surah, shown[0].ayah)} />
+        {!continuous && <Btn small title="▶ السورة كاملة" onPress={() => playFrom(firstSurah, 1, true)} />}
         {p.state.status !== 'idle' && <Btn small title={p.state.status === 'playing' ? '❚❚' : '▶'} onPress={p.toggle} />}
         {p.state.status !== 'idle' && <Btn small kind="ghost" title="■" onPress={p.stop} />}
       </Row>
@@ -43,26 +99,55 @@ export function MushafScreen() {
       {playing && <Muted>يُتلى الآن: {playing.kind === 'basmala' ? 'البسملة' : `${surahName(playing.surah)} — الآية ${arNum(playing.ayah)}`}</Muted>}
       <Btn small testID="passage-open" kind="ghost" title={passage ? 'إخفاء اختيار المقطع' : '▶ استمع لمقطع تختاره (من آية إلى آية)'} onPress={() => setPassage(v => !v)} />
       {passage && <PassagePicker start={{ surah: ayahs[0].surah, ayah: ayahs[0].ayah }} end={{ surah: ayahs[ayahs.length - 1].surah, ayah: ayahs[ayahs.length - 1].ayah }} />}
-      {pick && <View>{surahs().map(x => <Pressable key={x.n} onPress={() => { setPage(firstPageOfSurah(x.n)); setPick(false); }} style={{ paddingVertical: 9, borderBottomWidth: 1, borderColor: colors.line }}>
-        <Body>{arNum(x.n)}. {x.name} <Text style={{ color: colors.muted }}>({arNum(x.ayahs)} آية)</Text></Body>
-      </Pressable>)}</View>}
     </Card>
-    <View style={{ backgroundColor: '#FFFDF6', borderRadius: 16, borderWidth: 1, borderColor: '#E8DCB5', padding: 16 }}>
-      <Text style={{ writingDirection: 'rtl', textAlign: 'center', fontSize: 24, lineHeight: 52, color: '#1E2A24', fontFamily: QURAN_FONT }}>
-        {ayahs.map(a => {
-          const on = playing && playing.kind === 'ayah' && playing.surah === a.surah && playing.ayah === a.ayah;
-          return <React.Fragment key={a.id}>
-            {a.ayah === 1 && <Text>{'\n'}<Text style={{ color: colors.green, fontSize: 20 }}>سورة {surahName(a.surah)}</Text>{'\n'}{a.surah !== 1 && a.surah !== 9 ? <Text style={{ color: colors.green }}>{toDisplayText(getAyah(1, 1).text)}{'\n'}</Text> : null}</Text>}
-            <Text testID={`ayah-${a.surah}-${a.ayah}`} onPress={() => playFrom(a.surah, a.ayah)} style={on ? { backgroundColor: '#F6EBCF', color: colors.green } : undefined}>{toDisplayText(withPauseMarks(a))}</Text>
-            <Text style={{ color: colors.goldDeep, fontSize: 16, fontFamily: undefined }}> ﴿{arNum(a.ayah)}﴾ </Text>
-          </React.Fragment>;
-        })}
-      </Text>
-    </View>
-    <Muted>اضغط على أي آية للاستماع منها. {attributionAr(r)}</Muted>
+    <Muted>{attributionAr(r)}</Muted>
     <Muted>رواية حفص، مصحف المدينة، ترقيم صفحات طبعة مجمع الملك فهد ١٤٢١هـ (٦٠٤ صفحات). النص مُتحقق منه آليًا ويُعرض كما هو. المصادر والتراخيص في «المزيد ← عن رفيق».</Muted>
   </>;
 }
+
+/** Tapped ayah: listen, highlight, tafsir (al-Mukhtasar / al-Wajiz), look-alike ayahs, about the surah. */
+function AyahPanel({ a, highlighted, toggleHighlight, play, close }: { a: { id: number; surah: number; ayah: number }; highlighted: boolean; toggleHighlight: () => void; play: () => void; close: () => void }) {
+  const [view, setView] = useState<'none' | 'mukhtasar' | 'wajiz' | 'similar' | 'surah'>('none');
+  const open = (v: typeof view) => { if (v === 'mukhtasar' || v === 'wajiz') ensureTafsir(v); setView(cur => cur === v ? 'none' : v); };
+  const info = surahInfo(a.surah);
+  return <Card title={`${surahName(a.surah)} — الآية ${arNum(a.ayah)}`} aside={<Btn small kind="ghost" title="✕" onPress={close} />}>
+    <Row>
+      <Btn small testID="ayah-play" title="▶ استمع من هنا" onPress={play} />
+      <Btn small testID="ayah-highlight" kind={highlighted ? 'primary' : 'default'} title={highlighted ? 'إزالة التظليل' : 'ظلّل'} onPress={toggleHighlight} />
+      <Btn small testID="ayah-tafsir" kind={view === 'mukhtasar' || view === 'wajiz' ? 'primary' : 'default'} title="التفسير" onPress={() => open(view === 'wajiz' ? 'wajiz' : 'mukhtasar')} />
+      <Btn small testID="ayah-similar" kind={view === 'similar' ? 'primary' : 'default'} title="المتشابهات" onPress={() => open('similar')} />
+      <Btn small testID="ayah-about" kind={view === 'surah' ? 'primary' : 'default'} title="عن السورة" onPress={() => open('surah')} />
+    </Row>
+    {(view === 'mukhtasar' || view === 'wajiz') && <>
+      <Row><Toggle testID="tafsir-mukhtasar" title="المختصر" selected={view === 'mukhtasar'} onPress={() => open('mukhtasar')} /><Toggle testID="tafsir-wajiz" title="الوجيز للواحدي" selected={view === 'wajiz'} onPress={() => open('wajiz')} /></Row>
+      <Body testID="tafsir-text">{tafsirOf(view, a.id).replace(/_﴿/g, '﴿').replace(/﴾_/g, '﴾') || (view === 'wajiz' ? 'لم يعلّق الواحدي على هذه الآية في «الوجيز».' : '—')}</Body>
+      <Muted>{tafsirCredit(view)}</Muted>
+    </>}
+    {view === 'similar' && <SimilarCard surah={a.surah} from={a.ayah} to={a.ayah} />}
+    {view === 'similar' && <Muted>إن لم تظهر بطاقة، فلا توجد متشابهات مسجّلة لهذه الآية.</Muted>}
+    {view === 'surah' && info && <View style={{ gap: 4 }} testID="surah-about">
+      <Body>ترتيبها في المصحف {arNum(info.s)}، وفي النزول {arNum(info.nuzul)} · {info.type} · من {info.cls}</Body>
+      <Body>آياتها {arNum(SURAH_AYAH_COUNTS[a.surah - 1])}، وكلماتها {arNum(info.words)}، وحروفها {arNum(info.letters)} · تبدأ بـ{info.begin} · فيها سجدة: {info.sujud}</Body>
+      <Body bold>مقصد السورة</Body><Body>{info.goal}</Body>
+      <Muted>{surahInfoCredit()}</Muted>
+    </View>}
+  </Card>;
+}
+
+const st_ = StyleSheet.create({
+  frameOuter: { borderWidth: 3, borderColor: '#C9A75A', borderRadius: 18, padding: 4, backgroundColor: '#FBF3DC' },
+  frameInner: { borderWidth: 1, borderColor: '#C9A75A', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: '#FFFDF6' },
+  head: { flexDirection: 'row-reverse', justifyContent: 'space-between', borderBottomWidth: 1, borderColor: '#E8DCB5', paddingBottom: 6, marginBottom: 4 },
+  headText: { color: colors.goldDeep, fontSize: 13, fontWeight: '700' },
+  quarter: { color: colors.goldDeep, fontSize: 13, textAlign: 'center' },
+  quran: { writingDirection: 'rtl', textAlign: 'center', fontSize: 28, lineHeight: 60, color: '#1E2A24', fontFamily: QURAN_FONT },
+  surahTitle: { color: colors.green, fontSize: 22 },
+  pageNo: { textAlign: 'center', color: colors.goldDeep, fontSize: 14, marginTop: 4, borderTopWidth: 1, borderColor: '#E8DCB5', paddingTop: 4 },
+  indexRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.line },
+  indexNum: { width: 34, textAlign: 'center', color: colors.goldDeep, fontWeight: '700' },
+  indexName: { flex: 1, textAlign: 'right', color: colors.ink, fontSize: 16, fontWeight: '700' },
+  indexPage: { color: colors.muted, fontSize: 13 },
+});
 
 const toInt = (t: string) => Number(t.trim().replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))));
 /** 0.7 (Omar): the learner chooses the passage by numbers, and it may span two or more surahs. */

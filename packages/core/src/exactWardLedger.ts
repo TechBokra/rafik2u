@@ -10,6 +10,8 @@ import { ayahRangeFromPage, ayahRangeFromSurah, countAyahRanges, intersectAyahRa
 import { exactCoverage, exactNewAyahs, exactReviewWard, type ExactCoverageInput, type ExactReviewEvidence } from './exactWard';
 import { type Direction, type Rating, type MemorizationPlan, goalPagesInOrder, goalSurahsInOrder, weekday } from './memorization';
 import { TOTAL_AYAH_IDS, SURAH_AYAH_COUNTS } from './quranIndex';
+import { dayQuota, planDebt, planFinish, planProgressFromLearned } from './planForecast';
+import { gregorianLabel, hijriLabel } from './hijri';
 
 const WIDTH = 4, RW = 5, DAY = 86400000;
 const ZERO = '0000', ZERO_R = '00000', MAX_DAY = Date.parse('2100-01-01T00:00:00Z') / DAY;
@@ -71,6 +73,20 @@ export function ledgerEvidence(raw: unknown, today: string) {
   }
   return {ledger,learned:normalizeAyahRanges(learned),learnedToday:normalizeAyahRanges(learnedToday),reviews};
 }
+/** Learned ayahs grouped into runs with the same learned date (for plan catch-up and finish date). */
+export function ledgerLearnedDates(raw: unknown): { range: AyahIdRange; date: string }[] {
+  const ledger = parseExactLedger(raw), out: { range: AyahIdRange; date: string }[] = [];
+  let prev = '';
+  for (let i = 0; i < TOTAL_AYAH_IDS; i++) {
+    const l = ledger.learned.slice(i * WIDTH, (i + 1) * WIDTH);
+    if (l === ZERO) { prev = ''; continue; }
+    const last = out[out.length - 1];
+    if (last && l === prev && last.range.toId === i) last.range.toId = i + 1;
+    else out.push({ range: { fromId: i + 1, toId: i + 1 }, date: codeDate(l) });
+    prev = l;
+  }
+  return out;
+}
 export interface ExactSessionPolicy {
   scope: readonly AyahIdRange[];
   direction: Direction;
@@ -126,16 +142,25 @@ export function applyExactSession(snapshot:ExactCoverageInput,raw:unknown,today:
 
 /** Policy adapter from the existing configurable plan. No-plan learners get
  * review-only mode; 20 ayahs/day is the development default. */
-export function exactPolicyForPlan(plan:MemorizationPlan|null,today:string):ExactSessionPolicy {
+export function exactPolicyForPlan(plan:MemorizationPlan|null,today:string,ledger?:unknown):ExactSessionPolicy {
   if(!plan)return {scope:[],direction:'forward',newAyahLimit:0,reviewAyahLimit:20,studyDay:true};
   const pages=goalPagesInOrder(plan);
   const scope=plan.unit==='ayah'
     ? goalSurahsInOrder(plan).map(surah=>ayahRangeFromSurah({surah,from:1,to:SURAH_AYAH_COUNTS[surah-1]}))
     : pages.map(ayahRangeFromPage);
-  return {scope,direction:plan.direction,newAyahLimit:plan.unit==='ayah'?plan.newAyahsPerDay:0,
-    ...(plan.unit==='page'?{orderedPages:pages,newPageLimit:plan.newPagesPerDay}:{}),
+  let ayahs=plan.unit==='ayah'?plan.newAyahsPerDay:0, pageLimit=plan.newPagesPerDay;
+  let studyDay=today>=plan.startDate&&plan.studyDays.includes(weekday(today));
+  // Omar 0.7 (Mahyay M06): after missed study days, spread the backlog or make it up on rest days.
+  if(ledger&&plan.catchUp&&plan.catchUp!=='extend'){
+    const prog=planProgressFromLearned(plan,scope,ledgerLearnedDates(ledger));
+    const q=dayQuota(plan,today,planDebt(plan,prog,today));
+    if(plan.unit==='ayah')ayahs=Math.min(TOTAL_AYAH_IDS,q);else pageLimit=Math.min(604,q);
+    if(q>0)studyDay=true;
+  }
+  return {scope,direction:plan.direction,newAyahLimit:ayahs,
+    ...(plan.unit==='page'?{orderedPages:pages,newPageLimit:pageLimit}:{}),
     reviewAyahLimit:Math.min(TOTAL_AYAH_IDS,plan.review.maxReviewPerDay*20),
-    studyDay:today>=plan.startDate&&plan.studyDays.includes(weekday(today))};
+    studyDay};
 }
 /** Merge latest bounded exact evidence; earlier learned dates are retained and
  * newer review dates win (same-day conflicting ratings use the stricter one). */
@@ -161,4 +186,14 @@ export function mergeExactReceipts(a:unknown,b:unknown):ExactReceipt[] {
     m.set(x.id,x);
   }
   return [...m.values()].sort((x,y)=>y.date.localeCompare(x.date)||x.id.localeCompare(y.id)).slice(0,200);
+}
+/** Expected finish of a plan given the exact ledger (or nothing learned yet), with Hijri and Gregorian labels. */
+export function planFinishFromLedger(plan: MemorizationPlan, ledger: unknown | null, today: string) {
+  const pages = goalPagesInOrder(plan);
+  const scope = plan.unit === 'ayah'
+    ? goalSurahsInOrder(plan).map(surah => ayahRangeFromSurah({ surah, from: 1, to: SURAH_AYAH_COUNTS[surah - 1] }))
+    : pages.map(ayahRangeFromPage);
+  const prog = planProgressFromLearned(plan, scope, ledger ? ledgerLearnedDates(ledger) : []);
+  const f = planFinish(plan, prog, today);
+  return { ...f, total: prog.total, done: prog.done, unit: plan.unit, gregorian: gregorianLabel(f.date), hijri: hijriLabel(f.date) };
 }

@@ -1,3 +1,4 @@
+import { LiveText } from './liveText';
 import React,{useState} from 'react';
 import { SimilarCard } from './similar';
 import { Card, arNum } from '@rafiq/web-shared';
@@ -12,7 +13,7 @@ const count=(xs:SurahAyahRange[])=>xs.reduce((n,x)=>n+x.to-x.from+1,0);
 type Work={kind:'new'|'review';segment:SurahAyahRange;id:string};
 export function ExactWard({day,inventory,goal,testNow}:{day:string;inventory:()=>void;goal:()=>void;testNow?:(s:SurahAyahRange)=>void}) {
  const st=useStore(),player=usePlayer(),snap=st.snap!;
- const policy=exactPolicyForPlan(snap.plan,day);
+ const policy=exactPolicyForPlan(snap.plan,day,snap.exactLedger);
  const task=ledgerWard(snap,snap.exactLedger??emptyExactLedger(),day,policy);
  const [done,setDone]=useState<''|'all'|'some'>(''),[left,setLeft]=useState('');
  const [learned,setLearned]=useState<SurahAyahRange|null>(null),[work,setWork]=useState<Work|null>(null),[hidden,setHidden]=useState(true),[busy,setBusy]=useState(false),[msg,setMsg]=useState<{ok:boolean;t:string}|null>(null);
@@ -46,6 +47,7 @@ export function ExactWard({day,inventory,goal,testNow}:{day:string;inventory:()=
   {snap.exactLedger&&work&&<Card title={(work.kind==='new'?'حفظ جديد — ':'تسميع ومراجعة — ')+label(work.segment)}>
     <Passage {...work.segment} hidden={hidden}/><button className="rq-btn" disabled={busy} onClick={()=>setHidden(v=>!v)}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button>
     {!hidden&&<SimilarCard surah={work.segment.surah} from={work.segment.from} to={work.segment.to}/>}
+    {hidden&&<LiveText key={work.id} {...work.segment}/>}
     <Listen {...work.segment}/><WebRecorder key={work.id} tag={work.id} beforeRecord={()=>player.stop()}/>
     <p className="rq-muted">{work.kind==='review'?'قيّم المقطع بعد التسميع: متقن = قرأته دون تعثر، فيه تردد = احتجت إلى تذكير، نسيت = لم تستطع إكماله. التقييم ذاتي.':'التأكيد ذاتي؛ لا يوجد تصحيح آلي للتلاوة.'}</p>
     {work.kind==='new'?<div className="rq-stack" data-testid="ward-done-question">
@@ -69,7 +71,7 @@ export function ExactWard({day,inventory,goal,testNow}:{day:string;inventory:()=
  </>;
 }
 export function ExactProgress({day,openInventory}:{day:string;openInventory?:()=>void}) {
- const st=useStore(),snap=st.snap!,policy=exactPolicyForPlan(snap.plan,day),t=ledgerWard(snap,snap.exactLedger??emptyExactLedger(),day,policy),scope=exactScopeProgress(policy.scope,t.all);
+ const st=useStore(),snap=st.snap!,policy=exactPolicyForPlan(snap.plan,day,snap.exactLedger),t=ledgerWard(snap,snap.exactLedger??emptyExactLedger(),day,policy),scope=exactScopeProgress(policy.scope,t.all);
  const [expanded,setExpanded]=useState(false);
  const bySurah=new Map<number,number>();for(const x of rangesToSurahSegments(t.all))bySurah.set(x.surah,(bySurah.get(x.surah)??0)+x.to-x.from+1);
  const entries=Array.from(bySurah.entries());
