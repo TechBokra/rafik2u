@@ -28,17 +28,18 @@ function DaysPicker({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<Me
 }
 
 // ─────────────── First launch (no account needed) ───────────────
-export function Onboarding({ haveAccount, freeStart }: { haveAccount?: () => void; freeStart: () => void }) {
+export function Onboarding({ haveAccount, freeStart, renew, done }: { haveAccount?: () => void; freeStart?: () => void; renew?: boolean; done?: () => void }) {
   const st = useStore();
   const player = usePlayer();
-  const [step, setStep] = useState(0);
+  // renew = «تخصيص رحلة جديدة» from More: the same questions, then a last confirmation (Omar, 0.7 review).
+  const [step, setStep] = useState(renew ? 1 : 0);
   const [plan, setPlan] = useState<MemorizationPlan>(() => defaultPlan(localToday(), { ...GOALS[0].plan, newAyahsPerDay: 5, studyDays: [0, 1, 2, 3, 4, 5, 6] }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = (p: Partial<MemorizationPlan>) => setPlan(x => ({ ...x, ...p }));
   const finish = async () => {
     setBusy(true); setErr(null);
-    try { player.stop(); await st.repo.savePlan(st.uid, plan); await st.setPrefs({ onboarded: true, lastPage: plan.scope.fromPage }); await st.reload(); }
+    try { player.stop(); await st.repo.savePlan(st.uid, { ...plan, startDate: localToday() }); await st.setPrefs({ onboarded: true, lastPage: plan.scope.fromPage }); await st.reload(); done?.(); }
     catch (e) { setErr(authErrorAr(e)); } finally { setBusy(false); }
   };
   return <Card>
@@ -46,15 +47,15 @@ export function Onboarding({ haveAccount, freeStart }: { haveAccount?: () => voi
       <Title sub="رفيقك اليومي في حفظ القرآن ومراجعته">أهلًا بك في رفيق</Title>
       <Body>كل يوم: تستمع إلى آيات قليلة بصوت قارئ متقن، تحفظها، تسمّعها لنفسك وتسجّل تلاوتك إن شئت، ثم تراجع ما حفظته في وقته.</Body>
       <Muted>يمكنك البدء دون حساب، سواء بخطة حفظ أو دونها؛ تقدّمك يبقى على جهازك، ويمكنك حفظه في السحابة لاحقًا.</Muted>
-      <Btn testID="ob-next" kind="primary" title="لنبدأ" onPress={() => setStep(1)} />
-      <Btn testID="ob-free" title="ابدأ دون خطة" onPress={freeStart} />
+      <Btn testID="ob-next" kind="primary" title="لنبدأ تخصيص رحلتك" onPress={() => setStep(1)} />
+      {freeStart && <Btn testID="ob-free" small kind="ghost" title="تخطٍّ الآن (المصحف والمراجعة فقط)" onPress={freeStart} />}
       {haveAccount && <Btn testID="ob-have-account" kind="ghost" title="لدي حساب بالفعل" onPress={haveAccount} />}
     </>}
     {step === 1 && <>
       <Title sub="يمكنك تغييره في أي وقت">ماذا تريد أن تحفظ؟</Title>
       {GOALS.map(g => <Btn key={g.id} testID={`goal-${g.id}`} kind={goalOf(plan)?.id === g.id ? 'primary' : 'default'} title={`${g.label} — ${g.sub}`}
         onPress={() => set({ ...g.plan, newPagesPerDay: 1 })} />)}
-      <Row><Btn small title="→ رجوع" onPress={() => setStep(0)} /><Btn testID="ob-next" kind="primary" title="التالي" onPress={() => setStep(2)} /></Row>
+      <Row><Btn small title="→ رجوع" onPress={() => renew ? done?.() : setStep(0)} /><Btn testID="ob-next" kind="primary" title="التالي" onPress={() => setStep(2)} /></Row>
     </>}
     {step === 2 && <>
       <Title sub="ابدأ بقليل تداوم عليه">كم تحفظ كل يوم؟</Title>
@@ -70,7 +71,15 @@ export function Onboarding({ haveAccount, freeStart }: { haveAccount?: () => voi
       <Title sub="القراء المصريون أولًا · اضغط للاستماع">اختر القارئ</Title>
       <ReciterList />
       {err && <Notice tone="error">{err}</Notice>}
-      <Row><Btn small title="→ رجوع" onPress={() => setStep(2)} /><Btn testID="ob-finish" kind="primary" disabled={busy} title={busy ? '…' : 'ابدأ رحلتي'} onPress={() => void finish()} /></Row>
+      <Row><Btn small title="→ رجوع" onPress={() => setStep(2)} />{renew
+        ? <Btn testID="ob-next" kind="primary" title="التالي" onPress={() => setStep(4)} />
+        : <Btn testID="ob-finish" kind="primary" disabled={busy} title={busy ? '…' : 'ابدأ رحلتي'} onPress={() => void finish()} />}</Row>
+    </>}
+    {step === 4 && <>
+      <Title sub="تبدأ الخطة الجديدة من اليوم. ما حفظته من قبل يبقى في محفوظك ومراجعتك">هل أنت واثق من تغيير طريقة الحفظ؟</Title>
+      {err && <Notice tone="error">{err}</Notice>}
+      <Row><Btn testID="journey-cancel" title="لا، أبقِ رحلتي الحالية" onPress={() => done?.()} />
+        <Btn testID="journey-confirm" kind="primary" disabled={busy} title={busy ? '…' : 'نعم، ابدأ الرحلة الجديدة'} onPress={() => void finish()} /></Row>
     </>}
   </Card>;
 }

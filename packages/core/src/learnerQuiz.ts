@@ -21,7 +21,7 @@ export function ayahOpening(canonical:string):string|null{
 /** Optional hints: surahs of look-alike ayahs (QUL similar-ayah / mutashabihat) make harder «من أي سورة؟» distractors. */
 export type QuizHints = { similarSurahs?: (surah:number, ayah:number)=>readonly number[] };
 function surahOptions(ranges:Ranges,surah:number,seed:number,similar:readonly number[]=[]):number[]{
-  const hard=[...new Set(similar)].filter(n=>n!==surah&&n>=1&&n<=114).slice(0,2);
+  const hard=[...new Set(similar)].filter(n=>n!==surah&&n>=1&&n<=114).slice(0,3);   // Omar 0.7: options felt easy; use up to 3 look-alike surahs
   const pool=[...new Set(ranges.map(r=>r.surah))].filter(n=>n!==surah&&!hard.includes(n));
   for(let d=1;pool.length<8&&d<114;d++)for(const n of [surah+d,surah-d])if(n>=1&&n<=114&&n!==surah&&!pool.includes(n)&&!hard.includes(n))pool.push(n);
   const shuffle=(a:number[],salt:number)=>{for(let i=a.length-1;i>0;i--){const j=rand(seed,salt+i)%(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;};
@@ -119,13 +119,18 @@ export function updateWeakAyahs(previous:readonly SurahAyahRange[],answers:reado
 }
 export const gradeSurahChoice=(q:QuizQuestion,surah:number)=>q.mode==='surah'&&String(surah)===q.expected;
 export type ExamAnswer = { key:string; mode:QuizMode; surah:number; ayah:number; correct:boolean };
-export type ExamSummary = { total:number; correct:number; byMode:Partial<Record<QuizMode,{total:number;correct:number}>>; weak:SurahAyahRange[] };
+export type ExamSummary = { total:number; correct:number; byMode:Partial<Record<QuizMode,{total:number;correct:number}>>; weak:SurahAyahRange[];
+  /** 0–100, rounded; every wrong answer takes its share off (Omar, 0.7 review). */ percent:number;
+  /** 1-based numbers of the questions answered wrongly, in exam order. */ wrongQuestions:number[] };
 /** Weak ayahs are reported as merged segments, ready to be re-tested; nothing here changes memorization records. */
 export function summarizeExam(answers:readonly ExamAnswer[]):ExamSummary{
   const byMode:ExamSummary['byMode']={};
   for(const a of answers){const m=byMode[a.mode]??={total:0,correct:0};m.total++;if(a.correct)m.correct++;}
   const wrong=answers.filter(a=>!a.correct).map(a=>ayahRangeFromSurah({surah:a.surah,from:a.ayah,to:a.ayah}));
-  return {total:answers.length,correct:answers.filter(a=>a.correct).length,byMode,weak:rangesToSurahSegments(normalizeAyahRanges(wrong))};
+  const correct=answers.filter(a=>a.correct).length;
+  return {total:answers.length,correct,byMode,weak:rangesToSurahSegments(normalizeAyahRanges(wrong)),
+    percent:answers.length?Math.round(correct*100/answers.length):0,
+    wrongQuestions:answers.flatMap((a,i)=>a.correct?[]:[i+1])};
 }
 /** Bound runtime/input before using the existing orthography-aware comparison engine.
  * This is textual comparison, not a claim of mastery, recitation or tajweed accuracy. */

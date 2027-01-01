@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { localToday, type SurahAyahRange } from '@rafiq/core';
+import { HOME_HADITH_AR, localToday, type SurahAyahRange } from '@rafiq/core';
 import { Brand, ensureQuran } from '@rafiq/web-shared';
 import { useStore } from './store';
 import { usePlayer } from './media';
@@ -10,6 +10,25 @@ import { ExactWard, ExactProgress, ExactWardSwitch } from './exactWard';
 
 type Tab = 'today' | 'mushaf' | 'hifz' | 'quiz' | 'progress' | 'more';
 const TABS: { id: Tab; label: string }[] = [{ id: 'today', label: 'اليوم' }, { id: 'mushaf', label: 'المصحف' }, { id: 'hifz', label: 'الحفظ' }, { id: 'quiz', label: 'اختبر نفسك' }, { id: 'progress', label: 'تقدّمي' }, { id: 'more', label: 'المزيد' }];
+
+const HOME_LINKS: { id: Tab | 'journey'; label: string; sub: string; icon: string }[] = [
+  { id: 'mushaf', label: 'المصحف', sub: '٦٠٤ صفحات', icon: '📖' }, { id: 'hifz', label: 'الحفظ', sub: 'محفوظي والتسميع', icon: '✦' },
+  { id: 'quiz', label: 'اختبر نفسك', sub: 'اختبارات الحفظ', icon: '?' }, { id: 'progress', label: 'تقدّمي', sub: 'ما أنجزته', icon: '📈' },
+  { id: 'journey', label: 'رحلة جديدة', sub: 'تخصيص الحفظ', icon: '🧭' }, { id: 'more', label: 'المزيد', sub: 'القارئ والإعدادات', icon: '☰' },
+];
+/** Top of the home screen (Omar, 0.7 review): the hadith, then one button per page. */
+function HomeTop({ open }: { open: (id: Tab | 'journey') => void }) {
+  return <div className="rq-stack">
+    <div data-testid="home-hadith" style={{ background: 'var(--rafiq-green)', color: '#fff', borderRadius: 16, padding: '14px 16px', textAlign: 'center' }}>
+      <div style={{ fontFamily: 'var(--rafiq-font-quran)', fontSize: '1.35rem', lineHeight: 1.9 }}>{HOME_HADITH_AR.text}</div>
+      <div style={{ color: 'var(--rafiq-gold)', fontSize: '.8rem' }}>{HOME_HADITH_AR.source}</div>
+    </div>
+    <nav aria-label="صفحات التطبيق" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(140px,1fr))', gap: 8 }}>
+      {HOME_LINKS.map(l => <button key={l.id} className="rq-btn" data-testid={'home-link-' + l.id} onClick={() => open(l.id)} style={{ display: 'grid', gap: 2, padding: '12px 8px' }}>
+        <span style={{ fontSize: '1.3rem' }} aria-hidden>{l.icon}</span><strong>{l.label}</strong><span className="rq-small">{l.sub}</span></button>)}
+    </nav>
+  </div>;
+}
 
 export function App() {
   const st = useStore();
@@ -55,7 +74,8 @@ export function App() {
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<Session initialExtra={extraSession} close={()=>setInSession(false)}/>:<><Home start={extra=>{setExtraSession(!!extra);setInSession(true);window.scrollTo(0,0);}}/><ExactWardSwitch/></>;
   else body = <ExactWard key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset([s]);}} />;
 
-  if (tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><KhatmaCard key={st.uid} openPage={openPage} /><WeakCard key={'w'+st.uid} test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
+  // Only once the Quran data has loaded: the khatma and weak cards read pages (the intermittent blank page after reload).
+  if (loaded && !st.loadError && tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><HomeTop open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id); }} /><KhatmaCard key={st.uid} openPage={openPage} /><WeakCard key={'w'+st.uid} test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
   return <div className="rq-app">
     <header className="rq-top"><div className="rq-top__inner">
       <Brand subtitle="رفيقك في حفظ القرآن ومراجعته" />
@@ -66,6 +86,6 @@ export function App() {
       <button className="rq-btn" onClick={player.toggle}>{player.state.status === 'playing' ? '❚❚' : '▶'} {player.label}</button>
     </div>}
     <main className="rq-main">{loaded && !st.loadError && <ImportOffer />}{body}</main>
-    <footer className="rq-footer">رفيق · Tech Bokra · نسخة تجريبية 0.6.0</footer>
+    <footer className="rq-footer">رفيق · Tech Bokra · نسخة تجريبية 0.7.1</footer>
   </div>;
 }

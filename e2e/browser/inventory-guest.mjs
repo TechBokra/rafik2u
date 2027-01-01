@@ -91,6 +91,11 @@ try {
   await a.getByText(/تم الحفظ/).waitFor();
   await a.getByRole('button',{name:'اليوم',exact:true}).click();
   await a.getByTestId('ward-start-new').click();
+  // Omar 0.7: a mandatory «did you finish?» question; a wrong ayah list is refused, then «finished all» is recorded.
+  assert.equal(await a.getByTestId('ward-save-new').isDisabled(),true);
+  await a.getByTestId('ward-done-some').click();await a.getByTestId('ward-left').fill('٩٩');
+  await a.getByRole('alert').filter({hasText:'الآيات يجب أن تكون بين'}).waitFor();
+  await a.getByTestId('ward-done-all').click();
   await a.getByTestId('ward-save-new').click();
   await a.getByText('تم حفظ نتيجة المقطع. بارك الله فيك.').waitFor();
   const learned=await a.evaluate(()=>JSON.parse(localStorage.getItem('rafiq.guest.v1')).exactLedger.learned.match(/.{4}/g));
@@ -123,9 +128,11 @@ try {
   await q.getByTestId('quiz-kind-practice').click();
   await q.getByTestId('quiz-start').click();
   await q.getByTestId('quiz-opening').waitFor();
-  await q.getByTestId('quiz-ref').filter({hasText:'الإخلاص'}).waitFor();
+  // Omar 0.7: no surah name or ayah number while the question is open.
+  assert.equal(await q.getByTestId('quiz-ref').count(),0);
   await q.getByTestId('quiz-answer').fill('قل الله أحد');await q.getByTestId('quiz-submit').click();
   await q.getByTestId('quiz-result').filter({hasText:'راجع الاختلافات'}).waitFor();
+  await q.getByTestId('quiz-ref').filter({hasText:'الإخلاص'}).waitFor();
   await q.getByRole('button',{name:'أعد المحاولة',exact:true}).click();
   await q.getByTestId('quiz-answer').fill('قل هو الله احد');await q.getByTestId('quiz-submit').click();
   await q.getByTestId('quiz-result').filter({hasText:'مطابقة نصية'}).waitFor();
@@ -144,6 +151,7 @@ try {
   else{await q.getByTestId('quiz-answer').fill('قل هو الله احد');await q.getByTestId('quiz-submit').click();}
   await q.getByTestId('quiz-next').click();
   await q.getByTestId('exam-score').filter({hasText:'من ١'}).waitFor();
+  assert.match(await q.getByTestId('exam-percent').innerText(),/^(١٠٠|٠)٪$/);   // Omar 0.7: result as a percentage
   assert.equal(await q.evaluate(()=>localStorage.getItem('rafiq.guest.v1')),beforeQuiz);
   console.log('PASS: written quiz correction, accepted keyboard variants, missing word, gap-safe adjacency, no saved progress changes');
   await q.screenshot({path:new globalThis.URL('inventory-quiz.png',out).pathname,fullPage:true});

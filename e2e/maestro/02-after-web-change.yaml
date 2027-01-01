@@ -5,8 +5,9 @@ appId: com.techbokra.rafiq.dev
     clearState: false
     stopApp: true
 - extendedWaitUntil:
-    visible: { id: "start-today" }
+    visible: { id: "home-hadith" }
     timeout: 60000
+- scrollUntilVisible: { element: { id: "start-today" }, timeout: 30000 }
 - takeScreenshot: v3-16-home-after-web
 - tapOn: { id: "start-today" }
 - repeat:

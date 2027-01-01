@@ -28,9 +28,10 @@ function Prompt({q,answered}:{q:QuizQuestion;answered:boolean}){
  if(q.mode==='surah')return <><Body>من أي سورة هذه الآية؟</Body><Text style={quranText}>{toDisplayText(read(q.surah,q.ayah))}</Text><QuizListen q={q}/></>;
  if(q.mode==='missing')return <><Body>اكتب الكلمة الناقصة.</Body><Text style={quranText}>{toDisplayText(q.before??'')}  _____  {toDisplayText(q.after??'')}</Text></>;
  if(q.mode==='written')return q.opening&&!answered?<><Body>اكتب من حفظك الآية التي أولها:</Body><Text style={quranText}>{toDisplayText(q.opening)} …</Text></>:<Body>اكتب الآية من حفظك.</Body>;
- return <><Body>{q.mode==='next'?'اكتب الآية التالية لهذا النص.':'اكتب الآية السابقة لهذا النص.'}</Body><Passage surah={q.surah} from={q.promptAyah!} to={q.promptAyah!}/></>;
+ return <><Body>{q.mode==='next'?'اكتب الآية التالية لهذا النص.':'اكتب الآية السابقة لهذا النص.'}</Body><Passage surah={q.surah} from={q.promptAyah!} to={q.promptAyah!} noNumbers={!answered}/></>;
 }
-const refLine=(q:QuizQuestion,answered:boolean)=>surahName(q.surah)+(q.mode==='surah'&&!answered?'':q.opening&&!answered?'':q.promptAyah?' · من الآية '+arNum(q.promptAyah):' · الآية '+arNum(q.ayah));
+// Omar (0.7 review): no surah name and no ayah number while a question is open, in every quiz; both appear with the answer.
+const refLine=(q:QuizQuestion,answered:boolean)=>!answered?'':surahName(q.surah)+(q.promptAyah?' · من الآية '+arNum(q.promptAyah):' · الآية '+arNum(q.ayah));
 
 function Feedback({q,result,choice}:{q:QuizQuestion;result:QuranCharComparisonResult|null;choice:number|null}){
  if(q.mode==='surah'){const ok=choice!==null&&gradeSurahChoice(q,choice);return <><Notice tone={ok?'ok':'info'}>{choice===null?'انتهى الوقت.':ok?'إجابة صحيحة.':'الإجابة: سورة '+surahName(q.surah)+'.'}</Notice><Muted>الآية {arNum(q.ayah)} من سورة {surahName(q.surah)}.</Muted></>;}
@@ -96,7 +97,9 @@ export function QuizScreen({inventory,preset}:{inventory:()=>void;preset?:readon
 
  if(summary)return <>
   <Card title="نتيجة الاختبار الشامل">
-   <Body bold>{arNum(summary.correct)} من {arNum(summary.total)} · نحو {arNum(minutes)} دقيقة</Body>
+   <Text testID="exam-percent" style={{fontSize:40,fontWeight:'700',color:summary.percent>=80?colors.green:colors.goldDeep,textAlign:'center'}}>{arNum(summary.percent)}٪</Text>
+   <Body bold>{arNum(summary.correct)} صحيحة من {arNum(summary.total)} · نحو {arNum(minutes)} دقيقة</Body>
+   {summary.wrongQuestions.length>0?<Body testID="exam-wrong">أخطأت في {arNum(summary.wrongQuestions.length)} {summary.wrongQuestions.length===1?'سؤال':'أسئلة'}: رقم {summary.wrongQuestions.map(arNum).join('، ')}</Body>:<Body>لا أخطاء. أحسنت.</Body>}
    {QUIZ_MODES.filter(m=>summary.byMode[m]).map(m=><Body key={m}>{QUIZ_MODE_AR[m]}: {arNum(summary.byMode[m]!.correct)} من {arNum(summary.byMode[m]!.total)}</Body>)}
    <Muted>مقارنة نصية فقط، وليست تقييمًا للتجويد. الآيات التي أخطأت فيها تدخل اختبارك القادم حتى تجيبها صحيحة. النتيجة تبقى على جهازك ولا تغيّر وردك أو محفوظك.</Muted>
   </Card>
@@ -122,7 +125,7 @@ export function QuizScreen({inventory,preset}:{inventory:()=>void;preset?:readon
   {last&&kind==='exam'&&<><Muted>آخر اختبار: {arNum(last.correct)} من {arNum(last.total)}{last.weak.length?' · آيات أخطأت فيها وستدخل اختبارك القادم: '+last.weak.slice(0,3).map(segLabel).join('، ')+(last.weak.length>3?'…':''):''}</Muted>
    {last.weak.length>0&&<Btn kind="ghost" title="اختبرني في أخطائي فقط" onPress={()=>startExam(last.weak)}/>}</>}
  </Card>:<Card title={(exam?'سؤال '+arNum(idx+1)+' من '+arNum(exam.length)+' — ':'')+QUIZ_MODE_AR[q.mode]}>
-  <Body bold>{refLine(q,done)}</Body>
+  {done&&<Body bold>{refLine(q,done)}</Body>}
   {timer>0&&!done&&<Muted>الوقت المتبقي: {arNum(Math.max(0,left))} ثانية</Muted>}
   <Prompt q={q} answered={done}/>
   {q.mode==='surah'?<><Row>{q.options!.map(n=><Btn key={n} testID={'quiz-option-'+n} kind={done&&String(n)===q.expected?'good':done&&choice===n?'forgot':'default'} disabled={done} title={surahName(n)} onPress={()=>pick(n)}/>)}</Row>

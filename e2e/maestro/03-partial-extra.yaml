@@ -14,8 +14,9 @@ appId: com.techbokra.rafiq.dev
 - scrollUntilVisible: { element: { id: "ob-finish" } }
 - tapOn: { id: "ob-finish" }
 - extendedWaitUntil:
-    visible: { id: "start-today" }
+    visible: { id: "home-hadith" }
     timeout: 30000
+- scrollUntilVisible: { element: { id: "start-today" }, timeout: 30000 }
 - assertNotVisible: { id: "start-extra" }
 - tapOn: { id: "start-today" }
 - repeat:

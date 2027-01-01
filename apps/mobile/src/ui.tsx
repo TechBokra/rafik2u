@@ -40,7 +40,7 @@ export function Stat({ value, label }: { value: string; label: string }) {
   return <View style={s.stat}><Text style={s.statV}>{value}</Text><Text style={s.muted}>{label}</Text></View>;
 }
 export const Muted = ({ children }: { children: React.ReactNode }) => <Text style={s.muted}>{children}</Text>;
-export const Body = ({ children, bold }: { children: React.ReactNode; bold?: boolean }) => <Text style={[s.body, bold && { fontWeight: '700' }]}>{children}</Text>;
+export const Body = ({ children, bold, testID }: { children: React.ReactNode; bold?: boolean; testID?: string }) => <Text testID={testID} style={[s.body, bold && { fontWeight: '700' }]}>{children}</Text>;
 export const Notice = ({ children, tone = 'info' }: { children: React.ReactNode; tone?: 'info' | 'ok' | 'error' }) =>
   <View style={[s.notice, tone === 'ok' && { backgroundColor: colors.greenSoft, borderColor: '#c9dccf' }, tone === 'error' && { backgroundColor: colors.dangerSoft, borderColor: '#e7b8b8' }]}>
     <Text style={[s.body, tone === 'error' && { color: colors.danger }, tone === 'ok' && { color: colors.green, fontWeight: '600' }]}>{children}</Text>

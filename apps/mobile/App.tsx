@@ -20,6 +20,7 @@ import { QuizScreen } from './src/screens/quiz';
 import { CoverageScreen } from './src/screens/coverage';
 import { Onboarding } from './src/screens/goal';
 import { Loading, Notice } from './src/ui';
+import { HomeTop, type HomeLink } from './src/home';
 
 loadQuran(quranData as unknown as QuranData);
 loadPauseMarks(pauseMarks as unknown as PauseMarksData);
@@ -31,6 +32,12 @@ type Tab = 'today' | 'mushaf' | 'hifz' | 'quiz' | 'progress' | 'more';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'today', label: 'اليوم', icon: '☀' }, { id: 'mushaf', label: 'المصحف', icon: '📖' },
   { id: 'hifz', label: 'الحفظ', icon: '✦' }, { id: 'quiz', label: 'اختبرني', icon: '?' }, { id: 'progress', label: 'التقدّم', icon: '📈' }, { id: 'more', label: 'المزيد', icon: '☰' },
+];
+
+const HOME_LINKS: HomeLink[] = [
+  { id: 'mushaf', label: 'المصحف', icon: '📖', sub: '٦٠٤ صفحات' }, { id: 'hifz', label: 'الحفظ', icon: '✦', sub: 'محفوظي والتسميع' },
+  { id: 'quiz', label: 'اختبرني', icon: '?', sub: 'اختبارات الحفظ' }, { id: 'progress', label: 'التقدّم', icon: '📈', sub: 'ما أنجزته' },
+  { id: 'journey', label: 'رحلة جديدة', icon: '🧭', sub: 'تخصيص الحفظ' }, { id: 'more', label: 'المزيد', icon: '☰', sub: 'القارئ والإعدادات' },
 ];
 
 function Shell() {
@@ -101,7 +108,7 @@ function Shell() {
   else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} />;
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<SessionScreen initialExtra={extraSession} onSaved={()=>scroll.current?.scrollTo({y:0,animated:true})} close={()=>setInSession(false)}/>:<><TodayHome openProgress={()=>go('progress')} start={extra=>{mark(extra?'session-extra':'session');setExtraSession(!!extra);setInSession(true);}}/><ExactWardSwitchScreen/></>;
   else body = <ExactWardScreen key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset([s]);}} />;
-  if (tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><KhatmaCard openPage={openPage} /><WeakCard test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
+  if (tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><HomeTop links={HOME_LINKS} open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id as Tab); }} /><KhatmaCard openPage={openPage} /><WeakCard test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
   const showTabs = loaded && !st.loadError && (hasPlan || freeMode);
   // Screen transitions including completion of onboarding need a fresh scroll offset.
   const scrollKey = showTabs ? `${st.uid}-${tab}-${inSession}-${moreSub ?? ''}` : `${st.uid}-onboarding-${accountFirst}`;

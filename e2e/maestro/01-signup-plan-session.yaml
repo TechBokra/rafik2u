@@ -18,9 +18,10 @@ appId: com.techbokra.rafiq.dev
 - scrollUntilVisible: { element: { id: "ob-finish" } }
 - tapOn: { id: "ob-finish" }
 - extendedWaitUntil:
-    visible: { id: "start-today" }
+    visible: { id: "home-hadith" }
     timeout: 30000
 - takeScreenshot: v3-05-home
+- scrollUntilVisible: { element: { id: "start-today" }, timeout: 30000 }
 - tapOn: { id: "start-today" }
 # ── Listening: the repetition indicator only appears while audio actually plays ──
 - extendedWaitUntil:
