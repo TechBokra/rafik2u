@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KHATMA_DAY_OPTIONS, KHATMA_PAGES, khatmaToday, localToday, markKhatmaRead, passagePlaylist, reciterById, startKhatma, type Khatma, type SurahAyahRange } from '@rafiq/core';
+import { editKhatmaDays, gregorianLabel, KHATMA_DAY_OPTIONS, KHATMA_PAGES, khatmaToday, localToday, markKhatmaRead, passagePlaylist, reciterById, startKhatma, type Khatma, type SurahAyahRange } from '@rafiq/core';
 import { getPage, surahs } from '@rafiq/quran-text';
 import { Card, arNum } from '@rafiq/web-shared';
 import { useStore } from './store';
@@ -11,6 +11,7 @@ const load = (uid: string): Khatma | null => { try { const r = localStorage.getI
 export function KhatmaCard({ openPage }: { openPage: (p: number) => void }) {
   const st = useStore(), p = usePlayer(), today = localToday();
   const [k, setK] = useState<Khatma | null>(() => load(st.uid)), [setup, setSetup] = useState(false), [custom, setCustom] = useState('');
+  const [upTo, setUpTo] = useState(''), [edit, setEdit] = useState(false), [editDays, setEditDays] = useState(''), [confirmDel, setConfirmDel] = useState(false);
   const save = (n: Khatma | null) => { setK(n); try { if (n) localStorage.setItem(key(st.uid), JSON.stringify(n)); else localStorage.removeItem(key(st.uid)); } catch { /* storage unavailable */ } };
   if (!k || setup) return <Card title="الختمة"><div className="rq-stack">
     {!setup ? <><p className="rq-muted">اقرأ المصحف كاملًا وراجعه في عدد أيام تختاره، بورد يومي من الصفحات.</p><button className="rq-btn" data-testid="khatma-setup" onClick={() => setSetup(true)}>ابدأ ختمة</button></>
@@ -23,8 +24,11 @@ export function KhatmaCard({ openPage }: { openPage: (p: number) => void }) {
   if (t.finished) return <Card title="الختمة"><p><strong>ختمت المصحف بفضل الله. تقبّل الله منك.</strong></p><button className="rq-btn rq-btn--primary" onClick={() => setSetup(true)}>ابدأ ختمة جديدة</button></Card>;
   // Page data is read only on demand: the Quran text may still be loading when Today first renders.
   const bounds = () => { const first = getPage(t.from)[0], lp = getPage(t.to); return { first, last: lp[lp.length - 1] }; };
-  return <Card title={'ورد الختمة — ' + arNum(t.percent) + '٪'}><div className="rq-stack">
+  const up = Number(upTo), upOk = Number.isInteger(up) && up > k.pagesRead && up <= KHATMA_PAGES;
+  const ed = Number(editDays), edOk = Number.isInteger(ed) && ed >= 1 && ed <= 365;
+  return <Card title={'ختمتي — ' + arNum(t.percent) + '٪'}><div className="rq-stack">
     <progress max={KHATMA_PAGES} value={k.pagesRead} aria-label="تقدّم الختمة" style={{ width: '100%' }} />
+    <p className="rq-small" data-testid="khatma-summary">قرأت {arNum(k.pagesRead)} من {arNum(KHATMA_PAGES)} صفحة · بدأت في {gregorianLabel(k.startDate)} · خطة {arNum(k.days)} يومًا</p>
     {t.done ? <p data-testid="khatma-status">أنهيت ورد اليوم. التالي: صفحة {arNum(t.from)}.</p>
       : <p data-testid="khatma-status"><strong>اقرأ اليوم: الصفحات {arNum(t.from)}–{arNum(t.to)}</strong></p>}
     {!t.done && <p className="rq-small" data-testid="khatma-prayers">{t.perPrayer.map((r, i) => r[0] ? ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'][i] + ': ' + arNum(r[0]) + (r[1] > r[0] ? '–' + arNum(r[1]) : '') : null).filter(Boolean).join(' · ')}</p>}
@@ -34,7 +38,15 @@ export function KhatmaCard({ openPage }: { openPage: (p: number) => void }) {
       {st.canListen && <button className="rq-btn" onClick={() => { const { first, last } = bounds(); p.play(passagePlaylist(reciterById(st.prefs.reciterId), { surah: first.surah, ayah: first.ayah }, { surah: last.surah, ayah: last.ayah }), 'ورد الختمة ' + t.from + '-' + t.to); }}>▶ استمع للورد</button>}
       <button className="rq-btn rq-btn--primary" data-testid="khatma-done" onClick={() => save(markKhatmaRead(k, t.to, today))}>قرأت حتى صفحة {arNum(t.to)}</button>
     </div>}
-    <button className="rq-btn rq-btn--ghost" onClick={() => save(null)}>إنهاء هذه الختمة</button>
+    <div className="rq-row"><label className="rq-small">قرأت حتى صفحة <input data-testid="khatma-upto" type="number" min={k.pagesRead + 1} max={KHATMA_PAGES} value={upTo} onChange={e => setUpTo(e.target.value)} style={{ width: '6em' }} /></label>
+      <button className="rq-btn rq-btn--primary" data-testid="khatma-record" disabled={!upOk} onClick={() => { save(markKhatmaRead(k, up, today)); setUpTo(''); }}>سجّل</button></div>
+    <div className="rq-row">
+      <button className="rq-btn rq-btn--ghost" data-testid="khatma-edit" onClick={() => { setEdit(v => !v); setEditDays(String(k.days)); }}>عدّل الخطة</button>
+      <button className="rq-btn rq-btn--ghost" data-testid="khatma-delete" onClick={() => { if (confirmDel) { save(null); setConfirmDel(false); } else setConfirmDel(true); }}>{confirmDel ? 'تأكيد حذف الخطة' : 'احذف الخطة'}</button>
+      {confirmDel && <button className="rq-btn" onClick={() => setConfirmDel(false)}>تراجع</button>}
+    </div>
+    {edit && <div className="rq-row"><label className="rq-small">عدد أيام الختمة (١–٣٦٥) <input data-testid="khatma-edit-days" type="number" min={1} max={365} value={editDays} onChange={e => setEditDays(e.target.value)} style={{ width: '5em' }} /></label>
+      <button className="rq-btn" data-testid="khatma-edit-save" disabled={!edOk} onClick={() => { save(editKhatmaDays(k, ed, today)); setEdit(false); }}>حفظ</button></div>}
   </div></Card>;
 }
 

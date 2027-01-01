@@ -170,6 +170,14 @@ try {
   await q.getByTestId('khatma-status').filter({hasText:'التالي: صفحة ٢٢'}).waitFor();
   // The exam above has one random question; when it was answered wrongly the ayah is listed on Today.
   if(await q.getByTestId('weak-test').count()){await q.getByTestId('weak-test').click();await q.getByText(/سؤال ١ من/).first().waitFor();}
-  console.log('PASS: khatma daily portion persists; missed exam ayahs on Today open a retest');
+  // «ختمتي» (Omar 0.7): pages read of 604 and start date, «قرأت حتى صفحة» + سجّل, edit days, delete with confirmation.
+  assert.match(await q.getByTestId('khatma-summary').innerText(), /قرأت ٢١ من ٦٠٤ صفحة · بدأت في .* · خطة ٣٠ يومًا/);
+  await q.getByTestId('khatma-upto').fill('30');await q.getByTestId('khatma-record').click();
+  await q.getByTestId('khatma-summary').filter({hasText:'قرأت ٣٠ من ٦٠٤'}).waitFor();
+  await q.getByTestId('khatma-edit').click();await q.getByTestId('khatma-edit-days').fill('60');await q.getByTestId('khatma-edit-save').click();
+  await q.getByTestId('khatma-summary').filter({hasText:'خطة ٦٠ يومًا'}).waitFor();
+  await q.getByTestId('khatma-delete').click();await q.getByTestId('khatma-delete').filter({hasText:'تأكيد'}).click();
+  await q.getByTestId('khatma-setup').waitFor();
+  console.log('PASS: khatma daily portion persists; missed exam ayahs on Today open a retest; khatmati record/edit/delete');
   await quizCtx.close();
 } finally {await browser.close();}

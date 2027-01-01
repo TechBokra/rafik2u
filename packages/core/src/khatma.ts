@@ -39,3 +39,9 @@ export function markKhatmaRead(k: Khatma, page: number, today: string): Khatma {
   const dayStart = k.dayStart?.date === today ? k.dayStart : { date: today, pagesRead: k.pagesRead };
   return { ...k, pagesRead, dayStart, ...(pagesRead >= KHATMA_PAGES && !k.completedAt ? { completedAt: today } : {}) };
 }
+/** «عدّل الخطة» (Omar 0.7): change the number of days, keeping the start date and the pages read.
+ *  The plan never ends before today. */
+export function editKhatmaDays(k: Khatma, days: number, today: string): Khatma {
+  const minDays = Math.max(1, dayIndex(k.startDate, today) + 1);
+  return { ...k, days: Math.max(minDays, Math.min(365, Math.floor(days))) };
+}
