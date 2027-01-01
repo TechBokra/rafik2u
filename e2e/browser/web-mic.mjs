@@ -30,7 +30,7 @@ async function guestToRecorder(page, checkRestricted = false) {
   await page.goto(WEB, { waitUntil: 'networkidle' });
   await page.getByRole('button', { name: 'لنبدأ' }).click();
   await page.getByRole('button', { name: 'التالي', exact: true }).click();
-  await page.getByRole('button', { name: 'ابدأ رحلتي' }).click();
+  await page.getByRole('button', { name: 'ابدأ الخطة' }).click();
   await page.getByRole('button', { name: /ابدأ ورد اليوم|أكمل ورد اليوم/ }).click();
   if (checkRestricted) {
     // Public dev portal, guest: Quran audio is not offered (rights unapproved; tester allowlist only).
