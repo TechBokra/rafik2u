@@ -91,6 +91,9 @@ try {
   await a.getByText(/تم الحفظ/).waitFor();
   await a.getByRole('button',{name:'اليوم',exact:true}).click();
   await a.getByTestId('ward-start-new').click();
+  // Experimental live text (Omar item 5): headless Chrome has no on-device recogniser, so it must refuse rather than fall back to a server.
+  assert.equal(await a.getByTestId('live-card').count(),0); await a.getByRole('button',{name:'أخفِ الآيات'}).click();
+  await a.getByTestId('live-card').waitFor(); assert.equal(await a.getByTestId('live-start').count(),0); await a.getByTestId('live-unsupported').waitFor();
   // Omar 0.7: a mandatory «did you finish?» question; a wrong ayah list is refused, then «finished all» is recorded.
   assert.equal(await a.getByTestId('ward-save-new').isDisabled(),true);
   await a.getByTestId('ward-done-some').click();await a.getByTestId('ward-left').fill('٩٩');

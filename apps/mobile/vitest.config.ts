@@ -20,6 +20,7 @@ export default defineConfig({
       '@react-native-firebase/firestore': stub,
       'expo-audio': stub,
       'expo-notifications': stub,
+      'expo-speech-recognition': stub,
     },
   },
   test: { include: ['test/**/*.test.tsx'], environment: 'node' },

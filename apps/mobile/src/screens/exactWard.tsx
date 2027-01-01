@@ -6,6 +6,7 @@ import { useStore, authErrorAr } from '../store';
 import { usePlayer } from '../audio';
 import { ListenControls } from '../listen';
 import { RecordPanel } from '../recorder';
+import { LiveText } from '../liveText';
 import { Passage, surahName } from '../quran';
 import { arNum, Body, Btn, Card, Field, Muted, Notice, ProgressBar, Row } from '../ui';
 const label=(x:SurahAyahRange)=>surahName(x.surah)+' '+arNum(x.from)+'–'+arNum(x.to);
@@ -46,6 +47,7 @@ export function ExactWardScreen({day,inventory,goal,testNow}:{day:string;invento
    <Btn title={hidden?'أظهر الآيات':'أخفِ الآيات'} disabled={busy} onPress={()=>setHidden(v=>!v)}/>
    {!hidden&&<SimilarCard surah={work.segment.surah} from={work.segment.from} to={work.segment.to}/>}
    <ListenControls {...work.segment}/><RecordPanel key={work.id} tag={work.id} beforeRecord={()=>player.stop()}/>
+   {hidden&&<LiveText key={'live-'+work.id} {...work.segment} beforeStart={()=>player.stop()}/>}
    <Muted>{work.kind==='review'?'قيّم المقطع بعد التسميع: متقن = قرأته دون تعثر، فيه تردد = احتجت إلى تذكير، نسيت = لم تستطع إكماله. التقييم ذاتي.':'التأكيد ذاتي؛ لا يوجد تصحيح آلي للتلاوة.'}</Muted>
    {work.kind==='new'?<View style={{gap:8}}>
     <Body bold>هل أتممت حفظك أم تبقّى لديك بعض الآيات؟</Body>
