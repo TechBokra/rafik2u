@@ -60,3 +60,4 @@ export const CONTENT_SOURCES_AR: readonly { what: string; source: string; licens
 ];
 export * from './similarity';
 export * from './planChoice';
+export * from './surprise';

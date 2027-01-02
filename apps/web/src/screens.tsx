@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { SimilarCard } from './similar';
 import {
-  HIDE_LEVEL_AR, hijriLabel, weekdayLabel, PLAN_GOALS_AR, SCOPE_KIND_AR, scopeChoicePlan, scopeChoiceRanges, scopeChoiceValid, choiceOfPlan, pagesInChoice, reviseRoundDays, cleanPlan, type PlanGoal, type ScopeChoice,
+  HIDE_LEVEL_AR, DEVELOPER_MESSAGE_AR, MAHYAY_APP, hijriLabel, weekdayLabel, PLAN_GOALS_AR, SCOPE_KIND_AR, scopeChoicePlan, scopeChoiceRanges, scopeChoiceValid, choiceOfPlan, pagesInChoice, reviseRoundDays, cleanPlan, type PlanGoal, type ScopeChoice,
   maskAyahWords, APP_DEDICATION_AR, CONTENT_SOURCES_AR, segmentCue, passagePlaylist,
   ayahRangeFromSurah, exactCoverage, ledgerEvidence, unionAyahRanges, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, type AyahIdRange, type SurahAyahRange,
   attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildExtraMemorizationTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
@@ -393,7 +393,8 @@ export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
     ['journey', 'تخصيص رحلة جديدة', 'ابدأ مسار حفظ جديدًا من البداية، ويبقى ما حفظته'], ['inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك'], ['date', 'التاريخ الهجري', hijriLabel(localToday(), st.prefs.hijriOffset ?? 0) + (st.prefs.hijriOffset ? ' (معدّل)' : '')], ['about', 'عن رفيق', 'المصادر والحقوق والخصوصية'],
   ];
   if (st.snap?.plan && !st.snap.exactLedger) items.splice(4,0,['legacy-inventory','محفوظ الصفحات (سابقًا)','إضافة صفحات إلى المراجعة وفق الخطة الحالية']);
-  return <Card><ul className="rq-list">{items.map(([id, t, s]) => <li key={String(id)} onClick={() => setSub(id)} style={{ cursor: 'pointer' }}><div><div className="rq-list__t">{t}</div><div className="rq-list__s">{s}</div></div><span>←</span></li>)}</ul></Card>;
+  return <Card><ul className="rq-list">{items.map(([id, t, s]) => <li key={String(id)} onClick={() => setSub(id)} style={{ cursor: 'pointer' }}><div><div className="rq-list__t">{t}</div><div className="rq-list__s">{s}</div></div><span>←</span></li>)}
+    <li data-testid="more-mahyay"><a href={MAHYAY_APP.url} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none', flex: 1 }}><div className="rq-list__t">تطبيق {MAHYAY_APP.name} ↗</div><div className="rq-list__s">{MAHYAY_APP.pitch}</div></a></li></ul></Card>;
 }
 export function Account() {
   const st = useStore();
@@ -454,11 +455,12 @@ function Inventory() {
 }
 function About() {
   return <Card title="عن رفيق"><div className="rq-stack">
-    <p>رفيق من Tech Bokra: رفيقك اليومي في حفظ القرآن ومراجعته — استمع، احفظ، سمّع لنفسك، راجع.</p>
-    {APP_DEDICATION_AR.map(t => <p key={t}><strong>{t}</strong></p>)}
+    <p>رفيق: رفيقك اليومي في حفظ القرآن ومراجعته — استمع، احفظ، سمّع لنفسك، اختبر نفسك، راجع.</p>
+    <h3 data-testid="developer-message">رسالة المطوّر</h3><p>{DEVELOPER_MESSAGE_AR}</p>
+    {APP_DEDICATION_AR.slice(1).map(t => <p key={t}><strong>{t}</strong></p>)}
     <p className="rq-small">رحمهما الله وجعل هذا العمل في ميزان حسناتهما.</p>
     {CONTENT_SOURCES_AR.map(c => <p key={c.what} className="rq-small"><strong>{c.what}:</strong> {c.source} — {c.license}، <a href={c.url} target="_blank" rel="noreferrer">{c.url.replace('https://', '')}</a></p>)}
-    <p className="rq-small"><strong>التلاوات:</strong> تُبث آية آية من {AUDIO_HOST_CREDIT['quran-foundation']} و{AUDIO_HOST_CREDIT.everyayah}، وحقوقها لأصحابها؛ للاستماع الشخصي والتعليمي دون مقابل مع ذكر القارئ والمصدر.</p>
+    <p className="rq-small"><strong>التلاوات:</strong> تُبث من {AUDIO_HOST_CREDIT.mp3quran}، وللمختبرين أيضًا من {AUDIO_HOST_CREDIT['quran-foundation']} و{AUDIO_HOST_CREDIT.everyayah}، وحقوقها لأصحابها؛ للاستماع الشخصي والتعليمي دون مقابل مع ذكر القارئ والمصدر.</p>
     <p className="rq-small"><strong>الخطوط:</strong> Amiri Quran و IBM Plex Sans Arabic (SIL Open Font License 1.1). الشعار تصميم أصلي لرفيق.</p>
     <p className="rq-small"><strong>الخصوصية:</strong> بدون حساب يبقى كل شيء في متصفحك. مع حساب يُحفظ تقدّمك فقط. التسجيلات الصوتية لا تُحفظ على الويب ولا تُرفع. لا يوجد تقييم آلي للتلاوة أو التجويد.</p>
   </div></Card>;

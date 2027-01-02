@@ -7,7 +7,8 @@ import type { MemorizationPlan } from './memorization';
 import { weekday } from './memorization';
 import { addDaysToIsoDate } from './review';
 
-export interface ReminderPrefs { enabled: boolean; hour: number; minute: number }
+export interface ReminderPrefs { enabled: boolean; hour: number; minute: number;
+  /** 0.7.2: the learner's follow-up times, the daily inspiration and the surprise quiz. */ times?: ReminderTime[]; inspire?: InspirePrefs; surprise?: SurprisePrefs }
 export const DEFAULT_REMINDER: ReminderPrefs = { enabled: false, hour: 20, minute: 0 };
 export interface ReminderSlot { date: string; hour: number; minute: number; id: string }
 export const REMINDER_TITLE_AR = 'رفيق';

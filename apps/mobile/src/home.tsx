@@ -41,3 +41,12 @@ export function HomeTop({ links, open, resume }: { links: readonly HomeLink[]; o
     </Pressable>; })()}
   </View>;
 }
+
+/** Surprise quiz card (owner, 2 Jan 2027): appears once its random time has come today. */
+export function SurpriseCard({ open }: { open: () => void }) {
+  return <Pressable testID="home-surprise" accessibilityRole="button" onPress={open}
+    style={({ pressed }) => ({ backgroundColor: pressed ? colors.greenSoft : '#FBF3DC', borderWidth: 1, borderColor: '#E8DCB5', borderRadius: 14, padding: 14, gap: 4 })}>
+    <Text style={{ color: colors.goldDeep, fontWeight: '700', textAlign: 'right' }}>✦ سؤال مفاجئ من حفظك</Text>
+    <Text style={{ color: colors.ink, textAlign: 'right' }}>ثلاثة أسئلة سريعة — هل تذكر ما حفظت؟ اضغط وابدأ.</Text>
+  </Pressable>;
+}

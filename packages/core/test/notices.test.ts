@@ -23,3 +23,15 @@ describe('notifications (owner, 2 Jan 2027)', () => {
     expect(n.length).toBeGreaterThan(5); expect(n[0].id).toMatch(/^rafiq-reminder-2027-01-/);
   });
 });
+import { memorizedSegments, surpriseDue, surpriseTimeFor as st2 } from '../src';
+describe('surprise quiz on the home screen', () => {
+  it('is due after its time, once a day', () => {
+    const t = st2('2027-01-02', DEFAULT_SURPRISE), m = t.hour * 60 + t.minute;
+    expect(surpriseDue('2027-01-02', m - 1, null)).toBe(false);
+    expect(surpriseDue('2027-01-02', m, null)).toBe(true);
+    expect(surpriseDue('2027-01-02', m + 60, '2027-01-02')).toBe(false);
+    expect(surpriseDue('2027-01-02', m, null, { ...DEFAULT_SURPRISE, enabled: false })).toBe(false);
+    expect(memorizedSegments({ memorizedInventory: { version: 1, bits: '0'.repeat(6230) + '111111' }, progress: {}, surahs: {} }, '2027-01-02')).toEqual([{ surah: 114, from: 1, to: 6 }]);
+    expect(memorizedSegments(null, '2027-01-02')).toEqual([]);
+  });
+});

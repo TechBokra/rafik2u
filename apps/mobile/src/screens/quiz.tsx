@@ -65,7 +65,7 @@ function Feedback({q,result,choice,picked}:{q:QuizQuestion;result:QuranCharCompa
  </>;
 }
 
-export function QuizScreen({inventory,preset}:{inventory:()=>void;preset?:readonly SurahAyahRange[]|null}){
+export function QuizScreen({inventory,preset,count,title}:{inventory:()=>void;preset?:readonly SurahAyahRange[]|null;count?:number;title?:string}){
  const st=useStore();
  const saved=useMemo(()=>st.snap?rangesToSurahSegments(unionAyahRanges(exactCoverage(st.snap).all,st.snap.exactLedger?ledgerEvidence(st.snap.exactLedger,localToday()).learned:[])):[],[st.snap]);
  const [kind,setKind]=useState<Kind>(saved.length?'exam':'practice');
@@ -88,8 +88,8 @@ export function QuizScreen({inventory,preset}:{inventory:()=>void;preset?:readon
   if(!question){setMsg('لا يوجد سؤال مناسب لهذا النطاق. اختر نوعًا آخر أو سورة أخرى.');return;}
   show(question);
  };
- const startExam=(from:readonly SurahAyahRange[]=segments())=>{
-  const list=buildExam(from,read,size,Math.floor(Math.random()*1e9),QUIZ_LEVEL_MODES[level],last?.weak??[],hints);
+ const startExam=(from:readonly SurahAyahRange[]=segments(),n:number=size)=>{
+  const list=buildExam(from,read,n,Math.floor(Math.random()*1e9),QUIZ_LEVEL_MODES[level],last?.weak??[],hints);
   if(!list.length){setMsg('لا توجد آيات كافية لبناء اختبار. حدّد محفوظك أو اختر سورة.');return;}
   setExam(list);setIdx(0);setAnswers([]);setReviewed([]);setSummary(null);setStartedAt(Date.now());show(list[0]);
  };
@@ -120,7 +120,7 @@ export function QuizScreen({inventory,preset}:{inventory:()=>void;preset?:readon
   await fileKV.set(histKey(st.uid),JSON.stringify(h)).catch(()=>undefined);
  };
  // 0.6 (Omar: memorize → listen → quiz): opened from the ward right after saving a segment.
- useEffect(()=>{if(preset?.length){setKind('exam');startExam(preset);}},[]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{if(preset?.length){setKind('exam');startExam(preset,count??size);}},[]); // eslint-disable-line react-hooks/exhaustive-deps
  const setup=()=>{setQ(null);setExam(null);setSummary(null);setAnswer('');setResult(null);setMsg('');};
  const choices=surahs().filter(s=>!query.trim()||s.name.includes(query.trim())||String(s.n)===query.trim()||arNum(s.n)===query.trim());
  const minutes=Math.max(1,Math.round((Date.now()-startedAt)/60000));
@@ -165,7 +165,7 @@ export function QuizScreen({inventory,preset}:{inventory:()=>void;preset?:readon
   <History list={hist}/>
   {last&&kind==='exam'&&<><Muted>آخر اختبار: {arNum(last.correct)} من {arNum(last.total)}{last.weak.length?' · آيات أخطأت فيها وستدخل اختبارك القادم: '+last.weak.slice(0,3).map(segLabel).join('، ')+(last.weak.length>3?'…':''):''}</Muted>
    {last.weak.length>0&&<Btn kind="ghost" title="اختبرني في أخطائي فقط" onPress={()=>startExam(last.weak)}/>}</>}
- </Card>:<Card title={(exam?'سؤال '+arNum(idx+1)+' من '+arNum(exam.length)+' — ':'')+QUIZ_MODE_AR[q.mode]}>
+ </Card>:<Card title={(title?title+' · ':'')+(exam?'سؤال '+arNum(idx+1)+' من '+arNum(exam.length)+' — ':'')+QUIZ_MODE_AR[q.mode]}>
   {done&&<Body bold>{refLine(q,done)}</Body>}
   {timer>0&&!done&&<Muted>الوقت المتبقي: {arNum(Math.max(0,left))} ثانية</Muted>}
   <Prompt q={q} answered={done}/>

@@ -22,7 +22,8 @@ import { syncReminders } from './reminders';
 export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean; backgroundPlay: boolean; reminder: ReminderPrefs; rate: number;
   /** Mushaf (Omar 0.7): «ضع علامة» page, highlighted ayah ids, reading mode. */ bookmark: number | null; highlights: number[]; mushafMode: 'page' | 'continuous';
   /** Hijri adjustment (Mahyay): -1, 0 or +1 day. */ hijriOffset: number;
-  /** Listening inside the Mushaf (Mahyay). */ mushafListen?: MushafListenOptions }
+  /** Listening inside the Mushaf (Mahyay). */ mushafListen?: MushafListenOptions;
+  /** Day the surprise quiz was last taken. */ surpriseDoneOn?: string }
 const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, continuous: false, backgroundPlay: true, reminder: DEFAULT_REMINDER, rate: 1, bookmark: null, highlights: [], mushafMode: 'page', hijriOffset: 0 };
 const PREFS_KEY = 'rafiq.prefs.v1';
 const googleClientId = process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_WEB_CLIENT_ID;
@@ -116,8 +117,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Local reminders: rebuilt when the owner, plan or reminder preference changes (off unless the learner enabled them).
   useEffect(() => {
     if (!prefs || !started) return;
-    void syncReminders(snap?.plan ?? null, prefs.reminder ?? DEFAULT_REMINDER, localToday());
-  }, [started, ownerUid, snap?.plan?.startDate, snap?.plan?.studyDays?.join(','), prefs?.reminder?.enabled, prefs?.reminder?.hour, prefs?.reminder?.minute]);
+    void syncReminders(snap ?? null, prefs.reminder ?? DEFAULT_REMINDER, localToday());
+  }, [started, ownerUid, snap?.plan?.startDate, snap?.plan?.studyDays?.join(','), JSON.stringify(prefs?.reminder ?? null), !!snap?.memorizedInventory, !!snap?.exactLedger]);
 
   const setPrefs = useCallback(async (p: Partial<Prefs>) => {
     setPrefsState(prev => {
