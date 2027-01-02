@@ -5,7 +5,7 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import {
   canPlayAudio, createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday, setAudioListenerAllowed,
-  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
+  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot, type MushafListenOptions,
   accountDeletion, type ReauthInput, type DeletionStep,
 } from '@rafiq/core';
 import { browserKV, firebaseDeletionBackend, firestoreRepo, getFirebaseClients, GOOGLE_ERRORS_AR, signInGoogle } from '@rafiq/web-shared';
@@ -19,7 +19,8 @@ import { browserKV, firebaseDeletionBackend, firestoreRepo, getFirebaseClients, 
  */
 export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; rate: number;
   /** Mushaf (Omar 0.7): «ضع علامة» page, highlighted ayah ids, reading mode. */ bookmark: number | null; highlights: number[]; mushafMode: 'page' | 'continuous';
-  /** Hijri adjustment (Mahyay): -1, 0 or +1 day. */ hijriOffset: number }
+  /** Hijri adjustment (Mahyay): -1, 0 or +1 day. */ hijriOffset: number;
+  /** Listening inside the Mushaf (Mahyay). */ mushafListen?: MushafListenOptions }
 const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, rate: 1, bookmark: null, highlights: [], mushafMode: 'page', hijriOffset: 0 };
 const PREFS_KEY = 'rafiq.prefs.v1';
 export type Account = { kind: 'guest' } | { kind: 'account'; uid: string; email: string | null; displayName: string | null };

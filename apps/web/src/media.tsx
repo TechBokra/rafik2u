@@ -1,17 +1,29 @@
 import { useStore } from './store';
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react';
-import { AUDIO_ERROR_AR, clipSpan, currentItem, initialQueue, queueReducer, type PlayItem, type QueueState } from '@rafiq/core';
+import { AUDIO_ERROR_AR, clipSpan, currentItem, initialQueue, pauseLengthMs, queueReducer, type PlayItem, type QueueState } from '@rafiq/core';
 
 /**
  * Web player: one HTMLAudioElement driven by the same tested queue reducer as Android.
  * One silent retry, then a visible error; a 20 s load timeout counts as a failure; hiding the tab pauses.
  */
-interface PlayerApi { state: QueueState; item: PlayItem | null; label: string; play(items: PlayItem[], label: string): void; toggle(): void; stop(): void; retry(): void; errorText: string | null }
+interface PlayerApi { state: QueueState; item: PlayItem | null; label: string; play(items: PlayItem[], label: string): void; toggle(): void; stop(): void; retry(): void; errorText: string | null;
+  /** Go to a queue index (⏮ ⏭ in the Mushaf). */ jump(index: number): void; /** In a «تلقين» silence (repeat now). */ silence: boolean }
 const Ctx = createContext<PlayerApi | null>(null);
 
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const audio = useRef<HTMLAudioElement | null>(null);
   const [state, dispatch] = useReducer(queueReducer, undefined, initialQueue);
+  // «تلقين» (Mahyay): an ayah marked pauseAfter is followed by a silence as long as it played, then the queue moves on.
+  const stateRef = useRef(state); stateRef.current = state;
+  const startedAt = useRef(0), [silence, setSilence] = useState(false);
+  useEffect(() => { setSilence(false); }, [state.generation, state.status]);
+  const finish = useCallback((generation: number, a: HTMLAudioElement | null) => {
+    const it = currentItem(stateRef.current);
+    if (it?.pauseAfter && stateRef.current.generation === generation) {
+      a?.pause(); setSilence(true);
+      window.setTimeout(() => dispatch({ type: 'finished', generation }), pauseLengthMs(Date.now() - startedAt.current));
+    } else dispatch({ type: 'finished', generation });
+  }, []);
   const [label, setLabel] = useState('');
   const { canListen, prefs } = useStore();
   const rate = useRef(1);
@@ -48,9 +60,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const generation = state.generation, clip = it.clip;
     let live = true, done = false, a: HTMLAudioElement | null = null, endMs = 0, poll = 0;
     const t = window.setTimeout(() => dispatch({ type: 'failed', generation, message: 'timeout' }), 20000);
-    const started = () => { clearTimeout(t); dispatch({ type: 'started', generation }); };
-    const tick = () => { if (!done && a && a.currentTime * 1000 >= endMs - 40) { done = true; dispatch({ type: 'finished', generation }); } };
-    const ended = () => { if (!done) { done = true; dispatch({ type: 'finished', generation }); } };
+    let began = false;
+    const started = () => { clearTimeout(t); if (!began) { began = true; startedAt.current = Date.now(); } dispatch({ type: 'started', generation }); };
+    const tick = () => { if (!done && a && a.currentTime * 1000 >= endMs - 40) { done = true; finish(generation, a); } };
+    const ended = () => { if (!done) { done = true; finish(generation, a); } };
     const failed = () => dispatch({ type: 'failed', generation, message: navigator.onLine ? 'media error' : 'offline' });
     clipSpan(clip).then(span => {
       if (!live) return;
@@ -79,8 +92,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const a = ready && ready.url === it.url && state.retries === 0 ? ready.a : new Audio();
     if (ready && ready.a !== a) { ready.a.removeAttribute('src'); ready.a.load(); }
     a.preload = 'auto'; a.playbackRate = rate.current; a.defaultPlaybackRate = rate.current; audio.current = a;
-    const started = () => dispatch({ type: 'started', generation });
-    const ended = () => dispatch({ type: 'finished', generation });
+    const started = () => { startedAt.current = Date.now(); dispatch({ type: 'started', generation }); };
+    const ended = () => finish(generation, a);
     const failed = () => dispatch({ type: 'failed', generation, message: navigator.onLine ? 'media error' : 'offline' });
     a.addEventListener('playing', started); a.addEventListener('ended', ended); a.addEventListener('error', failed);
     if (a.src !== it.url) a.src = it.url;
@@ -108,6 +121,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     toggle: () => dispatch(state.status === 'playing' || state.status === 'loading' ? { type: 'pause' } : { type: 'play' }),
     stop: () => dispatch({ type: 'stop' }),
     retry: () => dispatch({ type: 'retry' }),
+    jump: (index: number) => dispatch({ type: 'jump', index }), silence,
     errorText: state.status === 'error' ? AUDIO_ERROR_AR.offline : null,
   };
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;

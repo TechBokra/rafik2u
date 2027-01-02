@@ -201,3 +201,5 @@ textarea { min-height: 90px; resize: vertical; }
 .rq-juzgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
 .rq-juzgrid button { padding: 8px 0; border-radius: 10px; border: 1px solid var(--rafiq-line, #E3DCC8); background: var(--rafiq-paper, #fff); font: inherit; cursor: pointer; }
 .rq-juzgrid button[aria-pressed="true"] { background: var(--rafiq-green); color: #fff; border-color: var(--rafiq-green); }
+.rq-nowplaying { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--rafiq-greenSoft); }
+.rq-mushaf .ayah.on { background: color-mix(in srgb, var(--rafiq-gold) 30%, transparent); border-radius: 6px; }
