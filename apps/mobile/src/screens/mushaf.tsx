@@ -107,12 +107,6 @@ export function MushafScreen() {
         <Btn small title="▶ السورة كاملة" onPress={() => playFrom(firstSurah, 1, true)} />
         {!fromMushaf && p.state.status !== 'idle' && <Btn small title={p.state.status === 'playing' ? '❚❚' : '▶'} onPress={p.toggle} />}
       </Row>
-      <Row><Toggle testID="listen-recite" title="تلاوة" selected={!lo.teach} onPress={() => setLo({ teach: false })} /><Toggle testID="listen-teach" title="تلقين" selected={lo.teach} onPress={() => setLo({ teach: true })} /></Row>
-      <Row><Toggle testID="listen-range-continue" title="متصل" selected={lo.range === 'continue'} onPress={() => setLo({ range: 'continue' })} />
-        <Toggle testID="listen-range-page" title={continuous ? 'السورة' : 'الصفحة'} selected={lo.range === 'page'} onPress={() => setLo({ range: 'page' })} />
-        <Toggle testID="listen-range-ayah" title="آية واحدة" selected={lo.range === 'ayah'} onPress={() => setLo({ range: 'ayah' })} /></Row>
-      {lo.teach && <><Row><Muted>تكرار كل آية:</Muted>{MUSHAF_REPEATS.map(n => <Toggle key={n} testID={`listen-repeat-${n}`} title={arNum(n)} selected={lo.repeat === n} onPress={() => setLo({ repeat: n })} />)}</Row>
-        <Toggle testID="listen-pause" title={lo.pause ? '✓ سكتة لأردّد بعد كل آية' : 'سكتة لأردّد بعد كل آية'} selected={lo.pause} onPress={() => setLo({ pause: !lo.pause })} /></>}
       {fromMushaf && p.state.status !== 'idle' && p.state.status !== 'ended' && (() => { const it = p.state.items[p.state.index]; return <View testID="listen-now" style={{ backgroundColor: colors.greenSoft, borderRadius: 12, padding: 10, gap: 6 }}>
         <Body bold>{it?.kind === 'basmala' ? 'البسملة' : `سورة ${surahName(it?.surah ?? 1)} · الآية ${arNum(it?.ayah ?? 1)}`}{lo.teach && it?.kind === 'ayah' ? ` · التكرار ${arNum(it.rep)} من ${arNum(lo.repeat)}` : ''}{p.silence ? ' · ردّد الآن…' : ''}</Body>
         <Row><Btn small testID="listen-prev" title="⏮" disabled={neighbourAyahIndex(p.state.items, p.state.index, -1) < 0} onPress={() => p.jump(neighbourAyahIndex(p.state.items, p.state.index, -1))} />
@@ -120,6 +114,12 @@ export function MushafScreen() {
           <Btn small testID="listen-next" title="⏭" disabled={neighbourAyahIndex(p.state.items, p.state.index, 1) < 0} onPress={() => p.jump(neighbourAyahIndex(p.state.items, p.state.index, 1))} />
           <Btn small testID="listen-stop" kind="ghost" title="■" onPress={p.stop} /></Row>
       </View>; })()}
+      <Row><Toggle testID="listen-recite" title="تلاوة" selected={!lo.teach} onPress={() => setLo({ teach: false })} /><Toggle testID="listen-teach" title="تلقين" selected={lo.teach} onPress={() => setLo({ teach: true })} /></Row>
+      <Row><Toggle testID="listen-range-continue" title="متصل" selected={lo.range === 'continue'} onPress={() => setLo({ range: 'continue' })} />
+        <Toggle testID="listen-range-page" title={continuous ? 'السورة' : 'الصفحة'} selected={lo.range === 'page'} onPress={() => setLo({ range: 'page' })} />
+        <Toggle testID="listen-range-ayah" title="آية واحدة" selected={lo.range === 'ayah'} onPress={() => setLo({ range: 'ayah' })} /></Row>
+      {lo.teach && <><Row><Muted>تكرار كل آية:</Muted>{MUSHAF_REPEATS.map(n => <Toggle key={n} testID={`listen-repeat-${n}`} title={arNum(n)} selected={lo.repeat === n} onPress={() => setLo({ repeat: n })} />)}</Row>
+        <Toggle testID="listen-pause" title={lo.pause ? '✓ سكتة لأردّد بعد كل آية' : 'سكتة لأردّد بعد كل آية'} selected={lo.pause} onPress={() => setLo({ pause: !lo.pause })} /></>}
       {p.errorText && <><Notice tone="error">{p.errorText}</Notice><Btn small title="إعادة المحاولة" onPress={p.retry} /></>}
       <Row><Muted>القارئ: {r.nameAr} — {r.styleAr}</Muted><Btn small kind="ghost" testID="listen-reciter-toggle" title={pickReciter ? 'إخفاء القرّاء' : 'تغيير القارئ'} onPress={() => setPickReciter(v => !v)} /></Row>
       {pickReciter && <View style={{ gap: 6 }}>{availableReciters().map(x => <Toggle key={x.id} testID={`listen-reciter-${x.id}`} title={`${x.nameAr} — ${x.styleAr}`} selected={st.prefs.reciterId === x.id} onPress={() => { void st.setPrefs({ reciterId: x.id }); setPickReciter(false); }} />)}</View>}

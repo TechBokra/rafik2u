@@ -92,7 +92,7 @@ appId: com.techbokra.rafiq.dev
 - extendedWaitUntil: { visible: { id: "mushaf-bookmark" }, timeout: 10000 }
 - scrollUntilVisible: { element: { id: "play-page" } }
 - tapOn: { id: "play-page" }
-- extendedWaitUntil: { visible: { id: "listen-now" }, timeout: 45000 }
+- scrollUntilVisible: { element: { id: "listen-now" }, timeout: 45000 }
 - takeScreenshot: v3-13-mushaf-listening
 - tapOn: { id: "nav-progress" }
 - takeScreenshot: v3-14-progress
