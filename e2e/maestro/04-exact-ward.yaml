@@ -23,7 +23,7 @@ appId: com.techbokra.rafiq.dev
 - tapOn: { id: "ward-start-review" }
 - scrollUntilVisible: { element: { id: "ward-rate-good" }, timeout: 30000 }
 - tapOn: { id: "ward-rate-good" }
-- extendedWaitUntil: { visible: { text: "تم حفظ نتيجة المقطع.*" }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: "تم حفظ نتيجة المقطع.*" }, direction: UP, timeout: 30000 }
 - stopApp
 - launchApp
 - scrollUntilVisible: { element: { text: "أتممت المراجعة المقررة اليوم.*" }, timeout: 60000 }
