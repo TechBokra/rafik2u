@@ -35,3 +35,10 @@ describe('surprise quiz on the home screen', () => {
     expect(memorizedSegments(null, '2027-01-02')).toEqual([]);
   });
 });
+import { parseAppConfig, DEFAULT_APP_CONFIG } from '../src';
+describe('app settings', () => {
+  it('falls back to defaults', () => {
+    expect(parseAppConfig(undefined)).toEqual(DEFAULT_APP_CONFIG);
+    expect(parseAppConfig({ announcement: { active: true, text: 'x', tone: 'warn' }, features: { liveText: false } })).toEqual({ announcement: { active: true, text: 'x', tone: 'warn' }, features: { surpriseQuiz: true, inspire: true, liveText: false } });
+  });
+});

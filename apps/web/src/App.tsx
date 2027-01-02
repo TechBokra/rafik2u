@@ -96,9 +96,10 @@ export function App() {
   else body = <ExactWard key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset([s]);}} />;
 
   // Only once the Quran data has loaded: the khatma and weak cards read pages (the intermittent blank page after reload).
-  if (loaded && !st.loadError && tab === 'today' && (hasPlan || freeMode) && !inSession) body = <>{(() => { const d = new Date(), today = localToday(); return surpriseDue(today, d.getHours() * 60 + d.getMinutes(), st.prefs.surpriseDoneOn, DEFAULT_SURPRISE) && memorizedSegments(st.snap, today).length > 0
+  if (loaded && !st.loadError && tab === 'today' && (hasPlan || freeMode) && !inSession) body = <>{(() => { const d = new Date(), today = localToday(); return st.config.features.surpriseQuiz && surpriseDue(today, d.getHours() * 60 + d.getMinutes(), st.prefs.surpriseDoneOn, DEFAULT_SURPRISE) && memorizedSegments(st.snap, today).length > 0
       ? <button className="rq-resume" data-testid="home-surprise" onClick={openSurprise} style={{ marginBottom: 12 }}><span><span className="rq-small" style={{ color: 'var(--rafiq-goldDeep)', fontWeight: 700 }}>✦ سؤال مفاجئ من حفظك</span><br /><strong>ثلاثة أسئلة سريعة — هل تذكر ما حفظت؟</strong></span><span style={{ color: 'var(--rafiq-green)', fontWeight: 700 }}>ابدأ ←</span></button> : null; })()}
-      <Inspiration /><HomeTop page={st.prefs.lastPage} openPage={openPage} open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id); }} /><KhatmaCard key={st.uid} openPage={openPage} /><WeakCard key={'w'+st.uid} test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
+      {st.config.announcement.active && st.config.announcement.text && <p className={st.config.announcement.tone === 'warn' ? 'rq-error' : 'rq-note'} role="status" data-testid="home-announcement">{st.config.announcement.text}</p>}
+      {st.config.features.inspire && <Inspiration />}<HomeTop page={st.prefs.lastPage} openPage={openPage} open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id); }} /><KhatmaCard key={st.uid} openPage={openPage} /><WeakCard key={'w'+st.uid} test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
   return <div className="rq-app">
     <header className="rq-top"><div className="rq-top__inner">
       <Brand subtitle="رفيقك في حفظ القرآن ومراجعته" />

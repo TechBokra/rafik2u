@@ -263,6 +263,26 @@ service cloud.firestore {
     }
 
     // Everything else is denied (teacher/circle concepts are archived; see PR #5).
+    // App settings managed from the web admin dashboard (0.7.2): an announcement and feature switches.
+    // Public read (guests see the announcement too); only admins write, with a fixed shape.
+    match /config/{docId} {
+      function validConfig() {
+        let a = request.resource.data.announcement;
+        let f = request.resource.data.features;
+        return docId == 'app'
+          && request.resource.data.keys().hasOnly(['announcement', 'features', 'updatedAt', 'updatedBy'])
+          && request.resource.data.keys().hasAll(['announcement', 'features', 'updatedAt', 'updatedBy'])
+          && a is map && a.keys().hasOnly(['active', 'text', 'tone']) && a.keys().hasAll(['active', 'text', 'tone'])
+          && a.active is bool && a.text is string && a.text.size() <= 400 && a.tone in ['info', 'warn']
+          && f is map && f.keys().hasOnly(['surpriseQuiz', 'inspire', 'liveText']) && f.keys().hasAll(['surpriseQuiz', 'inspire', 'liveText'])
+          && f.surpriseQuiz is bool && f.inspire is bool && f.liveText is bool
+          && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == request.auth.uid;
+      }
+      allow get: if docId == 'app';
+      allow list: if false;
+      allow create, update: if isAdmin() && validConfig();
+      allow delete: if false;
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }

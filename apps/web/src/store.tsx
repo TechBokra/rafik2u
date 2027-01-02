@@ -5,7 +5,7 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import {
   availableReciters, canPlayAudio, createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday, setAudioListenerAllowed,
-  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot, type MushafListenOptions,
+  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot, type MushafListenOptions, type AppConfig, APP_CONFIG_PATH, DEFAULT_APP_CONFIG, parseAppConfig,
   accountDeletion, type ReauthInput, type DeletionStep,
 } from '@rafiq/core';
 import { browserKV, firebaseDeletionBackend, firestoreRepo, getFirebaseClients, GOOGLE_ERRORS_AR, signInGoogle } from '@rafiq/web-shared';
@@ -27,6 +27,7 @@ const PREFS_KEY = 'rafiq.prefs.v1';
 export type Account = { kind: 'guest' } | { kind: 'account'; uid: string; email: string | null; displayName: string | null };
 
 interface Store {
+  /** Admin-managed settings (announcement, feature switches); defaults when offline or in guest demo mode. */ config: AppConfig;
   ready: boolean; account: Account; canSync: boolean; repo: StudentRepo; uid: string;
   snap: StudentSnapshot | null;
   /** True while the shown data still belongs to the previous source (guest ↔ account switch). Saving waits. */
@@ -65,6 +66,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [prefs, setPrefsState] = useState<Prefs>(readPrefs);
   const [ls, setLs] = useState<LearnerState | null>(null);
   const [canListen, setCanListen] = useState(canPlayAudio() || availableReciters().length > 0);
+  const [config, setConfig] = useState<AppConfig>(DEFAULT_APP_CONFIG);
+  useEffect(() => { if (db) getDoc(doc(db, APP_CONFIG_PATH)).then(d => setConfig(parseAppConfig(d.data())), () => undefined); }, [db]);
   const session = useMemo(() => createLearnerSession({ guest: guestRepo, cloud, today: localToday, onChange: setLs }), [cloud]);
   const repo: StudentRepo = useMemo(() => guardedRepo(session), [session]);
   const uid = account.kind === 'account' ? account.uid : 'guest';
@@ -96,7 +99,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const need = () => { if (!auth || !db) throw new Error('unavailable'); return { auth, db }; };
   const value: Store = {
-    ready: authReady && started, account, canSync: !!auth, repo, uid, snap, stale: !snap || ownerUid !== uid, loadError, reload, prefs,
+    config, ready: authReady && started, account, canSync: !!auth, repo, uid, snap, stale: !snap || ownerUid !== uid, loadError, reload, prefs,
     lastImport: ls?.lastImport ?? null,
     importOffer: ls?.importOffer && ls.importOffer.uid === uid ? ls.importOffer : null, importing: !!ls?.importing,
     async confirmImport() { await session.confirmImport(); }, declineImport() { session.declineImport(); },
