@@ -4,7 +4,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import {
-  canPlayAudio, createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday, setAudioListenerAllowed,
+  availableReciters, canPlayAudio, createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday, setAudioListenerAllowed,
   type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot, type MushafListenOptions,
   accountDeletion, type ReauthInput, type DeletionStep,
 } from '@rafiq/core';
@@ -63,7 +63,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(!auth);
   const [prefs, setPrefsState] = useState<Prefs>(readPrefs);
   const [ls, setLs] = useState<LearnerState | null>(null);
-  const [canListen, setCanListen] = useState(canPlayAudio());
+  const [canListen, setCanListen] = useState(canPlayAudio() || availableReciters().length > 0);
   const session = useMemo(() => createLearnerSession({ guest: guestRepo, cloud, today: localToday, onChange: setLs }), [cloud]);
   const repo: StudentRepo = useMemo(() => guardedRepo(session), [session]);
   const uid = account.kind === 'account' ? account.uid : 'guest';
@@ -81,13 +81,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!auth || !db) return;
     return onIdTokenChanged(auth, async u => {
-      if (!u) { setAudioListenerAllowed(false); setCanListen(canPlayAudio()); setAccount({ kind: 'guest' }); setAuthReady(true); return; }
+      if (!u) { setAudioListenerAllowed(false); setCanListen(canPlayAudio() || availableReciters().length > 0); setAccount({ kind: 'guest' }); setAuthReady(true); return; }
       let allowed = false;
       try { const c = (await u.getIdTokenResult()).claims; allowed = c.tester === true || c.admin === true; } catch { /* deny */ }
       let name = u.displayName;
       try { name = ((await getDoc(doc(db, 'users', u.uid))).data()?.displayName as string) ?? name; } catch { /* no profile yet */ }
       if (auth.currentUser?.uid !== u.uid) return;
-      setAudioListenerAllowed(allowed); setCanListen(canPlayAudio());
+      setAudioListenerAllowed(allowed); setCanListen(canPlayAudio() || availableReciters().length > 0);
       setAccount({ kind: 'account', uid: u.uid, email: u.email, displayName: name });
       setAuthReady(true);
     });

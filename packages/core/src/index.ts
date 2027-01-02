@@ -24,6 +24,7 @@ export * from './reminders';
 export * from './progressiveHide';
 /** Shown in «عن رفيق» (requested by Omar in the 0.6.0 review, 20 Dec 2026). One place for Android and web. */
 export const APP_DEDICATION_AR = ['صدقة جارية على روح إبراهيم مصطفى الحلو', 'صدقة جارية على روح محمد العريان عبد الستار'] as const;
+export * from './encourage';
 /** Shown at the top of the home screen (owner decision 1 Jan 2027, requested by Omar). The only hadith in Rafiq. */
 export const HOME_HADITH_AR = { text: 'قال رسول الله ﷺ: «خيركم من تعلّم القرآن وعلّمه»', source: 'رواه البخاري (٥٠٢٧)' };
 /** Top of home (owner, 2 Jan 2027): one text a day, in turn. The ayah is drawn from the canonical text by reference, never typed here. */
