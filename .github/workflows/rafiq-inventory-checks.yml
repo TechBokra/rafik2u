@@ -1,7 +1,7 @@
 name: Rafiq 15 inventory release checks
 on:
   push:
-    branches: [feature/foundation-completion, feature/rafiq-15b-inventory-sync, feature/rafiq-15c-learner-ui, feature/rafiq-15d-exact-ward, feature/rafiq-18-review-fixes, feature/rafiq-19-sources, feature/rafiq-20-depth, feature/rafiq-21-r1-measure, feature/rafiq-22-tester-round, feature/rafiq-23-pause-marks, feature/rafiq-24-store-prep, feature/rafiq-25-omar-batch-a, feature/rafiq-26-mushaf, feature/rafiq-27-home-goals]
+    branches: [feature/foundation-completion, feature/rafiq-15b-inventory-sync, feature/rafiq-15c-learner-ui, feature/rafiq-15d-exact-ward, feature/rafiq-18-review-fixes, feature/rafiq-19-sources, feature/rafiq-20-depth, feature/rafiq-21-r1-measure, feature/rafiq-22-tester-round, feature/rafiq-23-pause-marks, feature/rafiq-24-store-prep, feature/rafiq-25-omar-batch-a, feature/rafiq-26-mushaf, feature/rafiq-27-home-goals, feature/rafiq-28-admin-notify]
   pull_request:
     branches: [feature/rafiq-15b-inventory-storage, feature/rafiq-15b-inventory-sync]
   workflow_dispatch:
@@ -79,7 +79,7 @@ jobs:
       - run: npm run verify
 
   browser-guest:
-    if: github.ref == 'refs/heads/feature/foundation-completion' || github.ref == 'refs/heads/feature/rafiq-15c-learner-ui' || github.head_ref == 'feature/rafiq-15c-learner-ui' || github.ref == 'refs/heads/feature/rafiq-15d-exact-ward' || github.head_ref == 'feature/rafiq-15d-exact-ward' || github.ref == 'refs/heads/feature/rafiq-18-review-fixes' || github.ref == 'refs/heads/feature/rafiq-19-sources' || github.ref == 'refs/heads/feature/rafiq-20-depth' || github.ref == 'refs/heads/feature/rafiq-21-r1-measure' || github.ref == 'refs/heads/feature/rafiq-22-tester-round' || github.ref == 'refs/heads/feature/rafiq-23-pause-marks' || github.ref == 'refs/heads/feature/rafiq-24-store-prep' || github.ref == 'refs/heads/feature/rafiq-25-omar-batch-a' || github.ref == 'refs/heads/feature/rafiq-26-mushaf' || github.ref == 'refs/heads/feature/rafiq-27-home-goals'
+    if: github.ref == 'refs/heads/feature/foundation-completion' || github.ref == 'refs/heads/feature/rafiq-15c-learner-ui' || github.head_ref == 'feature/rafiq-15c-learner-ui' || github.ref == 'refs/heads/feature/rafiq-15d-exact-ward' || github.head_ref == 'feature/rafiq-15d-exact-ward' || github.ref == 'refs/heads/feature/rafiq-18-review-fixes' || github.ref == 'refs/heads/feature/rafiq-19-sources' || github.ref == 'refs/heads/feature/rafiq-20-depth' || github.ref == 'refs/heads/feature/rafiq-21-r1-measure' || github.ref == 'refs/heads/feature/rafiq-22-tester-round' || github.ref == 'refs/heads/feature/rafiq-23-pause-marks' || github.ref == 'refs/heads/feature/rafiq-24-store-prep' || github.ref == 'refs/heads/feature/rafiq-25-omar-batch-a' || github.ref == 'refs/heads/feature/rafiq-26-mushaf' || github.ref == 'refs/heads/feature/rafiq-27-home-goals' || github.ref == 'refs/heads/feature/rafiq-28-admin-notify'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -97,6 +97,7 @@ jobs:
           npm ci --no-audit --no-fund && npm run build
           # Listening inside the Mushaf needs audio open; audio files are mocked by the test (no network audio).
           VITE_RAFIQ_AUDIO_ACCESS=open npx vite build --outDir /tmp/web-open
+          (cd ../admin && npm ci --no-audit --no-fund && npm run build)
       - name: Run local web coverage tests
         working-directory: e2e
         run: |
@@ -112,6 +113,9 @@ jobs:
           (cd /tmp/web-open && python3 -m http.server 4174 --bind 127.0.0.1) > /tmp/rafiq-open.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:4174/ >/dev/null && break; sleep 1; done
           BASE_URL=http://127.0.0.1:4174 node browser/mushaf-listen.mjs
+          (cd ../apps/admin/dist && python3 -m http.server 4175 --bind 127.0.0.1) > /tmp/rafiq-admin.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:4175/ >/dev/null && break; sleep 1; done
+          ADMIN_URL=http://127.0.0.1:4175 node browser/admin-dashboard.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

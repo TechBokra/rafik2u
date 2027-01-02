@@ -4,6 +4,11 @@ Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
 ## 0.7.2 (in progress)
+- Owner decisions, 2 Jan 2027 (second round):
+  - MP3Quran approved for release (owner decision; evidence and residual risk in docs/AUDIO-RIGHTS-REGISTER.md). Its reciters play for everyone, whole-surah listening is on in every build, and production builds carry MP3Quran reciters only.
+  - Notifications (Android, local only): follow-up times the learner sets for memorization or review; «آية وحكمة اليوم» from a list of 78 (ayahs by reference, hadiths from al-Bukhari/Muslim or graded by al-Tirmidhi with their sources, and short advice); a surprise quiz at a random time each day (three questions from what is memorized). The surprise quiz also appears as a home card on the web and Android.
+  - Developer message after Tech Bokra: a gift from Omar Tamer El-Shafei to the soul of his grandfather Ibrahim Mostafa El-Helw. A link to Tech Bokra's «محياي» app in More.
+  - Web admin dashboard rebuilt: overview, users (read-only), app settings (home announcement and feature switches, `config/app`, admin-only writes, rules tests), content, recitations and rights, Google Play (listing within limits, data safety, permissions, content rating, release steps), security.
 - Owner review, 2 Jan 2027:
   - Home: today's text first (in turn: al-Qamar 17, «اقرأ وارتقِ» — Abu Dawud 1464, al-Tirmidhi 2914 — and «خيركم من تعلّم القرآن وعلّمه» — al-Bukhari 5027), with the Hijri and Gregorian date; «المزيد ← التاريخ الهجري» moves the Hijri date a day back or forward (as in Mahyay).
   - Goals on the first screen: «أبدأ الحفظ», «أتابع حفظي وأراجعه» (declare what is memorized, then continue), «أتعهّد ما حفظت» (review only: pages a day over the scope, round length shown). Scope as in Mahyay: juz 'Amma, Tabarak, chosen juz, chosen surahs, or the whole Quran. New optional plan fields `mode`, `juzs`, `surahs`, `revisePagesPerDay` (Firestore rules and rules tests updated).

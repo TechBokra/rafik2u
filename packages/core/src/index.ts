@@ -62,3 +62,4 @@ export * from './similarity';
 export * from './planChoice';
 export * from './surprise';
 export * from './appConfig';
+export * from './playStore';
