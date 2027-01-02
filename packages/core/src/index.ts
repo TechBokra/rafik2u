@@ -58,3 +58,4 @@ export const CONTENT_SOURCES_AR: readonly { what: string; source: string; licens
   { what: 'المتشابهات', source: 'Mutashabihat ul Quran وSimilar Ayah — QUL / Tarteel', license: 'CC BY 4.0', url: 'https://qul.tarteel.ai' },
 ];
 export * from './similarity';
+export * from './planChoice';

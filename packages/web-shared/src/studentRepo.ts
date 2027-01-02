@@ -4,7 +4,7 @@ import {
 } from 'firebase/firestore';
 import {
   mergeMemorizedInventory, parseMemorizedInventory, applyExactSession, emptyExactLedger, parseExactLedger, parseExactReceipts, mergeExactLedgers, mergeExactReceipts,
-  ayahIdOf, pageOfId, buildImport, buildSessionWrites, chunk, inventoryPages, paths, planFromDoc, progressFromDocs, surahsFromDocs, SERVER,
+  ayahIdOf, cleanPlan, pageOfId, buildImport, buildSessionWrites, chunk, inventoryPages, paths, planFromDoc, progressFromDocs, surahsFromDocs, SERVER,
   type CommitResult, type DayDoc, type PageProgress, type ProgressState, type SessionDoc, type StudentRepo, type StudentSnapshot, type SurahProgress,
 } from '@rafiq/core';
 
@@ -98,7 +98,7 @@ export function firestoreRepo(db: Firestore, client: 'web' = 'web'): CloudRepo {
       });
     },
     async savePlan(uid, plan) {
-      await setDoc(doc(db, paths.plan(uid)), { ...plan, updatedAt: serverTimestamp() });
+      await setDoc(doc(db, paths.plan(uid)), { ...cleanPlan(plan), updatedAt: serverTimestamp() });
     },
     async commitSession(uid, snap, today, input, sessionId): Promise<CommitResult> {
       if (!snap.plan) throw new Error('No plan');

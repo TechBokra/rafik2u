@@ -45,8 +45,18 @@ export interface MemorizationPlan {
   /** What happens after a missed study day (Omar 0.7, from Mahyay M06): push the finish date, spread the backlog
    *  over the next study days (at most half a dose extra per day), or make it up on rest days. Absent = 'extend'. */
   catchUp?: CatchUp;
+  /** Owner, 2 Jan 2027: 'memorize' (start or continue, with review) or 'revise' (تعهّد for those who finished:
+   *  review only, a daily amount of pages over the scope). Absent = 'memorize'. */
+  mode?: PlanMode;
+  /** Explicit scope (Mahyay HifzScope): chosen juz numbers or surah numbers. Surahs win if both are set.
+   *  `scope` stays the covering page range for older readers. */
+  juzs?: number[];
+  surahs?: number[];
+  /** revise: pages reviewed per study day (1–40). */
+  revisePagesPerDay?: number;
 }
 export type CatchUp = 'extend' | 'spread' | 'rest';
+export type PlanMode = 'memorize' | 'revise';
 
 export type PageOrigin = 'new' | 'inventory';
 
@@ -150,6 +160,11 @@ export function validatePlan(p: MemorizationPlan): string[] {
   if (!Number.isInteger(r.cycleDays) || r.cycleDays < 1 || r.cycleDays > 60) e.push('دورة المراجعة بين ١ و٦٠ يومًا.');
   if (!Number.isInteger(r.maxReviewPerDay) || r.maxReviewPerDay < 1 || r.maxReviewPerDay > 40) e.push('الحد اليومي للمراجعة بين ١ و٤٠.');
   if (p.catchUp !== undefined && !['extend', 'spread', 'rest'].includes(p.catchUp)) e.push('اختيار الأيام الفائتة غير معروف.');
+  if (p.mode !== undefined && !['memorize', 'revise'].includes(p.mode)) e.push('نوع الخطة غير معروف.');
+  const list = (xs: number[] | undefined, max: number) => xs === undefined || (Array.isArray(xs) && xs.length >= 1 && xs.length <= max && xs.every(x => Number.isInteger(x) && x >= 1 && x <= max) && new Set(xs).size === xs.length);
+  if (!list(p.juzs, 30)) e.push('اختر الأجزاء من ١ إلى ٣٠.');
+  if (!list(p.surahs, 114)) e.push('اختر السور من ١ إلى ١١٤.');
+  if (p.mode === 'revise' && (!Number.isInteger(p.revisePagesPerDay) || p.revisePagesPerDay! < 1 || p.revisePagesPerDay! > 40)) e.push('صفحات التعهّد يوميًا بين ١ و٤٠.');
   return e;
 }
 
@@ -171,12 +186,42 @@ export function localToday(now: Date = new Date()): string {
 
 export function goalPagesInOrder(plan: MemorizationPlan): number[] {
   const out: number[] = [];
-  for (let p = plan.scope.fromPage; p <= plan.scope.toPage; p++) out.push(p);
+  if (plan.surahs?.length) {
+    const set = new Set<number>();
+    for (const su of plan.surahs) { const a = pageOfId(ayahIdOf(su, 1)), b = pageOfId(ayahIdOf(su, SURAH_AYAH_COUNTS[su - 1])); for (let p = a; p <= b; p++) set.add(p); }
+    out.push(...[...set].sort((x, y) => x - y));
+  } else if (plan.juzs?.length) {
+    const set = new Set<number>();
+    for (const j of plan.juzs) { const r = juzPageRange(j); for (let p = r.fromPage; p <= r.toPage; p++) set.add(p); }
+    out.push(...[...set].sort((x, y) => x - y));
+  } else for (let p = plan.scope.fromPage; p <= plan.scope.toPage; p++) out.push(p);
   return plan.direction === 'backward' ? out.reverse() : out;
+}
+/** Juz starts (surah, ayah), the standard division used by the Madani Mushaf. */
+export const JUZ_STARTS: readonly (readonly [number, number])[] = [[1,1],[2,142],[2,253],[3,93],[4,24],[4,148],[5,82],[6,111],[7,88],[8,41],[9,93],[11,6],[12,53],[15,1],[17,1],[18,75],[21,1],[23,1],[25,21],[27,56],[29,46],[33,31],[36,28],[39,32],[41,47],[46,1],[51,31],[58,1],[67,1],[78,1]];
+/** Exact ayah ids of a juz. */
+export function juzAyahIdRange(j: number): { fromId: number; toId: number } {
+  const from = ayahIdOf(JUZ_STARTS[j - 1][0], JUZ_STARTS[j - 1][1]);
+  return { fromId: from, toId: j === 30 ? 6236 : ayahIdOf(JUZ_STARTS[j][0], JUZ_STARTS[j][1]) - 1 };
+}
+/** Pages a juz touches (a boundary page can be shared with the next juz). */
+export function juzPageRange(j: number): { fromPage: number; toPage: number } {
+  const r = juzAyahIdRange(j); return { fromPage: pageOfId(r.fromId), toPage: pageOfId(r.toId) };
+}
+/** The covering page range of an explicit scope (kept in `scope` for older readers and rules). */
+export function coveringScope(plan: Pick<MemorizationPlan, 'surahs' | 'juzs' | 'scope' | 'direction'>): { fromPage: number; toPage: number } {
+  const pages = goalPagesInOrder({ ...(plan as MemorizationPlan) });
+  return pages.length ? { fromPage: Math.min(...pages), toPage: Math.max(...pages) } : plan.scope;
 }
 
 /** Ayah mode: whole surahs inside the plan's page scope, in memorization order. */
 export function goalSurahsInOrder(plan: MemorizationPlan): number[] {
+  if (plan.surahs?.length) { const s = [...plan.surahs].sort((a, b) => a - b); return plan.direction === 'backward' ? s.reverse() : s; }
+  if (plan.juzs?.length) {
+    const pages = new Set(goalPagesInOrder(plan)), s: number[] = [];
+    for (let su = 1; su <= 114; su++) { const a = pageOfId(ayahIdOf(su, 1)), b = pageOfId(ayahIdOf(su, SURAH_AYAH_COUNTS[su - 1])); if (pages.has(a) && pages.has(b)) s.push(su); }
+    return plan.direction === 'backward' ? s.reverse() : s;
+  }
   const s = surahsWithinPages(plan.scope.fromPage, plan.scope.toPage);
   return plan.direction === 'backward' ? s.reverse() : s;
 }

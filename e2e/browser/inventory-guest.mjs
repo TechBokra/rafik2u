@@ -86,7 +86,7 @@ try {
   console.log('PASS: review-only daily ward, exact result persisted, reload excludes completed ayahs');
   await a.getByRole('button',{name:'المزيد',exact:true}).click();
   await a.getByText('هدف الحفظ',{exact:true}).click();
-  await a.getByRole('button',{name:/سورة البقرة/}).click();
+  await a.getByTestId('scope-surahs').click();await a.getByTestId('scope-search').fill('البقرة');await a.getByTestId('scope-surah-2').check();
   await a.getByRole('button',{name:'حفظ',exact:true}).click();
   await a.getByText(/تم الحفظ/).waitFor();
   await a.getByRole('button',{name:'اليوم',exact:true}).click();

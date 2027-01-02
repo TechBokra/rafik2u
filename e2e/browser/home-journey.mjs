@@ -9,12 +9,29 @@ const p = await (await browser.newContext({ locale: 'ar-EG' })).newPage();
 await p.goto(BASE + '/');
 await p.getByTestId('ob-free').click();
 await p.getByRole('button', { name: 'اليوم', exact: true }).click();
-assert.match(await p.getByTestId('home-hadith').innerText(), /خيركم من تعلّم القرآن وعلّمه[\s\S]*البخاري/);
+// Owner, 2 Jan 2027: today's text (al-Qamar 17 / «اقرأ وارتقِ» / «خيركم») is the first thing, with the date.
+assert.match(await p.getByTestId('home-hadith').innerText(), /﴿[^﴾]{20,}﴾[\s\S]*سورة القمر · ١٧|اقرأ وارتقِ[\s\S]*الترمذي|خيركم من تعلّم القرآن وعلّمه[\s\S]*البخاري/);
+assert.equal(await p.locator('main > *').first().getAttribute('data-testid'), 'home-banner', 'the daily text comes first');
+const dateText = await p.getByTestId('home-date').innerText();
+assert.match(dateText, /هـ · [٠-٩]+ [^\s]+ [٠-٩]{4}/);
 for (const id of ['mushaf', 'hifz', 'quiz', 'progress', 'journey', 'more']) assert.ok(await p.getByTestId('home-link-' + id).isVisible(), id);
 assert.match(await p.getByTestId('home-resume').innerText(), /استكمل القراءة[\s\S]*صفحة ٥٨٢ من ٦٠٤/);
 await p.getByTestId('home-link-mushaf').click();
 await p.getByTestId('mushaf-page').waitFor();
-console.log('PASS: hadith, one button per page, and «استكمل القراءة» on the home screen');
+console.log('PASS: daily text first, Hijri and Gregorian date, one button per page, and «استكمل القراءة» on the home screen');
+// Hijri ±1 day (Mahyay): More → التاريخ الهجري.
+await p.getByRole('button', { name: 'المزيد', exact: true }).click();
+await p.getByText('التاريخ الهجري', { exact: true }).click();
+const before = await p.getByTestId('hijri-preview').innerText();
+await p.getByTestId('hijri-1').click();
+const after = await p.getByTestId('hijri-preview').innerText();
+assert.notEqual(after, before);
+await p.getByRole('button', { name: 'اليوم', exact: true }).click();
+assert.ok((await p.getByTestId('home-date').innerText()).includes(after.replace(/^اليوم: [^ ]+ /, '')), 'home date follows the setting');
+await p.getByRole('button', { name: 'المزيد', exact: true }).click(); await p.getByText('التاريخ الهجري', { exact: true }).click(); await p.getByTestId('hijri-0').click();
+await p.getByRole('button', { name: 'اليوم', exact: true }).click();
+console.log('PASS: Hijri date can be moved one day and the home date follows');
+await p.getByTestId('home-link-mushaf').click(); await p.getByTestId('mushaf-page').waitFor();
 // Mushaf (Omar 0.7 item 10): index, header, quarters, ayah panel, highlight, bookmark, continuous text, keyboard paging.
 await p.getByTestId('mushaf-index').click();
 await p.getByTestId('index-juz').click();
@@ -58,21 +75,50 @@ console.log('PASS: Mushaf index by surah and juz, hizb header, tafsir (al-Mukhta
 await p.getByRole('button', { name: 'المزيد', exact: true }).click();
 assert.equal(await p.getByText('التجويد', { exact: true }).count(), 0, 'no Tajweed section');
 await p.getByText('تخصيص رحلة جديدة', { exact: true }).click();
-await p.getByRole('button', { name: 'التالي', exact: true }).click();
+// Owner, 2 Jan 2027: the three goals are shown from the start.
+for (const g of ['start', 'continue', 'revise']) await p.getByTestId('goal-' + g).waitFor();
+await p.getByTestId('goal-start').click();
+await p.getByTestId('ob-plan-next').click();
 await p.getByTestId('ob-next').click();
 await p.getByText('هل أنت واثق من تغيير طريقة الحفظ؟').waitFor();
 await p.getByTestId('journey-cancel').click();
 assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('rafiq.guest.v1') ?? '{}').plan ?? null), null, 'cancel saves nothing');
 await p.getByText('تخصيص رحلة جديدة', { exact: true }).click();
-// Plan choices (Omar item 10, from Mahyay): expected finish in Gregorian and Hijri, missed-day rule, a specific juz.
+await p.getByTestId('goal-start').click();
+// Plan choices (Omar item 10, from Mahyay): expected finish in Gregorian and Hijri, missed-day rule, chosen juz.
 assert.match(await p.getByTestId('plan-finish').innerText(), /موعد الإتمام المتوقع: .*[٠-٩]{4} — .*هـ/);
 await p.getByTestId('catchup-spread').check();
-await p.getByTestId('goal-juz').selectOption('2');
+await p.getByTestId('scope-juzs').click();
+assert.equal(await p.getByTestId('ob-plan-next').isDisabled(), true, 'a juz must be chosen');
+await p.getByTestId('scope-juz-2').click();
 assert.match(await p.getByTestId('plan-finish').innerText(), /المتبقي ٢٠ صفحة/);
-await p.getByRole('button', { name: 'التالي', exact: true }).click();
+await p.getByTestId('ob-plan-next').click();
 await p.getByTestId('ob-next').click();
 await p.getByTestId('journey-confirm').click();
 await p.waitForFunction(() => JSON.parse(localStorage.getItem('rafiq.guest.v1') ?? '{}').plan?.catchUp === 'spread');
-assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('rafiq.guest.v1')).plan.scope), { fromPage: 22, toPage: 41 });
+let plan = await p.evaluate(() => JSON.parse(localStorage.getItem('rafiq.guest.v1')).plan);
+assert.deepEqual(plan.scope, { fromPage: 22, toPage: 41 }); assert.deepEqual(plan.juzs, [2]); assert.equal(plan.mode, 'memorize');
+// Chosen surahs.
+await p.getByRole('button', { name: 'المزيد', exact: true }).click();
+await p.getByText('تخصيص رحلة جديدة', { exact: true }).click();
+await p.getByTestId('goal-start').click();
+await p.getByTestId('scope-surahs').click();
+await p.getByTestId('scope-search').fill('الكهف'); await p.getByTestId('scope-surah-18').check();
+await p.getByTestId('scope-search').fill('يس'); await p.getByTestId('scope-surah-36').check();
+await p.getByTestId('ob-plan-next').click(); await p.getByTestId('ob-next').click(); await p.getByTestId('journey-confirm').click();
+await p.waitForFunction(() => (JSON.parse(localStorage.getItem('rafiq.guest.v1') ?? '{}').plan?.surahs ?? []).join() === '18,36');
+// تعهّد: whole Quran by default, a juz a day, the round length shown; the scope is declared memorized and reviews start.
+await p.getByRole('button', { name: 'المزيد', exact: true }).click();
+await p.getByText('تخصيص رحلة جديدة', { exact: true }).click();
+await p.getByTestId('goal-revise').click();
+assert.match(await p.getByTestId('revise-round').innerText(), /تراجع ٦٠٤ صفحة، فتتمّ الدورة كل ٣١ يومًا/);
+await p.getByTestId('ob-plan-next').click(); await p.getByTestId('ob-next').click(); await p.getByTestId('journey-confirm').click();
+await p.waitForFunction(() => JSON.parse(localStorage.getItem('rafiq.guest.v1') ?? '{}').plan?.mode === 'revise');
+const g = await p.evaluate(() => JSON.parse(localStorage.getItem('rafiq.guest.v1')));
+assert.equal(g.plan.revisePagesPerDay, 20); assert.equal(g.memorizedInventory.bits, '1'.repeat(6236)); assert.ok(g.exactLedger, 'exact ward active');
+await p.getByRole('button', { name: 'اليوم', exact: true }).click();
+await p.getByTestId('ward-start-review').waitFor();
+assert.match(await p.getByTestId('ward-counts').innerText(), /مراجعة: (١٩٨|٢٠٠|١٩٩|٢٠[٠-٩]|١٩[٠-٩]) آية/);
+console.log('PASS: three goals from the start; chosen juz, chosen surahs; تعهّد plan declares the scope and offers about a juz of review a day');
 console.log('PASS: no Tajweed; new journey asks for confirmation, cancel keeps everything, confirm saves a plan');
 await browser.close();

@@ -44,6 +44,10 @@ test('plan: valid plans accepted; study days, intervals and ranges strictly vali
   await assertSucceeds(setDoc(ref, plan()));
   await assertSucceeds(setDoc(ref, plan({ review: { recentDays: 0, farMethod: 'cycle', intervalsDays: [1, 1, 2], cycleDays: 7, maxReviewPerDay: 5 } })));
   for (const catchUp of ['extend', 'spread', 'rest']) await assertSucceeds(setDoc(ref, plan({ catchUp })));   // 0.7.1 missed-day rule
+  // 0.7.2 (owner, 2 Jan 2027): memorize / revise (تعهّد) plans over chosen juz or surahs.
+  await assertSucceeds(setDoc(ref, plan({ mode: 'memorize', juzs: [2, 29, 30] })));
+  await assertSucceeds(setDoc(ref, plan({ surahs: [18, 36, 67] })));
+  await assertSucceeds(setDoc(ref, plan({ mode: 'revise', juzs: [1, 2, 3], revisePagesPerDay: 20 })));
   for (const bad of [
     plan({ studyDays: [7] }), plan({ studyDays: [-1] }), plan({ studyDays: [1, 1] }), plan({ studyDays: ['sun'] }), plan({ studyDays: [] }),
     plan({ review: { recentDays: 5, farMethod: 'spaced', intervalsDays: [3, 1], cycleDays: 14, maxReviewPerDay: 10 } }),
@@ -54,6 +58,8 @@ test('plan: valid plans accepted; study days, intervals and ranges strictly vali
     plan({ review: { recentDays: 5, farMethod: 'ai', intervalsDays: [1], cycleDays: 14, maxReviewPerDay: 10 } }),
     plan({ scope: { fromPage: 0, toPage: 10 } }), plan({ scope: { fromPage: 50, toPage: 10 } }), plan({ newPagesPerDay: 6 }),
     plan({ startDate: 'tomorrow' }), plan({ updatedAt: D }), { ...plan(), role: 'teacher' }, plan({ catchUp: 'skip' }), plan({ catchUp: 1 }),
+    plan({ mode: 'teach' }), plan({ mode: 'revise' }), plan({ mode: 'revise', revisePagesPerDay: 41 }), plan({ juzs: [0] }), plan({ juzs: [31] }), plan({ juzs: [2, 2] }), plan({ juzs: [] }),
+    plan({ surahs: [115] }), plan({ surahs: ['1'] }), plan({ surahs: [1, 1] }), plan({ juzs: 'all' }),
   ]) await assertFails(setDoc(ref, bad));
   await assertFails(setDoc(p(`users/${A}/plan/other`), plan()));
   await assertFails(deleteDoc(ref));
