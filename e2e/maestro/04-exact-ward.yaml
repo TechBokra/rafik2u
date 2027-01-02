@@ -4,7 +4,8 @@ appId: com.techbokra.rafiq.dev
 - launchApp:
     clearState: true
     permissions: { all: deny }
-- extendedWaitUntil: { visible: { id: "ob-free" }, timeout: 90000 }
+- extendedWaitUntil: { visible: { id: "goal-start" }, timeout: 90000 }
+- scrollUntilVisible: { element: { id: "ob-free" } }
 - tapOn: { id: "ob-free" }
 - assertVisible: { id: "nav-hifz" }
 - tapOn: { id: "nav-today" }
