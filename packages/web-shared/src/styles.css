@@ -192,3 +192,26 @@ textarea { min-height: 90px; resize: vertical; }
 .rq-index .n { color: var(--rafiq-goldDeep); font-weight: 700; text-align: center; }
 .rq-index .pg { color: var(--rafiq-muted); font-size: .85rem; }
 .rq-resume { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #fbf3dc; border: 1px solid #e8dcb5; border-radius: 14px; padding: 12px 14px; cursor: pointer; font: inherit; text-align: right; }
+
+/* 0.7.2 (owner, 2 Jan 2027): the three goals and the juz grid */
+.rq-goals { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.rq-goal { display: grid; gap: 4px; justify-items: center; text-align: center; padding: 16px 12px; border-radius: 16px; border: 1px solid var(--rafiq-line, #E3DCC8); background: var(--rafiq-paper, #fff); cursor: pointer; font: inherit; color: inherit; }
+.rq-goal:hover, .rq-goal:focus-visible { border-color: var(--rafiq-green); box-shadow: 0 0 0 2px color-mix(in srgb, var(--rafiq-green) 25%, transparent); }
+.rq-goal__icon { font-size: 1.8rem; }
+.rq-juzgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+.rq-juzgrid button { padding: 8px 0; border-radius: 10px; border: 1px solid var(--rafiq-line, #E3DCC8); background: var(--rafiq-paper, #fff); font: inherit; cursor: pointer; }
+.rq-juzgrid button[aria-pressed="true"] { background: var(--rafiq-green); color: #fff; border-color: var(--rafiq-green); }
+.rq-nowplaying { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--rafiq-greenSoft); }
+.rq-mushaf .ayah.on { background: color-mix(in srgb, var(--rafiq-gold) 30%, transparent); border-radius: 6px; }
+/* 0.7.2 quiz (owner, 2 Jan 2027) */
+.rq-choices { display: grid; gap: 8px; }
+.rq-choiceq { text-align: right; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--rafiq-line, #E3DCC8); background: var(--rafiq-paper, #fff); font-family: var(--rafiq-font-quran); font-size: 1.2rem; line-height: 1.9; cursor: pointer; color: inherit; }
+.rq-choiceq:hover:not(:disabled) { border-color: var(--rafiq-green); }
+.rq-choiceq.ok { background: color-mix(in srgb, var(--rafiq-green) 14%, #fff); border-color: var(--rafiq-green); }
+.rq-choiceq.bad { background: #FBEAEA; border-color: #C0392B; }
+.rq-choiceq.picked { opacity: .65; }
+.rq-goal[aria-pressed="true"] { border-color: var(--rafiq-green); background: color-mix(in srgb, var(--rafiq-green) 10%, #fff); }
+.rq-bars { display: flex; align-items: flex-end; gap: 4px; height: 64px; padding: 4px 0; }
+.rq-bars span { flex: 1; max-width: 22px; border-radius: 4px 4px 0 0; background: var(--rafiq-gold); }
+.rq-bars span.t-top, .rq-bars span.t-good { background: var(--rafiq-green); }
+.rq-bars span.t-low { background: #C0392B; }

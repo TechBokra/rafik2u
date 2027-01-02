@@ -1,7 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
-import { attributionAr, buildPlaylist, passagePlaylist, reciterById, SURAH_AYAH_COUNTS } from '@rafiq/core';
-import { firstPageOfSurah, getAyah, getPage, juzOfAyahId, QUARTER_AR, quarterOfId, quarterStartsIn, surahInfo, surahInfoCredit, surahs, tafsirCredit, tafsirOf, toDisplayText, TOTAL_PAGES, withPauseMarks } from '@rafiq/quran-text';
+import { attributionAr, availableReciters, mushafPlaylist, MUSHAF_LISTEN_DEFAULT, MUSHAF_REPEATS, neighbourAyahIndex, passagePlaylist, reciterById, SURAH_AYAH_COUNTS, type MushafListenOptions } from '@rafiq/core';
+import { firstPageOfSurah, getAyah, getPage, juzOfAyahId, pageOfAyahId, QUARTER_AR, quarterOfId, quarterStartsIn, surahInfo, surahInfoCredit, surahs, tafsirCredit, tafsirOf, toDisplayText, TOTAL_PAGES, withPauseMarks } from '@rafiq/quran-text';
 import { ensureTafsir } from '../tafsir';
 import { SimilarCard } from '../similar';
 import { colors } from '../theme';
@@ -27,12 +27,22 @@ export function MushafScreen() {
   const firstSurah = ayahs[0].surah;
   const shown = useMemo(() => continuous ? Array.from({ length: SURAH_AYAH_COUNTS[firstSurah - 1] }, (_, i) => getAyah(firstSurah, i + 1)) : ayahs, [continuous, firstSurah, ayahs]);
   const r = reciterById(st.prefs.reciterId);
-  const label = (s: number, a: number, b: number) => `${surahName(s)} ${arNum(a)}–${arNum(b)}`;
-  const playFrom = (surah: number, ayah: number, toEndOfSurah = false) => {
-    const lastOnPage = Math.max(...ayahs.filter(x => x.surah === surah).map(x => x.ayah), ayah);
-    const to = toEndOfSurah || continuous ? SURAH_AYAH_COUNTS[surah - 1] : lastOnPage;
-    p.play(buildPlaylist(r, { surah, from: ayah, to, repeatEach: 1 }), label(surah, ayah, to));
+  // Listening inside the Mushaf as in Mahyay (owner, 2 Jan 2027): «تلاوة» from an ayah onwards, or «تلقين» with repeats
+  // and a silence to repeat; the page follows the ayah being recited.
+  const lo: MushafListenOptions = { ...MUSHAF_LISTEN_DEFAULT, ...(st.prefs.mushafListen ?? {}) };
+  const setLo = (x: Partial<MushafListenOptions>) => void st.setPrefs({ mushafListen: { ...lo, ...x } });
+  const fromMushaf = p.label.startsWith('المصحف:');
+  const playFrom = (surah: number, ayah: number, whole = false) => {
+    const pg = pageOfAyahId(getAyah(surah, ayah).id), pa = getPage(pg), last = pa[pa.length - 1];
+    const to = whole ? { surah, ayah: SURAH_AYAH_COUNTS[surah - 1] } : lo.range === 'ayah' ? { surah, ayah } : lo.range === 'page' && !continuous ? { surah: last.surah, ayah: last.ayah } : lo.range === 'page' ? { surah, ayah: SURAH_AYAH_COUNTS[surah - 1] } : { surah: 114, ayah: 6 };
+    p.play(mushafPlaylist(r, { surah, ayah }, to, lo), `المصحف: ${surahName(surah)} ${arNum(ayah)}`);
   };
+  const now = fromMushaf && p.item?.kind === 'ayah' ? p.item : null;
+  useEffect(() => {
+    if (!now || index) return;
+    const pg = pageOfAyahId(getAyah(now.surah, now.ayah).id);
+    if (continuous ? now.surah !== firstSurah : pg !== page) void st.setPrefs({ lastPage: pg });
+  }, [now?.surah, now?.ayah]);
   const playing = p.item && p.state.status === 'playing' ? p.item : null;
   const quarters = quarterStartsIn(ayahs[0].id, ayahs[ayahs.length - 1].id);
   const q0 = quarterOfId(ayahs[0].id);
@@ -88,15 +98,28 @@ export function MushafScreen() {
       toggleHighlight={() => void st.setPrefs({ highlights: highlights.has(selAyah.id) ? st.prefs.highlights.filter(x => x !== selAyah.id) : [...st.prefs.highlights, selAyah.id].slice(-500) })}
       play={() => playFrom(selAyah.surah, selAyah.ayah)} />}
     {!selAyah && <Muted>اسحب يمينًا أو يسارًا للتنقل بين الصفحات. المس أي آية لتظليلها أو قراءة تفسيرها أو الاستماع منها.</Muted>}
-    <Card>
+    <Card title="الاستماع">
+      <Row><Toggle testID="listen-recite" title="تلاوة" selected={!lo.teach} onPress={() => setLo({ teach: false })} /><Toggle testID="listen-teach" title="تلقين" selected={lo.teach} onPress={() => setLo({ teach: true })} /></Row>
+      <Row><Toggle testID="listen-range-continue" title="متصل" selected={lo.range === 'continue'} onPress={() => setLo({ range: 'continue' })} />
+        <Toggle testID="listen-range-page" title={continuous ? 'السورة' : 'الصفحة'} selected={lo.range === 'page'} onPress={() => setLo({ range: 'page' })} />
+        <Toggle testID="listen-range-ayah" title="آية واحدة" selected={lo.range === 'ayah'} onPress={() => setLo({ range: 'ayah' })} /></Row>
+      {lo.teach && <><Row><Muted>تكرار كل آية:</Muted>{MUSHAF_REPEATS.map(n => <Toggle key={n} testID={`listen-repeat-${n}`} title={arNum(n)} selected={lo.repeat === n} onPress={() => setLo({ repeat: n })} />)}</Row>
+        <Toggle testID="listen-pause" title={lo.pause ? '✓ سكتة لأردّد بعد كل آية' : 'سكتة لأردّد بعد كل آية'} selected={lo.pause} onPress={() => setLo({ pause: !lo.pause })} /></>}
+      <Row>{availableReciters().map(x => <Toggle key={x.id} testID={`listen-reciter-${x.id}`} title={x.nameAr} selected={st.prefs.reciterId === x.id} onPress={() => void st.setPrefs({ reciterId: x.id })} />)}</Row>
+      {fromMushaf && p.state.status !== 'idle' && p.state.status !== 'ended' && (() => { const it = p.state.items[p.state.index]; return <View testID="listen-now" style={{ backgroundColor: colors.greenSoft, borderRadius: 12, padding: 10, gap: 6 }}>
+        <Body bold>{it?.kind === 'basmala' ? 'البسملة' : `سورة ${surahName(it?.surah ?? 1)} · الآية ${arNum(it?.ayah ?? 1)}`}{lo.teach && it?.kind === 'ayah' ? ` · التكرار ${arNum(it.rep)} من ${arNum(lo.repeat)}` : ''}{p.silence ? ' · ردّد الآن…' : ''}</Body>
+        <Row><Btn small testID="listen-prev" title="⏮" disabled={neighbourAyahIndex(p.state.items, p.state.index, -1) < 0} onPress={() => p.jump(neighbourAyahIndex(p.state.items, p.state.index, -1))} />
+          <Btn small testID="listen-toggle" kind="primary" title={p.state.status === 'playing' || p.state.status === 'loading' ? '❚❚' : '▶'} onPress={p.toggle} />
+          <Btn small testID="listen-next" title="⏭" disabled={neighbourAyahIndex(p.state.items, p.state.index, 1) < 0} onPress={() => p.jump(neighbourAyahIndex(p.state.items, p.state.index, 1))} />
+          <Btn small testID="listen-stop" kind="ghost" title="■" onPress={p.stop} /></Row>
+      </View>; })()}
       <Row>
-        <Btn small testID="play-page" kind="primary" title={continuous ? '▶ استمع للسورة' : '▶ استمع للصفحة'} onPress={() => playFrom(shown[0].surah, shown[0].ayah)} />
-        {!continuous && <Btn small title="▶ السورة كاملة" onPress={() => playFrom(firstSurah, 1, true)} />}
-        {p.state.status !== 'idle' && <Btn small title={p.state.status === 'playing' ? '❚❚' : '▶'} onPress={p.toggle} />}
-        {p.state.status !== 'idle' && <Btn small kind="ghost" title="■" onPress={p.stop} />}
+        <Btn small testID="play-page" kind="primary" title={continuous ? '▶ من أول السورة' : '▶ من أول الصفحة'} onPress={() => playFrom(shown[0].surah, shown[0].ayah)} />
+        <Btn small title="▶ السورة كاملة" onPress={() => playFrom(firstSurah, 1, true)} />
+        {!fromMushaf && p.state.status !== 'idle' && <Btn small title={p.state.status === 'playing' ? '❚❚' : '▶'} onPress={p.toggle} />}
       </Row>
       {p.errorText && <><Notice tone="error">{p.errorText}</Notice><Btn small title="إعادة المحاولة" onPress={p.retry} /></>}
-      {playing && <Muted>يُتلى الآن: {playing.kind === 'basmala' ? 'البسملة' : `${surahName(playing.surah)} — الآية ${arNum(playing.ayah)}`}</Muted>}
+      <Muted>أو المس آية ثم «استمع من هنا». تتبع الصفحة الآية المتلوّة.</Muted>
       <Btn small testID="passage-open" kind="ghost" title={passage ? 'إخفاء اختيار المقطع' : '▶ استمع لمقطع تختاره (من آية إلى آية)'} onPress={() => setPassage(v => !v)} />
       {passage && <PassagePicker start={{ surah: ayahs[0].surah, ayah: ayahs[0].ayah }} end={{ surah: ayahs[ayahs.length - 1].surah, ayah: ayahs[ayahs.length - 1].ayah }} />}
     </Card>

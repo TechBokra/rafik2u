@@ -3,7 +3,7 @@ import {
 } from '@react-native-firebase/firestore';
 import {
   mergeMemorizedInventory, parseMemorizedInventory, applyExactSession, emptyExactLedger, parseExactLedger, parseExactReceipts, mergeExactLedgers, mergeExactReceipts,
-  ayahIdOf, buildImport, buildSessionWrites, chunk, inventoryPages, pageOfId, paths, planFromDoc, progressFromDocs, surahsFromDocs, SERVER,
+  ayahIdOf, cleanPlan, buildImport, buildSessionWrites, chunk, inventoryPages, pageOfId, paths, planFromDoc, progressFromDocs, surahsFromDocs, SERVER,
   type DayDoc, type PageProgress, type ProgressState, type SessionDoc, type StudentRepo, type SurahProgress,
 } from '@rafiq/core';
 import { clients } from './firebase';
@@ -101,7 +101,7 @@ export function firestoreRepo(): CloudRepo {
       });
     },
     async savePlan(uid, plan) {
-      await setDoc(doc(clients().db, paths.plan(uid)), { ...plan, updatedAt: serverTimestamp() });
+      await setDoc(doc(clients().db, paths.plan(uid)), { ...cleanPlan(plan), updatedAt: serverTimestamp() });
     },
     async commitSession(uid, snap, today, input, sessionId) {
       if (!snap.plan) throw new Error('No plan');

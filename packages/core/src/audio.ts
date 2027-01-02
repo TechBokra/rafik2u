@@ -144,7 +144,8 @@ export const attributionAr = (r: Reciter) => `التلاوة: الشيخ ${r.nam
 
 // ───────────────────────── playlist ─────────────────────────
 
-export interface PlayItem { surah: number; ayah: number; url: string; kind: 'basmala' | 'ayah'; /** 1-based repetition of this ayah */ rep: number; /** 1-based repetition of the whole range */ round: number; /** Timed sources: play only this ayah's span of a surah file (ayah 0 = the basmala/opening). */ clip?: { read: number; surah: number; ayah: number } }
+export interface PlayItem { surah: number; ayah: number; url: string; kind: 'basmala' | 'ayah'; /** 1-based repetition of this ayah */ rep: number; /** 1-based repetition of the whole range */ round: number; /** Timed sources: play only this ayah's span of a surah file (ayah 0 = the basmala/opening). */ clip?: { read: number; surah: number; ayah: number };
+  /** تلقين (Mahyay): after this ayah, a silence as long as the ayah, for the learner to repeat it. */ pauseAfter?: boolean }
 
 export interface PlaylistOptions {
   surah: number;
@@ -293,3 +294,29 @@ export async function clipSpan(c: { read: number; surah: number; ayah: number },
   const next = m.get(c.ayah + 1);
   return { startMs: s.startMs, endMs: next ? Math.max(s.endMs, next.startMs) : s.endMs };
 }
+
+/** Listening inside the Mushaf, as in Mahyay: «تلاوة» (from an ayah onwards) or «تلقين» (each ayah N times,
+ *  optionally with a silence after it to repeat). `to` is chosen by the caller: end of the Quran (continuous),
+ *  end of the page, or the ayah itself. */
+export type MushafListenRange = 'continue' | 'page' | 'ayah';
+export interface MushafListenOptions { teach: boolean; repeat: number; pause: boolean; range: MushafListenRange }
+export const MUSHAF_LISTEN_DEFAULT: MushafListenOptions = { teach: false, repeat: 3, pause: true, range: 'continue' };
+export const MUSHAF_REPEATS = [1, 3, 5, 7, 10] as const;
+export function mushafPlaylist(r: Reciter, from: { surah: number; ayah: number }, to: { surah: number; ayah: number }, o: MushafListenOptions): PlayItem[] {
+  const items = passagePlaylist(r, from, to, { repeatEach: o.teach ? o.repeat : 1 });
+  return o.teach && o.pause ? items.map(it => it.kind === 'ayah' ? { ...it, pauseAfter: true } : it) : items;
+}
+/** Index of the first item of the next / previous ayah (for ⏭ ⏮), or -1. */
+export function neighbourAyahIndex(items: readonly PlayItem[], index: number, dir: 1 | -1): number {
+  const cur = items[index]; if (!cur) return -1;
+  const key = (it: PlayItem) => it.kind === 'basmala' ? -1 : it.surah * 1000 + it.ayah;
+  const k = key(cur);
+  if (dir === 1) { for (let i = index + 1; i < items.length; i++) if (items[i].kind === 'ayah' && key(items[i]) !== k) return i; return -1; }
+  let i = index - 1;
+  while (i >= 0 && (items[i].kind !== 'ayah' || key(items[i]) === k)) i--;
+  if (i < 0) return -1;
+  const pk = key(items[i]); while (i > 0 && items[i - 1].kind === 'ayah' && key(items[i - 1]) === pk) i--;
+  return i;
+}
+/** Silence after a «تلقين» ayah: as long as the ayah took, within 1.5–20 s. */
+export const pauseLengthMs = (playedMs: number) => Math.max(1500, Math.min(20000, Math.round(playedMs)));

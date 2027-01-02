@@ -241,6 +241,10 @@ export function planFromDoc(d: Record<string, unknown> | undefined): Memorizatio
     studyDays: (d.studyDays as number[]).map(Number), startDate: String(d.startDate), technique: String(d.technique),
     review: { recentDays: r.recentDays, farMethod: r.farMethod, intervalsDays: [...r.intervalsDays], cycleDays: r.cycleDays, maxReviewPerDay: r.maxReviewPerDay },
     ...(d.catchUp === 'spread' || d.catchUp === 'rest' || d.catchUp === 'extend' ? { catchUp: d.catchUp } : {}),
+    ...(d.mode === 'memorize' || d.mode === 'revise' ? { mode: d.mode } : {}),
+    ...(Array.isArray(d.juzs) && d.juzs.length ? { juzs: (d.juzs as unknown[]).map(Number) } : {}),
+    ...(Array.isArray(d.surahs) && d.surahs.length ? { surahs: (d.surahs as unknown[]).map(Number) } : {}),
+    ...(Number.isInteger(d.revisePagesPerDay) ? { revisePagesPerDay: Number(d.revisePagesPerDay) } : {}),
   };
 }
 

@@ -22,7 +22,7 @@ import { QuizScreen } from './src/screens/quiz';
 import { CoverageScreen } from './src/screens/coverage';
 import { Onboarding } from './src/screens/goal';
 import { Loading, Notice } from './src/ui';
-import { HomeTop, type HomeLink } from './src/home';
+import { HomeBanner, HomeTop, type HomeLink } from './src/home';
 
 loadQuran(quranData as unknown as QuranData);
 loadPauseMarks(pauseMarks as unknown as PauseMarksData);
@@ -132,6 +132,7 @@ function Shell() {
     <ScrollView ref={scroll} key={scrollKey} style={{flex:1}} contentContainerStyle={[st_.content, keyboardH ? { paddingBottom: 36 + keyboardH } : null]} keyboardShouldPersistTaps="handled"
       onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await st.reload(); setRefreshing(false); }} />}>
+      {loaded && !st.loadError && tab === 'today' && (hasPlan || freeMode) && !inSession && <HomeBanner day={day} hijriOffset={st.prefs.hijriOffset ?? 0} />}
       {loaded && !st.loadError && <ImportOfferCard />}
       {body}
     </ScrollView>

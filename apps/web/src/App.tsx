@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { HOME_HADITH_AR, localToday, type SurahAyahRange } from '@rafiq/core';
+import { gregorianLabel, hijriLabel, homeTextFor, weekdayLabel, localToday, type SurahAyahRange } from '@rafiq/core';
 import { arNum, Brand, ensureQuran } from '@rafiq/web-shared';
-import { getPage, juzOfAyahId, surahs } from '@rafiq/quran-text';
+import { getAyah, getPage, juzOfAyahId, surahs, toDisplayText } from '@rafiq/quran-text';
 import { useStore } from './store';
 import { usePlayer } from './media';
 import { Account, Coverage, Home, ImportOffer, More, Mushaf, Onboarding, Progress, Session, type Sub } from './screens';
@@ -18,14 +18,21 @@ const HOME_LINKS: { id: Tab | 'journey'; label: string; sub: string; icon: strin
   { id: 'quiz', label: 'اختبر نفسك', sub: 'اختبارات الحفظ', icon: '?' }, { id: 'progress', label: 'تقدّمي', sub: 'ما أنجزته', icon: '📈' },
   { id: 'journey', label: 'رحلة جديدة', sub: 'تخصيص الحفظ', icon: '🧭' }, { id: 'more', label: 'المزيد', sub: 'القارئ والإعدادات', icon: '☰' },
 ];
-/** Top of the home screen (Omar, 0.7 review): the hadith, then one button per page. */
+/** First thing on the home page (owner, 2 Jan 2027): today's text (an ayah or a hadith, in turn) and the date. */
+function HomeBanner({ day, hijriOffset }: { day: string; hijriOffset: number }) {
+  const t = homeTextFor(day);
+  const body = t.kind === 'ayah' ? `﴿${toDisplayText(getAyah(t.surah, t.ayah).text)}﴾` : t.text;
+  const source = t.kind === 'ayah' ? `سورة ${surahs()[t.surah - 1].name} · ${arNum(t.ayah)}` : t.source;
+  return <div data-testid="home-banner" style={{ background: 'var(--rafiq-green)', color: '#fff', borderRadius: 16, padding: '14px 16px', textAlign: 'center', display: 'grid', gap: 6, marginBottom: 12 }}>
+    <div data-testid="home-date" style={{ fontSize: '.85rem', opacity: .9 }}>{weekdayLabel(day)} {hijriLabel(day, hijriOffset)} · {gregorianLabel(day)}</div>
+    <div data-testid="home-hadith"><div lang="ar" style={{ fontFamily: 'var(--rafiq-font-quran)', fontSize: t.kind === 'ayah' ? '1.6rem' : '1.35rem', lineHeight: 1.9 }}>{body}</div>
+      <div style={{ color: 'var(--rafiq-gold)', fontSize: '.8rem' }}>{source}</div></div>
+  </div>;
+}
+/** Home: one button per page (Omar, 0.7 review), then «استكمل القراءة». */
 function HomeTop({ open, page, openPage }: { open: (id: Tab | 'journey') => void; page: number; openPage: (p: number) => void }) {
   const a = getPage(page)[0];
   return <div className="rq-stack">
-    <div data-testid="home-hadith" style={{ background: 'var(--rafiq-green)', color: '#fff', borderRadius: 16, padding: '14px 16px', textAlign: 'center' }}>
-      <div style={{ fontFamily: 'var(--rafiq-font-quran)', fontSize: '1.35rem', lineHeight: 1.9 }}>{HOME_HADITH_AR.text}</div>
-      <div style={{ color: 'var(--rafiq-gold)', fontSize: '.8rem' }}>{HOME_HADITH_AR.source}</div>
-    </div>
     <nav aria-label="صفحات التطبيق" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(140px,1fr))', gap: 8 }}>
       {HOME_LINKS.map(l => <button key={l.id} className="rq-btn" data-testid={'home-link-' + l.id} onClick={() => open(l.id)} style={{ display: 'grid', gap: 2, padding: '12px 8px' }}>
         <span style={{ fontSize: '1.3rem' }} aria-hidden>{l.icon}</span><strong>{l.label}</strong><span className="rq-small">{l.sub}</span></button>)}
@@ -92,7 +99,7 @@ export function App() {
     {player.state.status !== 'idle' && player.state.status !== 'ended' && tab !== 'mushaf' && tab !== 'listen' && !inSession && <div style={{ width: 'min(1120px,100%)', margin: '8px auto 0', padding: '0 24px' }}>
       <button className="rq-btn" onClick={player.toggle}>{player.state.status === 'playing' ? '❚❚' : '▶'} {player.label}</button>
     </div>}
-    <main className="rq-main">{loaded && !st.loadError && <ImportOffer />}{body}</main>
+    <main className="rq-main">{loaded && !st.loadError && tab === 'today' && (hasPlan || freeMode) && !inSession && <HomeBanner day={localToday()} hijriOffset={st.prefs.hijriOffset ?? 0} />}{loaded && !st.loadError && <ImportOffer />}{body}</main>
     <footer className="rq-footer">رفيق · Tech Bokra · نسخة تجريبية 0.7.1</footer>
   </div>;
 }

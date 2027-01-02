@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AUDIO_RESTRICTED_AR, attributionAr, buildPlaylist, reciterById, SURAH_AYAH_COUNTS } from '@rafiq/core';
+import { AUDIO_RESTRICTED_AR, attributionAr, availableReciters, buildPlaylist, mushafPlaylist, MUSHAF_LISTEN_DEFAULT, MUSHAF_REPEATS, neighbourAyahIndex, reciterById, SURAH_AYAH_COUNTS, type MushafListenOptions } from '@rafiq/core';
 import {
-  firstPageOfSurah, getAyah, getPage, juzOfAyahId, QUARTER_AR, quarterOfId, quarterStartsIn, surahInfo, surahInfoCredit, surahs,
+  firstPageOfSurah, getAyah, getPage, juzOfAyahId, pageOfAyahId, QUARTER_AR, quarterOfId, quarterStartsIn, surahInfo, surahInfoCredit, surahs,
   tafsirCredit, tafsirOf, toDisplayText, TOTAL_PAGES, withPauseMarks, type TafsirKind,
 } from '@rafiq/quran-text';
 import { arNum, Card, ensureTafsir } from '@rafiq/web-shared';
@@ -26,12 +26,22 @@ export function Mushaf() {
   const first = ayahs[0].surah;
   const shown = useMemo(() => continuous ? Array.from({ length: SURAH_AYAH_COUNTS[first - 1] }, (_, i) => getAyah(first, i + 1)) : ayahs, [continuous, first, ayahs]);
   const on = p.item && (p.state.status === 'playing' || p.state.status === 'loading') ? p.item : null;
+  // Listening inside the Mushaf as in Mahyay (owner, 2 Jan 2027): «تلاوة» from an ayah onwards, or «تلقين» with repeats
+  // and a silence to repeat; the page follows the ayah being recited.
+  const lo: MushafListenOptions = { ...MUSHAF_LISTEN_DEFAULT, ...(st.prefs.mushafListen ?? {}) };
+  const setLo = (x: Partial<MushafListenOptions>) => st.setPrefs({ mushafListen: { ...lo, ...x } });
+  const fromMushaf = p.label.startsWith('المصحف:');
   const playFrom = (s: number, a: number, whole = false) => {
     if (!st.canListen) return;
-    const last = Math.max(...ayahs.filter(x => x.surah === s).map(x => x.ayah), a);
-    const to = whole || continuous ? SURAH_AYAH_COUNTS[s - 1] : last;
-    p.play(buildPlaylist(r, { surah: s, from: a, to, repeatEach: 1 }), `${name(s)} ${a}-${to}`);
+    const pg = pageOfAyahId(getAyah(s, a).id), last = getPage(pg)[getPage(pg).length - 1];
+    const to = whole ? { surah: s, ayah: SURAH_AYAH_COUNTS[s - 1] } : lo.range === 'ayah' ? { surah: s, ayah: a } : lo.range === 'page' && !continuous ? { surah: last.surah, ayah: last.ayah } : lo.range === 'page' ? { surah: s, ayah: SURAH_AYAH_COUNTS[s - 1] } : { surah: 114, ayah: 6 };
+    p.play(mushafPlaylist(r, { surah: s, ayah: a }, to, lo), `المصحف: ${name(s)} ${arNum(a)}`);
   };
+  useEffect(() => {
+    if (!fromMushaf || !on || on.kind !== 'ayah' || index) return;
+    const pg = pageOfAyahId(getAyah(on.surah, on.ayah).id);
+    if (continuous ? on.surah !== first : pg !== page) st.setPrefs({ lastPage: pg });
+  }, [on?.surah, on?.ayah]);
   const hl = new Set(st.prefs.highlights), marked = st.prefs.bookmark === page;
   const q0 = quarterOfId(ayahs[0].id), quarters = continuous ? [] : quarterStartsIn(ayahs[0].id, ayahs[ayahs.length - 1].id);
   // Swipe (touch) and arrow keys: in an Arabic mushaf the next page is to the left.
@@ -78,13 +88,32 @@ export function Mushaf() {
     {selAyah ? <AyahPanel a={selAyah} highlighted={hl.has(selAyah.id)} canListen={st.canListen} close={() => setSel(null)} play={() => playFrom(selAyah.surah, selAyah.ayah)}
       toggle={() => st.setPrefs({ highlights: hl.has(selAyah.id) ? st.prefs.highlights.filter(x => x !== selAyah.id) : [...st.prefs.highlights, selAyah.id].slice(-500) })} />
       : <p className="rq-small">اسحب على الهاتف أو استخدم الأسهم للتنقل بين الصفحات. المس أي آية لتظليلها أو قراءة تفسيرها أو الاستماع منها.</p>}
-    <Card>
-      <div className="rq-row">
-        {st.canListen && <><button className="rq-btn rq-btn--primary" onClick={() => playFrom(shown[0].surah, shown[0].ayah)}>{continuous ? '▶ استمع للسورة' : '▶ استمع للصفحة'}</button>
-          {!continuous && <button className="rq-btn" onClick={() => playFrom(first, 1, true)}>▶ السورة كاملة</button>}</>}
-        {p.state.status !== 'idle' && <button className="rq-btn" onClick={p.toggle}>{p.state.status === 'playing' ? '❚❚' : '▶'}</button>}
-        {p.state.status !== 'idle' && <button className="rq-btn rq-btn--ghost" onClick={p.stop}>■</button>}
-      </div>
+    <Card title="الاستماع">
+      {st.canListen && <div className="rq-stack" data-testid="mushaf-listen">
+        <div className="rq-row"><div className="rq-seg" role="group" aria-label="طريقة الاستماع">
+          <button data-testid="listen-recite" aria-pressed={!lo.teach} onClick={() => setLo({ teach: false })}>تلاوة</button>
+          <button data-testid="listen-teach" aria-pressed={lo.teach} onClick={() => setLo({ teach: true })}>تلقين</button></div>
+          <div className="rq-seg" role="group" aria-label="إلى أين">
+            <button data-testid="listen-range-continue" aria-pressed={lo.range === 'continue'} onClick={() => setLo({ range: 'continue' })}>متصل</button>
+            <button data-testid="listen-range-page" aria-pressed={lo.range === 'page'} onClick={() => setLo({ range: 'page' })}>{continuous ? 'السورة' : 'الصفحة'}</button>
+            <button data-testid="listen-range-ayah" aria-pressed={lo.range === 'ayah'} onClick={() => setLo({ range: 'ayah' })}>آية واحدة</button></div></div>
+        {lo.teach && <div className="rq-row"><span className="rq-small">تكرار كل آية:</span><div className="rq-seg">{MUSHAF_REPEATS.map(n => <button key={n} data-testid={'listen-repeat-' + n} aria-pressed={lo.repeat === n} onClick={() => setLo({ repeat: n })}>{arNum(n)}</button>)}</div>
+          <label className="rq-check"><input type="checkbox" data-testid="listen-pause" checked={lo.pause} onChange={e => setLo({ pause: e.target.checked })} />سكتة لأردّد بعد كل آية</label></div>}
+        <label className="rq-small">القارئ <select data-testid="listen-reciter" value={st.prefs.reciterId} onChange={e => st.setPrefs({ reciterId: e.target.value })}>{availableReciters().map(x => <option key={x.id} value={x.id}>{x.nameAr} — {x.styleAr}</option>)}</select></label>
+        {fromMushaf && p.state.status !== 'idle' && p.state.status !== 'ended' && (() => { const it = p.state.items[p.state.index]; return <div className="rq-nowplaying" data-testid="listen-now">
+          <span><strong>{it?.kind === 'basmala' ? 'البسملة' : `سورة ${name(it?.surah ?? 1)} · الآية ${arNum(it?.ayah ?? 1)}`}</strong>{lo.teach && it?.kind === 'ayah' ? <span className="rq-small"> · التكرار {arNum(it.rep)} من {arNum(lo.repeat)}</span> : null}{p.silence && <span className="rq-small" data-testid="listen-silence"> · ردّد الآن…</span>}</span>
+          <span className="rq-row">
+            <button className="rq-btn" aria-label="الآية السابقة" data-testid="listen-prev" disabled={neighbourAyahIndex(p.state.items, p.state.index, -1) < 0} onClick={() => p.jump(neighbourAyahIndex(p.state.items, p.state.index, -1))}>⏮</button>
+            <button className="rq-btn rq-btn--primary" aria-label={p.state.status === 'playing' ? 'إيقاف مؤقت' : 'تشغيل'} data-testid="listen-toggle" onClick={p.toggle}>{p.state.status === 'playing' || p.state.status === 'loading' ? '❚❚' : '▶'}</button>
+            <button className="rq-btn" aria-label="الآية التالية" data-testid="listen-next" disabled={neighbourAyahIndex(p.state.items, p.state.index, 1) < 0} onClick={() => p.jump(neighbourAyahIndex(p.state.items, p.state.index, 1))}>⏭</button>
+            <button className="rq-btn rq-btn--ghost" aria-label="إيقاف" data-testid="listen-stop" onClick={p.stop}>■</button></span></div>; })()}
+        <div className="rq-row">
+          <button className="rq-btn rq-btn--primary" data-testid="listen-page" onClick={() => playFrom(shown[0].surah, shown[0].ayah)}>{continuous ? '▶ من أول السورة' : '▶ من أول الصفحة'}</button>
+          <button className="rq-btn" data-testid="listen-surah" onClick={() => playFrom(first, 1, true)}>▶ السورة كاملة</button>
+          {!fromMushaf && p.state.status !== 'idle' && <button className="rq-btn" onClick={p.toggle}>{p.state.status === 'playing' ? '❚❚' : '▶'}</button>}
+        </div>
+        <p className="rq-small">أو المس آية ثم «استمع من هنا». تتبع الصفحة الآية المتلوّة.</p>
+      </div>}
       {st.canListen && <details data-testid="passage"><summary className="rq-small">▶ استمع لمقطع تختاره (من آية إلى آية، ولو عبر سورتين)</summary><PassagePicker start={{ surah: ayahs[0].surah, ayah: ayahs[0].ayah }} end={{ surah: ayahs[ayahs.length - 1].surah, ayah: ayahs[ayahs.length - 1].ayah }} /></details>}
       {p.errorText && <div className="rq-row"><p className="rq-error">{p.errorText}</p><button className="rq-btn" onClick={p.retry}>إعادة المحاولة</button></div>}
       {st.canListen ? <p className="rq-small">{attributionAr(r)}</p> : <p className="rq-note" data-testid="audio-restricted">{AUDIO_RESTRICTED_AR}</p>}

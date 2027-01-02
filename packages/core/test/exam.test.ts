@@ -1,6 +1,6 @@
 import {describe,it,expect,beforeAll} from 'vitest';
 import data from '../../quran-text/data/quran-hafs.json';
-import {buildExam,updateWeakAyahs,matchSurahName,makeQuizQuestion,summarizeExam,gradeSurahChoice,ayahOpening,reminderSlots,QUIZ_MODES} from '../src';
+import {buildExam,updateWeakAyahs,matchSurahName,makeQuizQuestion,summarizeExam,gradeSurahChoice,ayahOpening,reminderSlots,QUIZ_MODES,CLASSIC_QUIZ_MODES} from '../src';
 import {getAyah,loadQuran} from '@rafiq/quran-text';
 beforeAll(()=>loadQuran(data as never));
 const read=(s:number,a:number)=>getAyah(s,a).text;
@@ -11,7 +11,7 @@ describe('comprehensive exam',()=>{
   for(let seed=0;seed<40;seed++){
    const ex=buildExam(seg,read,10,seed);
    expect(ex.length).toBe(10);
-   expect(new Set(ex.map(q=>q.mode))).toEqual(new Set(QUIZ_MODES));
+   expect(new Set(ex.map(q=>q.mode))).toEqual(new Set(CLASSIC_QUIZ_MODES));
    expect(new Set(ex.map(q=>q.surah+':'+q.ayah)).size).toBe(10);
    for(const q of ex){expect(inside(q.surah,q.ayah)).toBe(true);if(q.promptAyah)expect(inside(q.surah,q.promptAyah)).toBe(true);}
   }

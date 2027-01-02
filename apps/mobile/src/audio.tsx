@@ -1,10 +1,10 @@
-import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { useStore } from './store';
 import { surahName } from './quran';
 import {
-  AUDIO_ERROR_AR, clipSpan, currentItem, initialQueue, queueReducer,
+  AUDIO_ERROR_AR, clipSpan, currentItem, initialQueue, pauseLengthMs, queueReducer,
   type PlayItem, type QueueState,
 } from '@rafiq/core';
 
@@ -28,6 +28,10 @@ interface PlayerApi {
   stop(): void;
   retry(): void;
   errorText: string | null;
+  /** Go to a queue index (⏮ ⏭ in the Mushaf). */
+  jump(index: number): void;
+  /** In a «تلقين» silence (repeat now). */
+  silence: boolean;
 }
 const Ctx = createContext<PlayerApi | null>(null);
 const toAr = (n: number) => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
@@ -37,6 +41,20 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const player = useRef<AudioPlayer | null>(null);
   const [state, dispatch] = useReducer(queueReducer, undefined, initialQueue);
   const label = useRef('');
+  // «تلقين» (Mahyay): an ayah marked pauseAfter is followed by a silence as long as it played.
+  const stateRef = useRef(state); stateRef.current = state;
+  const startedAt = useRef<{ gen: number; at: number }>({ gen: -1, at: 0 });
+  const [silence, setSilence] = useState(false);
+  useEffect(() => { setSilence(false); }, [state.generation, state.status]);
+  const began = (generation: number) => { if (startedAt.current.gen !== generation) startedAt.current = { gen: generation, at: Date.now() }; };
+  const finish = (generation: number, p: AudioPlayer | null) => {
+    const it = currentItem(stateRef.current);
+    if (it?.pauseAfter && stateRef.current.generation === generation) {
+      try { p?.pause(); } catch { /* released */ }
+      setSilence(true);
+      setTimeout(() => dispatch({ type: 'finished', generation }), pauseLengthMs(Date.now() - startedAt.current.at));
+    } else dispatch({ type: 'finished', generation });
+  };
   const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const prefs = useStore().prefs;
@@ -84,9 +102,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       const me = p;
       sub = me.addListener('playbackStatusUpdate', status => {
         if (!live || player.current !== me) return;
-        if (status.playing) { clearTimeout(t); dispatch({ type: 'started', generation }); }
+        if (status.playing) { clearTimeout(t); began(generation); dispatch({ type: 'started', generation }); }
         if (status.error) dispatch({ type: 'failed', message: status.error, generation });
-        else if (!done && (status.didJustFinish || status.currentTime * 1000 >= endMs - 40)) { done = true; dispatch({ type: 'finished', generation }); }
+        else if (!done && (status.didJustFinish || status.currentTime * 1000 >= endMs - 40)) { done = true; finish(generation, me); }
       });
       for (let i = 0; i < 50 && !me.isLoaded; i++) await new Promise(r => setTimeout(r, 100));
       if (!live) return;
@@ -119,9 +137,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (bg.current) { try { p.setActiveForLockScreen(true, { title: lockTitle(it), artist: label.current || 'رفيق', albumTitle: 'رفيق' }, { showSeekForward: false, showSeekBackward: false }); } catch { /* not available in this build */ } }
     const sub = p.addListener('playbackStatusUpdate', status => {
       if (player.current !== p) return;
-      if (status.playing) dispatch({ type: 'started', generation });
+      if (status.playing) { began(generation); dispatch({ type: 'started', generation }); }
       if (status.error) dispatch({ type: 'failed', message: status.error, generation });
-      else if (status.didJustFinish) dispatch({ type: 'finished', generation });
+      else if (status.didJustFinish) finish(generation, p);
     });
     return () => {
       player.current = null;
@@ -157,6 +175,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     toggle: () => dispatch(state.status === 'playing' || state.status === 'loading' ? { type: 'pause' } : { type: 'play' }),
     stop: () => dispatch({ type: 'stop' }),
     retry: () => dispatch({ type: 'retry' }),
+    jump: (index: number) => dispatch({ type: 'jump', index }), silence,
     errorText: state.status === 'error' ? AUDIO_ERROR_AR.offline : null,
   };
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;

@@ -25,7 +25,20 @@ export * from './progressiveHide';
 /** Shown in «عن رفيق» (requested by Omar in the 0.6.0 review, 20 Dec 2026). One place for Android and web. */
 export const APP_DEDICATION_AR = ['صدقة جارية على روح إبراهيم مصطفى الحلو', 'صدقة جارية على روح محمد العريان عبد الستار'] as const;
 /** Shown at the top of the home screen (owner decision 1 Jan 2027, requested by Omar). The only hadith in Rafiq. */
-export const HOME_HADITH_AR = { text: 'قال رسول الله ﷺ: «خيركم من تعلّم القرآن وعلّمه»', source: 'رواه البخاري (٥٠٢٧)' } as const;
+export const HOME_HADITH_AR = { text: 'قال رسول الله ﷺ: «خيركم من تعلّم القرآن وعلّمه»', source: 'رواه البخاري (٥٠٢٧)' };
+/** Top of home (owner, 2 Jan 2027): one text a day, in turn. The ayah is drawn from the canonical text by reference, never typed here. */
+export type HomeText = { kind: 'ayah'; surah: number; ayah: number } | { kind: 'hadith'; text: string; source: string };
+export const HOME_TEXTS: readonly HomeText[] = [
+  { kind: 'ayah', surah: 54, ayah: 17 },
+  { kind: 'hadith', text: 'قال رسول الله ﷺ: «يُقال لصاحب القرآن: اقرأ وارتقِ ورتّل كما كنت ترتّل في الدنيا، فإنّ منزلتك عند آخر آية تقرؤها»', source: 'رواه أبو داود (١٤٦٤) والترمذي (٢٩١٤) وقال: حسن صحيح' },
+  { kind: 'hadith', ...HOME_HADITH_AR },
+];
+/** Same text all day; the next one tomorrow. */
+export function homeTextFor(isoDay: string): HomeText {
+  const [y, m, d] = isoDay.split('-').map(Number);
+  const days = Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+  return HOME_TEXTS[((days % HOME_TEXTS.length) + HOME_TEXTS.length) % HOME_TEXTS.length];
+}
 export * from './khatma';
 export * from './memorizeCheck';
 export * from './listening';
@@ -45,3 +58,4 @@ export const CONTENT_SOURCES_AR: readonly { what: string; source: string; licens
   { what: 'المتشابهات', source: 'Mutashabihat ul Quran وSimilar Ayah — QUL / Tarteel', license: 'CC BY 4.0', url: 'https://qul.tarteel.ai' },
 ];
 export * from './similarity';
+export * from './planChoice';

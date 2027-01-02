@@ -5,12 +5,11 @@ appId: com.techbokra.rafiq.dev
     clearState: true
     permissions: { all: deny }
 - extendedWaitUntil:
-    visible: { id: "ob-next" }
+    visible: { id: "goal-start" }
     timeout: 90000
-- tapOn: { id: "ob-next" }
-- tapOn: { id: "ob-next" }
-- scrollUntilVisible: { element: { id: "ob-next" } }
-- tapOn: { id: "ob-next" }
+- tapOn: { id: "goal-start" }
+- scrollUntilVisible: { element: { id: "ob-plan-next" } }
+- tapOn: { id: "ob-plan-next" }
 - scrollUntilVisible: { element: { id: "ob-finish" } }
 - tapOn: { id: "ob-finish" }
 - extendedWaitUntil:

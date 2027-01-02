@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { SimilarCard } from './similar';
 import {
-  HIDE_LEVEL_AR,
+  HIDE_LEVEL_AR, hijriLabel, weekdayLabel, PLAN_GOALS_AR, SCOPE_KIND_AR, scopeChoicePlan, scopeChoiceRanges, scopeChoiceValid, choiceOfPlan, pagesInChoice, reviseRoundDays, cleanPlan, type PlanGoal, type ScopeChoice,
   maskAyahWords, APP_DEDICATION_AR, CONTENT_SOURCES_AR, segmentCue, passagePlaylist,
   ayahRangeFromSurah, exactCoverage, ledgerEvidence, unionAyahRanges, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, type AyahIdRange, type SurahAyahRange,
   attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildExtraMemorizationTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
@@ -243,14 +243,48 @@ const GOALS: { id: string; label: string; sub: string; plan: Partial<Memorizatio
   { id: 'all', label: 'القرآن كاملًا', sub: 'صفحة بصفحة من البداية', plan: { unit: 'page', scope: { fromPage: 1, toPage: 604 }, direction: 'forward' } },
 ];
 const goalId = (p: MemorizationPlan) => GOALS.find(g => g.plan.scope!.fromPage === p.scope.fromPage && g.plan.scope!.toPage === p.scope.toPage && g.plan.direction === p.direction)?.id;
-function PlanFields({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<MemorizationPlan>) => void }) {
+/** Scope as in Mahyay: 'Amma, Tabarak, chosen juz, chosen surahs, or the whole Quran (owner, 2 Jan 2027). */
+export function ScopePicker({ value, onChange, kinds = ['amma', 'tabarak', 'juzs', 'surahs', 'all'], direction = true, idp = 'scope' }: { value: ScopeChoice; onChange: (c: ScopeChoice) => void; kinds?: ScopeChoice['kind'][]; direction?: boolean; idp?: string }) {
+  const [q, setQ] = useState('');
+  const flip = (xs: number[], n: number) => xs.includes(n) ? xs.filter(x => x !== n) : [...xs, n].sort((a, b) => a - b);
+  const list = surahs().filter(x => !q.trim() || x.name.includes(q.trim()) || String(x.n) === q.trim());
+  return <div className="rq-stack">
+    <div className="rq-seg" role="group" aria-label="النطاق">{kinds.map(k => <button key={k} data-testid={`${idp}-${k}`} aria-pressed={value.kind === k} onClick={() => onChange({ ...value, kind: k, direction: undefined })}>{SCOPE_KIND_AR[k]}</button>)}</div>
+    {value.kind === 'juzs' && <div className="rq-juzgrid" role="group" aria-label="الأجزاء">{Array.from({ length: 30 }, (_, i) => i + 1).map(j =>
+      <button key={j} data-testid={`${idp}-juz-${j}`} aria-pressed={value.juzs.includes(j)} onClick={() => onChange({ ...value, juzs: flip(value.juzs, j) })}>{arNum(j)}</button>)}</div>}
+    {value.kind === 'surahs' && <><input placeholder="ابحث عن سورة…" value={q} onChange={e => setQ(e.target.value)} data-testid={`${idp}-search`} />
+      <div className="rq-days" style={{ maxHeight: 240, overflow: 'auto' }}>{list.map(x => <label key={x.n} className="rq-check"><input type="checkbox" data-testid={`${idp}-surah-${x.n}`} checked={value.surahs.includes(x.n)} onChange={() => onChange({ ...value, surahs: flip(value.surahs, x.n) })} />{arNum(x.n)} {x.name}</label>)}</div>
+      {value.surahs.length > 0 && <p className="rq-small">اخترت {arNum(value.surahs.length)} سورة.</p>}</>}
+    {direction && (value.kind === 'juzs' || value.kind === 'surahs') && <div className="rq-row"><span className="rq-small">الترتيب:</span><div className="rq-seg">
+      <button aria-pressed={(value.direction ?? 'forward') === 'forward'} onClick={() => onChange({ ...value, direction: 'forward' })}>من الأول</button>
+      <button aria-pressed={value.direction === 'backward'} onClick={() => onChange({ ...value, direction: 'backward' })}>من الآخر</button></div></div>}
+  </div>;
+}
+function StudyDays({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<MemorizationPlan>) => void }) {
+  return <div className="rq-row"><span className="rq-small">{plan.mode === 'revise' ? 'أيام التعهّد:' : 'أيام الحفظ:'}</span><div className="rq-days">{WEEKDAYS_AR.map((d, i) => <label key={d} className="rq-check"><input type="checkbox" checked={plan.studyDays.includes(i)}
+    onChange={() => set({ studyDays: plan.studyDays.includes(i) ? plan.studyDays.filter(x => x !== i) : [...plan.studyDays, i].sort() })} />{d}</label>)}</div></div>;
+}
+function PlanFields({ plan, set, choice, setChoice }: { plan: MemorizationPlan; set: (p: Partial<MemorizationPlan>) => void; choice?: ScopeChoice; setChoice?: (c: ScopeChoice) => void }) {
+  const [own, setOwn] = useState<ScopeChoice>(() => choiceOfPlan(plan));
+  const c = choice ?? own;
+  const onScope = (x: ScopeChoice) => { setOwn(x); setChoice?.(x); if (scopeChoiceValid(x)) set(scopeChoicePlan(x, plan.mode === 'revise' ? 'revise' : 'start')); };
+  if (plan.mode === 'revise') {
+    const pages = pagesInChoice(c), per = plan.revisePagesPerDay ?? 20;
+    return <>
+      <ScopePicker value={c} onChange={onScope} direction={false} />
+      <div className="rq-row"><span className="rq-small">كل يوم:</span><div className="rq-seg">{[5, 10, 20, 40].map(n => <button key={n} data-testid={'revise-' + n} aria-pressed={per === n} onClick={() => set({ revisePagesPerDay: n })}>{n === 20 ? 'جزء (٢٠ صفحة)' : n === 40 ? 'جزءان' : `${arNum(n)} صفحات`}</button>)}</div></div>
+      <StudyDays plan={plan} set={set} />
+      {scopeChoiceValid(c) && <p className="rq-note" data-testid="revise-round">تراجع {arNum(pages)} صفحة، فتتمّ الدورة كل {arNum(reviseRoundDays(pages, per, plan.studyDays.length))} يومًا تقريبًا، ثم تبدأ من جديد.</p>}
+      {validatePlan(plan).map(e => <p key={e} className="rq-error">{e}</p>)}
+    </>;
+  }
   return <>
-    <div className="rq-choice">{GOALS.map(g => <button key={g.id} aria-pressed={goalId(plan) === g.id} onClick={() => set(g.plan)}><strong>{g.label}</strong> — <span className="rq-small">{g.sub}</span></button>)}</div>
+    <ScopePicker value={c} onChange={onScope} />
+    {!scopeChoiceValid(c) && <p className="rq-small">اختر جزءًا أو سورة على الأقل.</p>}
     <div className="rq-row"><span className="rq-small">كل يوم:</span><div className="rq-seg">{plan.unit === 'ayah'
       ? [3, 5, 7, 10].map(n => <button key={n} aria-pressed={plan.newAyahsPerDay === n} onClick={() => set({ newAyahsPerDay: n })}>{arNum(n)} آيات</button>)
       : [1, 2].map(n => <button key={n} aria-pressed={plan.newPagesPerDay === n} onClick={() => set({ newPagesPerDay: n })}>{n === 1 ? 'صفحة' : 'صفحتان'}</button>)}</div></div>
-    <div className="rq-row"><span className="rq-small">أيام الحفظ:</span><div className="rq-days">{WEEKDAYS_AR.map((d, i) => <label key={d} className="rq-check"><input type="checkbox" checked={plan.studyDays.includes(i)}
-      onChange={() => set({ studyDays: plan.studyDays.includes(i) ? plan.studyDays.filter(x => x !== i) : [...plan.studyDays, i].sort() })} />{d}</label>)}</div></div>
+    <StudyDays plan={plan} set={set} />
     <PlanChoices plan={plan} set={set} />
     {validatePlan(plan).map(e => <p key={e} className="rq-error">{e}</p>)}
   </>;
@@ -260,8 +294,6 @@ function PlanChoices({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<M
   const st = useStore();
   const f = validatePlan(plan).length ? null : planFinishFromLedger(plan, st.snap?.exactLedger ?? null, localToday());
   return <div className="rq-stack">
-    <label>جزء محدد<select data-testid="goal-juz" value="" onChange={e => { const j = Number(e.target.value); if (j) set({ unit: 'page', scope: juzPages(j), direction: 'forward', newPagesPerDay: Math.max(1, plan.newPagesPerDay) }); }}>
-      <option value="">اختر جزءًا…</option>{Array.from({ length: 30 }, (_, i) => <option key={i} value={i + 1}>الجزء {arNum(i + 1)}</option>)}</select></label>
     <label>{plan.unit === 'ayah' ? 'آيات جديدة كل يوم (١–٢٠)' : 'صفحات جديدة كل يوم (١–٥)'}<input data-testid="plan-dose" type="number" min={1} max={plan.unit === 'ayah' ? 20 : 5}
       value={plan.unit === 'ayah' ? plan.newAyahsPerDay : Math.max(1, plan.newPagesPerDay)} onChange={e => { const v = Math.round(Number(e.target.value)); if (Number.isFinite(v)) set(plan.unit === 'ayah' ? { newAyahsPerDay: Math.min(20, Math.max(1, v)) } : { newPagesPerDay: Math.min(5, Math.max(1, v)) }); }} /></label>
     <fieldset className="rq-stack"><legend>إذا فاتك يوم</legend>{(['extend', 'spread', 'rest'] as CatchUp[]).map(c => <label key={c} className="rq-check">
@@ -273,25 +305,55 @@ function PlanChoices({ plan, set }: { plan: MemorizationPlan; set: (p: Partial<M
 }
 export function Onboarding({ haveAccount, freeStart, renew, done }: { haveAccount?: () => void; freeStart?: () => void; renew?: boolean; done?: () => void }) {
   const st = useStore(); const player = usePlayer();
+  // Owner, 2 Jan 2027: the three goals are on the first screen; each leads to its own short questions.
   // renew = «تخصيص رحلة جديدة» from More: the same questions, then a last confirmation (Omar, 0.7 review).
-  const [step, setStep] = useState(renew ? 1 : 0);
-  const [plan, setPlan] = useState<MemorizationPlan>(() => defaultPlan(localToday(), { ...GOALS[0].plan, newAyahsPerDay: 5, studyDays: [0, 1, 2, 3, 4, 5, 6] }));
+  const [step, setStep] = useState(0);
+  const [goal, setGoal] = useState<PlanGoal>('start');
+  const [plan, setPlan] = useState<MemorizationPlan>(() => defaultPlan(localToday(), { ...GOALS[0].plan, newAyahsPerDay: 5, studyDays: [0, 1, 2, 3, 4, 5, 6], mode: 'memorize' }));
+  const [choice, setChoice] = useState<ScopeChoice>({ kind: 'amma', juzs: [], surahs: [] });
+  const [known, setKnown] = useState<ScopeChoice>({ kind: 'amma', juzs: [], surahs: [] });
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const set = (p: Partial<MemorizationPlan>) => setPlan(x => ({ ...x, ...p }));
+  const pick = (g: PlanGoal) => {
+    setGoal(g);
+    const c: ScopeChoice = g === 'revise' ? { kind: 'all', juzs: [], surahs: [] } : g === 'continue' ? { kind: 'tabarak', juzs: [], surahs: [] } : { kind: 'amma', juzs: [], surahs: [] };
+    setChoice(c); setKnown({ kind: g === 'revise' ? 'all' : 'amma', juzs: [], surahs: [] });
+    setPlan(x => ({ ...x, ...scopeChoicePlan(c, g), ...(g === 'revise' ? { revisePagesPerDay: 20 } : {}) }));
+    setStep(1);
+  };
+  const ready = validatePlan(plan).length === 0 && scopeChoiceValid(choice) && (goal !== 'continue' || scopeChoiceValid(known));
   const finish = async () => {
-    try { player.stop(); await st.repo.savePlan(st.uid, { ...plan, startDate: localToday() }); st.setPrefs({ onboarded: true, lastPage: plan.scope.fromPage }); await st.reload(); done?.(); } catch (e) { setMsg({ ok: false, t: errorAr(e) }); }
+    try {
+      player.stop();
+      // continue: what the learner already holds; revise: the scope kept by تعهّد. Both are self-declared coverage.
+      const declared = goal === 'continue' ? scopeChoiceRanges(known) : goal === 'revise' ? scopeChoiceRanges(choice) : [];
+      if (declared.length && st.repo.declareMemorized) await st.repo.declareMemorized(st.uid, declared);
+      if (goal !== 'start' && st.repo.activateExactWard) await st.repo.activateExactWard(st.uid);
+      await st.repo.savePlan(st.uid, cleanPlan({ ...plan, startDate: localToday() }));
+      st.setPrefs({ onboarded: true, lastPage: plan.scope.fromPage }); await st.reload(); done?.();
+    } catch (e) { setMsg({ ok: false, t: errorAr(e) }); }
   };
   return <Card>
-    {step === 0 && <div className="rq-stack"><h1>أهلًا بك في رفيق</h1>
-      <p>كل يوم: تستمع إلى آيات قليلة بصوت قارئ متقن، تحفظها، تسمّعها لنفسك وتسجّل تلاوتك إن شئت، ثم تراجع ما حفظته في وقته.</p>
-      <p className="rq-small">لا تحتاج حسابًا للبدء؛ تقدّمك يبقى في هذا المتصفح، ويمكنك حفظه في حساب لاحقًا.</p>
-      <div className="rq-row"><button className="rq-btn rq-btn--primary" data-testid="ob-next" onClick={() => setStep(1)} >لنبدأ تخصيص رحلتك</button>{freeStart && <button className="rq-btn rq-btn--ghost rq-small" data-testid="ob-free" onClick={freeStart}>تخطٍّ الآن (المصحف والمراجعة فقط)</button>}{haveAccount && <button className="rq-btn rq-btn--ghost" onClick={haveAccount}>لدي حساب بالفعل</button>}</div></div>}
-    {step === 1 && <div className="rq-stack"><h2>ماذا تريد أن تحفظ؟ وكم كل يوم؟</h2><PlanFields plan={plan} set={set} />
-      <div className="rq-row"><button className="rq-btn" onClick={() => renew ? done?.() : setStep(0)}>→ رجوع</button><button className="rq-btn rq-btn--primary" disabled={validatePlan(plan).length > 0} onClick={() => setStep(2)}>التالي</button></div></div>}
+    {step === 0 && <div className="rq-stack">{renew ? <h2>تخصيص رحلة جديدة</h2> : <><h1>أهلًا بك في رفيق</h1>
+      <p>كل يوم: تستمع إلى آيات قليلة بصوت قارئ متقن، تحفظها، تسمّعها لنفسك وتختبر حفظك، ثم تراجع ما حفظته في وقته.</p>
+      <p className="rq-small">لا تحتاج حسابًا للبدء؛ تقدّمك يبقى في هذا المتصفح، ويمكنك حفظه في حساب لاحقًا.</p></>}
+      <h2>ما هدفك؟</h2>
+      <div className="rq-goals">{(Object.keys(PLAN_GOALS_AR) as PlanGoal[]).map(g => <button key={g} className="rq-goal" data-testid={'goal-' + g} onClick={() => pick(g)}>
+        <span className="rq-goal__icon" aria-hidden>{PLAN_GOALS_AR[g].icon}</span><strong>{PLAN_GOALS_AR[g].title}</strong><span className="rq-small">{PLAN_GOALS_AR[g].sub}</span></button>)}</div>
+      <div className="rq-row">{renew && <button className="rq-btn" onClick={() => done?.()}>→ رجوع</button>}
+        {freeStart && <button className="rq-btn rq-btn--ghost rq-small" data-testid="ob-free" onClick={freeStart}>تخطٍّ الآن (المصحف والمراجعة فقط)</button>}
+        {haveAccount && <button className="rq-btn rq-btn--ghost" onClick={haveAccount}>لدي حساب</button>}</div></div>}
+    {step === 1 && <div className="rq-stack">
+      {goal === 'continue' && <><h2>ما الذي تحفظه الآن؟</h2><p className="rq-small">يدخل في مراجعتك من اليوم. يمكنك تعديله لاحقًا من «محفوظي».</p>
+        <ScopePicker value={known} onChange={setKnown} direction={false} idp="known" /><hr /></>}
+      <h2>{goal === 'revise' ? 'ما الذي تتعهّده؟' : goal === 'continue' ? 'ماذا تحفظ بعده؟ وكم كل يوم؟' : 'ماذا تريد أن تحفظ؟ وكم كل يوم؟'}</h2>
+      {goal === 'revise' && <p className="rq-small">تعهّد بلا حفظ جديد: مقدار ثابت كل يوم يدور على ما اخترت.</p>}
+      <PlanFields plan={plan} set={set} choice={choice} setChoice={setChoice} />
+      <div className="rq-row"><button className="rq-btn" onClick={() => setStep(0)}>→ رجوع</button><button className="rq-btn rq-btn--primary" data-testid="ob-plan-next" disabled={!ready} onClick={() => setStep(2)}>التالي</button></div></div>}
     {step === 2 && <div className="rq-stack"><h2>اختر القارئ</h2><Reciters /><Msg m={msg} />
       <div className="rq-row"><button className="rq-btn" onClick={() => setStep(1)}>→ رجوع</button>{renew
         ? <button className="rq-btn rq-btn--primary" data-testid="ob-next" onClick={() => setStep(3)}>التالي</button>
-        : <button className="rq-btn rq-btn--primary" data-testid="ob-finish" onClick={() => void finish()}>ابدأ الخطة</button>}</div></div>}
+        : <button className="rq-btn rq-btn--primary" data-testid="ob-finish" onClick={() => void finish()}>{goal === 'revise' ? 'ابدأ التعهّد' : 'ابدأ الخطة'}</button>}</div></div>}
     {step === 3 && <div className="rq-stack"><h2>هل أنت واثق من تغيير طريقة الحفظ؟</h2>
       <p className="rq-small">تبدأ الخطة الجديدة من اليوم. ما حفظته من قبل يبقى في محفوظك ومراجعتك.</p><Msg m={msg} />
       <div className="rq-row"><button className="rq-btn" data-testid="journey-cancel" onClick={() => done?.()}>لا، أبقِ رحلتي الحالية</button>
@@ -308,7 +370,7 @@ function Reciters() {
 }
 
 // ─────────────── More ───────────────
-export type Sub = null | 'account' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'journey' | 'about';
+export type Sub = null | 'account' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'journey' | 'about' | 'date';
 export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   const st = useStore();
   const back = <button className="rq-btn rq-btn--ghost" style={{ justifySelf: 'start' }} onClick={() => setSub(null)}>→ رجوع</button>;
@@ -319,11 +381,16 @@ export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   if (sub === 'legacy-inventory' && st.snap?.plan && !st.snap.exactLedger) return <>{back}<Inventory /></>;
   if (sub === 'journey') return <Onboarding renew done={() => setSub(null)} />;
   if (sub === 'about') return <>{back}<About /></>;
+  if (sub === 'date') { const off = st.prefs.hijriOffset ?? 0, today = localToday(); return <>{back}<Card title="التاريخ الهجري">
+    <p className="rq-note">التقويم: أم القرى. إن اختلف عن رؤية الهلال في بلدك فاضبطه يومًا.</p>
+    <div className="rq-seg">{([[-1, 'يوم ناقص'], [0, 'بلا تعديل'], [1, 'يوم زائد']] as const).map(([v, t]) =>
+      <button key={v} data-testid={'hijri-' + v} aria-pressed={off === v} onClick={() => st.setPrefs({ hijriOffset: v })}>{t}</button>)}</div>
+    <p data-testid="hijri-preview">اليوم: {weekdayLabel(today)} {hijriLabel(today, off)}</p></Card></>; }
   const r = reciterById(st.prefs.reciterId);
   const items: [Sub, string, string][] = [
     ['account', st.account.kind === 'account' ? 'حسابي والمزامنة' : 'احفظ تقدّمك في حساب', st.account.kind === 'account' ? st.account.email ?? '' : 'اختياري — للمزامنة مع أندرويد'],
     ['reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`], ['goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ'],
-    ['journey', 'تخصيص رحلة جديدة', 'ابدأ مسار حفظ جديدًا من البداية، ويبقى ما حفظته'], ['inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك'], ['about', 'عن رفيق', 'المصادر والحقوق والخصوصية'],
+    ['journey', 'تخصيص رحلة جديدة', 'ابدأ مسار حفظ جديدًا من البداية، ويبقى ما حفظته'], ['inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك'], ['date', 'التاريخ الهجري', hijriLabel(localToday(), st.prefs.hijriOffset ?? 0) + (st.prefs.hijriOffset ? ' (معدّل)' : '')], ['about', 'عن رفيق', 'المصادر والحقوق والخصوصية'],
   ];
   if (st.snap?.plan && !st.snap.exactLedger) items.splice(4,0,['legacy-inventory','محفوظ الصفحات (سابقًا)','إضافة صفحات إلى المراجعة وفق الخطة الحالية']);
   return <Card><ul className="rq-list">{items.map(([id, t, s]) => <li key={String(id)} onClick={() => setSub(id)} style={{ cursor: 'pointer' }}><div><div className="rq-list__t">{t}</div><div className="rq-list__s">{s}</div></div><span>←</span></li>)}</ul></Card>;
@@ -361,14 +428,14 @@ function GoalEditor() {
   const st = useStore(); const [plan, setPlan] = useState<MemorizationPlan>(()=>st.snap?.plan??defaultPlan(localToday(),{...GOALS[0].plan,newAyahsPerDay:5,studyDays:[0,1,2,3,4,5,6]})); const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const set = (p: Partial<MemorizationPlan>) => setPlan(x => ({ ...x, ...p }));
   return <Card title="هدف الحفظ"><div className="rq-stack"><PlanFields plan={plan} set={set} />
-    <div className="rq-seg"><button aria-pressed={plan.unit === 'ayah'} onClick={() => set({ unit: 'ayah' })}>بالآيات</button><button aria-pressed={plan.unit === 'page'} onClick={() => set({ unit: 'page' })}>بالصفحات</button></div>
+    {plan.mode !== 'revise' && <div className="rq-seg"><button aria-pressed={plan.unit === 'ayah'} onClick={() => set({ unit: 'ayah' })}>بالآيات</button><button aria-pressed={plan.unit === 'page'} onClick={() => set({ unit: 'page' })}>بالصفحات</button></div>}
     <details><summary className="rq-small">إعدادات متقدمة (مؤقتة وقابلة للتغيير)</summary><div className="rq-stack">{st.snap?.exactLedger&&<p className="rq-note">الورد الموحد يستخدم حاليًا فترات مراجعة تجريبية ١/٣/٧ أيام حسب التقييم الذاتي، ووحدة السعة نحو ٢٠ آية. إعدادات الربط والدورة تخص المحرك السابق.</p>}
       <label>أيام الربط<input type="number" min={0} max={30} value={plan.review.recentDays} onChange={e => setPlan(x => ({ ...x, review: { ...x.review, recentDays: Number(e.target.value) } }))} /></label>
       <label>أقصى مراجعة يوميًا (صفحات)<input type="number" min={1} max={40} value={plan.review.maxReviewPerDay} onChange={e => setPlan(x => ({ ...x, review: { ...x.review, maxReviewPerDay: Number(e.target.value) } }))} /></label>
       <div className="rq-seg"><button aria-pressed={plan.review.farMethod === 'spaced'} onClick={() => setPlan(x => ({ ...x, review: { ...x.review, farMethod: 'spaced' } }))}>مراجعة متباعدة</button><button aria-pressed={plan.review.farMethod === 'cycle'} onClick={() => setPlan(x => ({ ...x, review: { ...x.review, farMethod: 'cycle' } }))}>دورة ثابتة</button></div>
     </div></details>
     <Msg m={msg} />
-    <button className="rq-btn rq-btn--primary" disabled={validatePlan(plan).length > 0} onClick={async () => { try { await st.repo.savePlan(st.uid, plan); await st.reload(); setMsg({ ok: true, t: 'تم الحفظ. تقدّمك السابق محفوظ كما هو.' }); } catch (e) { setMsg({ ok: false, t: errorAr(e) }); } }}>حفظ</button>
+    <button className="rq-btn rq-btn--primary" disabled={validatePlan(plan).length > 0} onClick={async () => { try { await st.repo.savePlan(st.uid, cleanPlan(plan)); await st.reload(); setMsg({ ok: true, t: 'تم الحفظ. تقدّمك السابق محفوظ كما هو.' }); } catch (e) { setMsg({ ok: false, t: errorAr(e) }); } }}>حفظ</button>
   </div></Card>;
 }
 function Inventory() {

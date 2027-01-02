@@ -12,7 +12,14 @@ export function tabularHijri(iso: string): { y: number; m: number; d: number } {
   return { y, m, d };
 }
 const ar = (n: number) => String(n).replace(/\d/g, x => '٠١٢٣٤٥٦٧٨٩'[Number(x)]);
-export function hijriLabel(iso: string): string {
+/** Hijri adjustment as in Mahyay: the learner may move the Hijri date one day back or forward (moon sighting). */
+export const HIJRI_OFFSETS = [-1, 0, 1] as const;
+export function shiftIsoDay(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+export function hijriLabel(iso0: string, offset = 0): string {
+  const iso = offset ? shiftIsoDay(iso0, Math.max(-1, Math.min(1, Math.trunc(offset)))) : iso0;
   try {
     const f = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-arab', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
     const out = f.format(new Date(iso + 'T12:00:00Z'));
@@ -25,4 +32,8 @@ export function gregorianLabel(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   const M = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   return `${ar(d)} ${M[m - 1]} ${ar(y)}`;
+}
+export function weekdayLabel(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 }

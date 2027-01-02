@@ -28,8 +28,8 @@ async function guestToRecorder(page, checkRestricted = false) {
   const audioRequests = [];
   page.on('request', r => { if (AUDIO_HOSTS.test(r.url())) audioRequests.push(r.url()); });
   await page.goto(WEB, { waitUntil: 'networkidle' });
-  await page.getByRole('button', { name: 'لنبدأ' }).click();
-  await page.getByRole('button', { name: 'التالي', exact: true }).click();
+  await page.getByTestId('goal-start').click();
+  await page.getByTestId('ob-plan-next').click();
   await page.getByRole('button', { name: 'ابدأ الخطة' }).click();
   await page.getByRole('button', { name: /ابدأ ورد اليوم|أكمل ورد اليوم/ }).click();
   if (checkRestricted) {
