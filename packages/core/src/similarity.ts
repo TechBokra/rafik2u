@@ -61,3 +61,9 @@ export function similarSurahsOf(data: SimilarAyahData, surah: number, ayah: numb
   }
   return out;
 }
+
+/** Ayahs most similar to this one (mutashabihat quiz options), best first, excluding itself. */
+export function similarAyahRefsOf(data: SimilarAyahData, surah: number, ayah: number, minScore = 60, limit = 6): { surah: number; ayah: number }[] {
+  return [...(data[`${surah}:${ayah}`] ?? [])].filter(s => s.score >= minScore).sort((a, b) => b.score - a.score)
+    .map(s => parseKey(s.key)).filter(r => !(r.surah === surah && r.ayah === ayah)).slice(0, limit);
+}

@@ -121,4 +121,39 @@ await p.getByTestId('ward-start-review').waitFor();
 assert.match(await p.getByTestId('ward-counts').innerText(), /مراجعة: (١٩٨|٢٠٠|١٩٩|٢٠[٠-٩]|١٩[٠-٩]) آية/);
 console.log('PASS: three goals from the start; chosen juz, chosen surahs; تعهّد plan declares the scope and offers about a juz of review a day');
 console.log('PASS: no Tajweed; new journey asks for confirmation, cancel keeps everything, confirm saves a plan');
+// The quiz (owner, 2 Jan 2027: the app's distinguishing feature): levels, quick choices, ordering, review of mistakes, history.
+await p.getByRole('button', { name: 'اختبرني', exact: true }).click().catch(async () => { await p.getByTestId('home-link-quiz').click(); });
+await p.getByTestId('quiz-kind-exam').click();
+await p.getByTestId('quiz-level-easy').click();
+await p.getByRole('button', { name: 'من سورة', exact: true }).click();
+await p.locator('select').filter({ hasText: 'الملك' }).selectOption('67');
+await p.getByTestId('exam-size-5').click();
+const seen = new Set();
+async function answerAll() {
+  for (let i = 0; i < 12; i++) {
+    const title = await p.locator('.rq-card h2, .rq-card h3').filter({ hasText: /سؤال [٠-٩]+ من/ }).first().innerText();
+    seen.add(title.split('— ')[1]);
+    if (await p.getByTestId('quiz-choice-0').count()) await p.getByTestId('quiz-choice-0').click();
+    else if (await p.locator('[data-testid^=quiz-order-]').count()) { for (const b of await p.locator('[data-testid^=quiz-order-]').all()) if (await b.isEnabled()) await b.click(); }
+    else await p.locator('[data-testid^=quiz-option-]').first().click();
+    await p.getByTestId('quiz-result').waitFor();
+    const next = p.getByTestId('quiz-next'); const last = (await next.innerText()).includes('عرض النتيجة'); await next.click();
+    if (last) return;
+  }
+}
+await p.getByTestId('quiz-start').click();
+await answerAll();
+await p.getByTestId('exam-percent').waitFor();
+assert.match(await p.getByTestId('exam-grade').innerText(), /ممتاز|جيد جدًا|جيد|يحتاج مراجعة/);
+assert.ok(seen.size >= 3, 'easy level mixes quick question types: ' + [...seen].join(', '));
+for (const t of seen) assert.ok(/الكلمة التالية|اختر الآية التالية|رتّب الآيات|من أي سورة/.test(t), t);
+await p.getByTestId('exam-history').waitFor();
+if (await p.getByTestId('exam-retry-wrong').count()) {
+  const n = await p.getByTestId('exam-review').locator('.rq-task').count();
+  await p.getByTestId('exam-retry-wrong').click();
+  await p.getByText(new RegExp('سؤال ١ من ' + ['', '١','٢','٣','٤','٥'][n])).first().waitFor();
+  await answerAll(); await p.getByTestId('exam-percent').waitFor();
+}
+assert.match(await p.getByTestId('exam-history').innerText(), /سجل اختباراتك[\s\S]*آخر نتيجة/);
+console.log('PASS: quiz levels (easy = quick choices and ordering), grade, review of mistakes and «أعد الأخطاء فقط», exam history — types seen: ' + [...seen].join('، '));
 await browser.close();

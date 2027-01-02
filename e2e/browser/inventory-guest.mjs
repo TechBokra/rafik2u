@@ -148,7 +148,7 @@ try {
   await q.getByTestId('quiz-result').filter({hasText:'راجع الاختلافات'}).waitFor();
   // 0.6: comprehensive exam (fixed length, mixed types); a one-ayah scope yields one question.
   await q.getByRole('button',{name:'تغيير نوع الاختبار',exact:true}).click();
-  await q.getByTestId('quiz-kind-exam').click();await q.getByTestId('exam-size-5').click();await q.getByTestId('quiz-start').click();
+  await q.getByTestId('quiz-kind-exam').click();await q.getByTestId('quiz-level-master').click();await q.getByTestId('exam-size-5').click();await q.getByTestId('quiz-start').click();
   await q.getByText('سؤال ١ من ١',{exact:false}).waitFor();
   if(await q.getByTestId('quiz-option-112').count())await q.getByTestId('quiz-option-112').click();
   else{await q.getByTestId('quiz-answer').fill('قل هو الله احد');await q.getByTestId('quiz-submit').click();}
@@ -172,7 +172,7 @@ try {
   if(!(await q.getByTestId('khatma-status').count()))await q.getByRole('button',{name:'اليوم',exact:true}).click({timeout:60000});
   await q.getByTestId('khatma-status').filter({hasText:'التالي: صفحة ٢٢'}).waitFor();
   // The exam above has one random question; when it was answered wrongly the ayah is listed on Today.
-  if(await q.getByTestId('weak-test').count()){await q.getByTestId('weak-test').click();await q.getByText(/سؤال ١ من/).first().waitFor();}
+  if(await q.getByTestId('weak-test').count()){await q.getByTestId('weak-test').click();await q.getByText(/سؤال ١ من/).first().waitFor();await q.getByRole('button',{name:'اليوم',exact:true}).click();}
   // «ختمتي» (Omar 0.7): pages read of 604 and start date, «قرأت حتى صفحة» + سجّل, edit days, delete with confirmation.
   assert.match(await q.getByTestId('khatma-summary').innerText(), /قرأت ٢١ من ٦٠٤ صفحة · بدأت في .* · خطة ٣٠ يومًا/);
   await q.getByTestId('khatma-upto').fill('30');await q.getByTestId('khatma-record').click();

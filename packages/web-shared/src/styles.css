@@ -203,3 +203,15 @@ textarea { min-height: 90px; resize: vertical; }
 .rq-juzgrid button[aria-pressed="true"] { background: var(--rafiq-green); color: #fff; border-color: var(--rafiq-green); }
 .rq-nowplaying { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--rafiq-greenSoft); }
 .rq-mushaf .ayah.on { background: color-mix(in srgb, var(--rafiq-gold) 30%, transparent); border-radius: 6px; }
+/* 0.7.2 quiz (owner, 2 Jan 2027) */
+.rq-choices { display: grid; gap: 8px; }
+.rq-choiceq { text-align: right; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--rafiq-line, #E3DCC8); background: var(--rafiq-paper, #fff); font-family: var(--rafiq-font-quran); font-size: 1.2rem; line-height: 1.9; cursor: pointer; color: inherit; }
+.rq-choiceq:hover:not(:disabled) { border-color: var(--rafiq-green); }
+.rq-choiceq.ok { background: color-mix(in srgb, var(--rafiq-green) 14%, #fff); border-color: var(--rafiq-green); }
+.rq-choiceq.bad { background: #FBEAEA; border-color: #C0392B; }
+.rq-choiceq.picked { opacity: .65; }
+.rq-goal[aria-pressed="true"] { border-color: var(--rafiq-green); background: color-mix(in srgb, var(--rafiq-green) 10%, #fff); }
+.rq-bars { display: flex; align-items: flex-end; gap: 4px; height: 64px; padding: 4px 0; }
+.rq-bars span { flex: 1; max-width: 22px; border-radius: 4px 4px 0 0; background: var(--rafiq-gold); }
+.rq-bars span.t-top, .rq-bars span.t-good { background: var(--rafiq-green); }
+.rq-bars span.t-low { background: #C0392B; }

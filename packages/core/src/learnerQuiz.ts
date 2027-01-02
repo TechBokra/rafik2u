@@ -1,10 +1,31 @@
 import { compareAyahWithCharacterDiff, type QuranCharComparisonResult } from './quran/textDiff';
 import { ayahRangeFromSurah, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, type SurahAyahRange } from './ayahRanges';
-export const QUIZ_MODES = ['written','missing','next','previous','surah'] as const;
+import { SURAH_AYAH_COUNTS } from './quranIndex';
+export const QUIZ_MODES = ['written','missing','next','previous','surah','nextWord','nextChoice','order','mutashabih'] as const;
 export type QuizMode = typeof QUIZ_MODES[number];
-export const QUIZ_MODE_AR: Record<QuizMode,string> = {written:'تسميع كتابي',missing:'كلمة ناقصة',next:'الآية التالية',previous:'الآية السابقة',surah:'من أي سورة؟'};
+export const QUIZ_MODE_AR: Record<QuizMode,string> = {written:'تسميع كتابي',missing:'كلمة ناقصة',next:'الآية التالية',previous:'الآية السابقة',surah:'من أي سورة؟',
+  nextWord:'الكلمة التالية',nextChoice:'اختر الآية التالية',order:'رتّب الآيات',mutashabih:'المتشابهات'};
+/** Owner, 2 Jan 2027: levels. Easy = quick choices; medium adds typing a word and the look-alike ayahs; master = writing from memory. */
+export const QUIZ_LEVELS = ['easy','medium','master'] as const;
+export type QuizLevel = typeof QUIZ_LEVELS[number];
+export const QUIZ_LEVEL_AR: Record<QuizLevel,{title:string;sub:string}> = {
+  easy:{title:'سهل',sub:'اختيار سريع: الكلمة التالية، الآية التالية، رتّب الآيات، من أي سورة'},
+  medium:{title:'متوسط',sub:'اختيار وكتابة كلمة، مع أسئلة المتشابهات'},
+  master:{title:'متقن',sub:'تسميع كتابي من الحفظ، والتالية والسابقة، والمتشابهات'},
+};
+export const QUIZ_LEVEL_MODES: Record<QuizLevel, readonly QuizMode[]> = {
+  easy:['nextWord','nextChoice','order','surah'],
+  medium:['nextWord','mutashabih','missing','nextChoice','surah','order'],
+  master:['written','mutashabih','next','previous','missing'],
+};
+/** The five original types (the default mix of the comprehensive exam before levels). */
+export const CLASSIC_QUIZ_MODES: readonly QuizMode[] = ['written','missing','next','previous','surah'];
+/** Modes answered by choosing (no keyboard). */
+export const CHOICE_MODES: readonly QuizMode[] = ['surah','nextWord','nextChoice','order','mutashabih'];
 /** `opening`: the ayah's first words, shown instead of its number (written mode). `options`: surah numbers (surah mode). */
-export type QuizQuestion = { mode:QuizMode; surah:number; ayah:number; promptAyah?:number; before?:string; after?:string; expected:string; key:string; opening?:string; options?:number[] };
+export type QuizQuestion = { mode:QuizMode; surah:number; ayah:number; promptAyah?:number; before?:string; after?:string; expected:string; key:string; opening?:string; options?:number[];
+  /** nextWord / nextChoice / mutashabih: canonical texts to choose from (one is `expected`). */ choices?:string[];
+  /** order: the ayah numbers shown shuffled; `expected` is the right order joined by commas. */ order?:number[] };
 export const QUIZ_INPUT_LIMIT = 1800;
 const words = (s:string) => s.trim().split(/\s+/).filter(Boolean);
 const lexical = (w:string) => /[\u0621-\u063A\u0641-\u064A\u0671]/.test(w);
@@ -19,7 +40,7 @@ export function ayahOpening(canonical:string):string|null{
   return null;
 }
 /** Optional hints: surahs of look-alike ayahs (QUL similar-ayah / mutashabihat) make harder «من أي سورة؟» distractors. */
-export type QuizHints = { similarSurahs?: (surah:number, ayah:number)=>readonly number[] };
+export type QuizHints = { similarSurahs?: (surah:number, ayah:number)=>readonly number[]; similarAyahs?: (surah:number, ayah:number)=>readonly {surah:number;ayah:number}[] };
 function surahOptions(ranges:Ranges,surah:number,seed:number,similar:readonly number[]=[]):number[]{
   const hard=[...new Set(similar)].filter(n=>n!==surah&&n>=1&&n<=114).slice(0,3);   // Omar 0.7: options felt easy; use up to 3 look-alike surahs
   const pool=[...new Set(ranges.map(r=>r.surah))].filter(n=>n!==surah&&!hard.includes(n));
@@ -41,6 +62,44 @@ function questionAt(ranges:Ranges,mode:QuizMode,surah:number,ayah:number,textAt:
     if(positions.length<2)return null;
     const at=positions[Math.floor(Math.abs(seed+i))%positions.length];
     return {exact:true,q:{mode,surah,ayah,before:ws.slice(0,at).join(' '),after:ws.slice(at+1).join(' '),expected:ws[at],key:mode+':'+surah+':'+ayah+':'+at}};
+  }
+  const shuffle=<T,>(a:T[],salt:number)=>{for(let k=a.length-1;k>0;k--){const j=rand(seed,salt+i*31+k)%(k+1);[a[k],a[j]]=[a[j],a[k]];}return a;};
+  const fold=(t:string)=>t.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه');
+  const distinctTexts=(cands:string[],n:number)=>{const seen=new Set([fold(canonical)]),out:string[]=[];for(const c of cands){const f=fold(c);if(!c||seen.has(f))continue;seen.add(f);out.push(c);if(out.length===n)break;}return out;};
+  if(mode==='nextWord'){
+    const ws=words(canonical), positions=ws.map((w,j)=>lexical(w)&&j>0?j:-1).filter(j=>j>=0);
+    if(positions.length<2)return null;
+    const at=positions[Math.floor(Math.abs(seed+i*7))%positions.length], right=ws[at];
+    const pool:string[]=[];
+    for(const r of hints?.similarAyahs?.(surah,ayah)??[]){const w=words(textAt(r.surah,r.ayah));if(w[at])pool.push(w[at]);}
+    for(const d of [1,-1,2,-2,3,-3]){const a2=ayah+d;if(a2>=1&&a2<=SURAH_AYAH_COUNTS[surah-1])pool.push(...words(textAt(surah,a2)).filter(lexical));}
+    pool.push(...ws.filter((w,j)=>lexical(w)&&j!==at));
+    const seen=new Set([fold(right)]),wrong:string[]=[];
+    for(const w of pool){const f=fold(w);if(seen.has(f))continue;seen.add(f);wrong.push(w);if(wrong.length===3)break;}
+    if(wrong.length<3)return null;
+    return {exact:true,q:{mode,surah,ayah,before:ws.slice(0,at).join(' '),expected:right,choices:shuffle([right,...wrong],300),key:mode+':'+surah+':'+ayah+':'+at}};
+  }
+  if(mode==='nextChoice'||mode==='mutashabih'){
+    const prompt=ayah>seg.from?ayah-1:mode==='mutashabih'&&ayah<seg.to?ayah+1:null;
+    if(prompt===null)return null;
+    let others:string[];
+    if(mode==='mutashabih'){
+      others=distinctTexts((hints?.similarAyahs?.(surah,ayah)??[]).map(r=>textAt(r.surah,r.ayah)),3);
+      if(others.length<1)return null;
+    }else{
+      const near:string[]=[];for(const d of [1,2,-2,3,-3,4,5]){const a2=ayah+d;if(a2>=1&&a2<=SURAH_AYAH_COUNTS[surah-1]&&a2!==prompt)near.push(textAt(surah,a2));}
+      others=distinctTexts([...(hints?.similarAyahs?.(surah,ayah)??[]).slice(0,1).map(r=>textAt(r.surah,r.ayah)),...near],3);
+      if(others.length<3)return null;
+    }
+    return {exact:true,q:{mode,surah,ayah,promptAyah:prompt,expected:canonical,choices:shuffle([canonical,...others],400),key:mode+':'+surah+':'+ayah}};
+  }
+  if(mode==='order'){
+    const len=Math.min(4,seg.to-ayah+1);
+    if(len<3)return null;
+    const right=Array.from({length:len},(_,k)=>ayah+k);
+    let shown=shuffle([...right],500);
+    if(shown.every((x,k)=>x===right[k]))shown=[...right].reverse();
+    return {exact:true,q:{mode,surah,ayah,order:shown,expected:right.join(','),key:mode+':'+surah+':'+ayah}};
   }
   if(mode==='surah'){
     if(words(canonical).length<3)return null;   // very short ayahs (e.g. muqatta'at) recur across surahs
@@ -80,7 +139,7 @@ export const EXAM_SIZES = [5,10,20] as const;
  * `priority`: ayahs answered wrongly before; up to half of the exam is taken from them first (only where they lie
  * inside the declared segments), the rest is spread over everything.
  */
-export function buildExam(segments:readonly SurahAyahRange[], textAt:(surah:number,ayah:number)=>string, count:number, seed:number, modes:readonly QuizMode[]=QUIZ_MODES, priority:readonly SurahAyahRange[]=[], hints?:QuizHints):QuizQuestion[]{
+export function buildExam(segments:readonly SurahAyahRange[], textAt:(surah:number,ayah:number)=>string, count:number, seed:number, modes:readonly QuizMode[]=CLASSIC_QUIZ_MODES, priority:readonly SurahAyahRange[]=[], hints?:QuizHints):QuizQuestion[]{
   if(!Number.isFinite(seed)||!Number.isFinite(count))throw new RangeError('Invalid exam input');
   const ranges=segmentsOf(segments);
   const all:{surah:number;ayah:number}[]=[];
@@ -118,6 +177,28 @@ export function updateWeakAyahs(previous:readonly SurahAyahRange[],answers:reado
   return rangesToSurahSegments(normalizeAyahRanges([...kept,...wrong]));
 }
 export const gradeSurahChoice=(q:QuizQuestion,surah:number)=>q.mode==='surah'&&String(surah)===q.expected;
+/** A chosen text (nextWord / nextChoice / mutashabih) is right only if it is exactly the expected canonical text. */
+export const gradeTextChoice=(q:QuizQuestion,text:string)=>!!q.choices&&text===q.expected;
+export const gradeOrder=(q:QuizQuestion,seq:readonly number[])=>q.mode==='order'&&seq.join(',')===q.expected;
+/** Result wording (owner, 2 Jan 2027: a grade and a level, not only a number). */
+export function examGradeAr(percent:number):{label:string;tone:'top'|'good'|'fair'|'low'}{
+  if(percent>=90)return {label:'ممتاز',tone:'top'};
+  if(percent>=75)return {label:'جيد جدًا',tone:'good'};
+  if(percent>=60)return {label:'جيد',tone:'fair'};
+  return {label:'يحتاج مراجعة',tone:'low'};
+}
+/** Exam history kept on the device (newest first, at most 30). */
+export interface ExamRecord { at:number; level:QuizLevel|'custom'; total:number; correct:number; percent:number; scope:string }
+export function pushExamHistory(list:readonly ExamRecord[]|null|undefined,rec:ExamRecord,max=30):ExamRecord[]{
+  const clean=(Array.isArray(list)?list:[]).filter(x=>x&&Number.isFinite(x.at)&&Number.isFinite(x.percent));
+  return [rec,...clean].slice(0,max);
+}
+/** Trend over the last exams: average of the newest 3 minus the 3 before them (null when too few). */
+export function examTrend(list:readonly ExamRecord[]):number|null{
+  if(list.length<4)return null;
+  const avg=(xs:readonly ExamRecord[])=>xs.reduce((n,x)=>n+x.percent,0)/xs.length;
+  return Math.round(avg(list.slice(0,3))-avg(list.slice(3,6)));
+}
 export type ExamAnswer = { key:string; mode:QuizMode; surah:number; ayah:number; correct:boolean };
 export type ExamSummary = { total:number; correct:number; byMode:Partial<Record<QuizMode,{total:number;correct:number}>>; weak:SurahAyahRange[];
   /** 0–100, rounded; every wrong answer takes its share off (Omar, 0.7 review). */ percent:number;
