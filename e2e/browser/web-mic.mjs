@@ -33,10 +33,9 @@ async function guestToRecorder(page, checkRestricted = false) {
   await page.getByRole('button', { name: 'ابدأ الخطة' }).click();
   await page.getByRole('button', { name: /ابدأ ورد اليوم|أكمل ورد اليوم/ }).click();
   if (checkRestricted) {
-    // Public dev portal, guest: Quran audio is not offered (rights unapproved; tester allowlist only).
-    await page.getByTestId('audio-restricted').first().waitFor();
-    if (await page.getByRole('button', { name: '▶ استمع' }).count()) fail('a guest on the public portal is offered Quran playback');
-    ok('guest on the public portal: no Quran playback offered (tester allowlist notice shown)');
+    // Public dev portal, guest: only the owner-approved source (MP3Quran, 2 Jan 2027) is offered; unapproved hosts never load.
+    if (await page.getByTestId('audio-restricted').count()) fail('a guest is refused audio although MP3Quran is approved');
+    ok('guest on the public portal: listening offered from the approved source only (unapproved hosts checked below)');
   }
   await page.getByRole('button', { name: 'التالي: احفظ' }).click();
   await page.getByRole('button', { name: 'التالي: سمّع لنفسك' }).click();
@@ -70,7 +69,7 @@ async function guestToRecorder(page, checkRestricted = false) {
   await page.getByTestId('rec-status').filter({ hasText: 'حُذف التسجيل' }).waitFor();
   ok('the recording is deleted');
   if (audioRequests.length) fail(`guest session requested Quran audio: ${audioRequests[0]}`);
-  ok('no request to any Quran audio host during the whole guest session');
+  ok('no request to an unapproved Quran audio host during the whole guest session');
   await browser.close();
 }
 

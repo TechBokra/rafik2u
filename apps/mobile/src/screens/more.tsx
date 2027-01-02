@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { doc, getDoc, setDoc } from '@react-native-firebase/firestore';
-import { AUDIO_HOST_CREDIT, APP_DEDICATION_AR, CONTENT_SOURCES_AR, DEFAULT_REMINDER, type ReminderPrefs, reciterById, hijriLabel, localToday, weekdayLabel } from '@rafiq/core';
+import { AUDIO_HOST_CREDIT, APP_DEDICATION_AR, CONTENT_SOURCES_AR, DEFAULT_REMINDER, DEFAULT_INSPIRE, DEFAULT_SURPRISE, FOLLOW_KIND_AR, DEVELOPER_MESSAGE_AR, MAHYAY_APP, type ReminderPrefs, type ReminderTime, reciterById, hijriLabel, localToday, weekdayLabel } from '@rafiq/core';
 import { sourcesInfo } from '@rafiq/quran-text';
 import { useAudioPlayer } from 'expo-audio';
 import { colors } from '../theme';
@@ -42,14 +42,17 @@ export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s:
   return <Card>
     {item('account', st.account.kind === 'account' ? 'حسابي والمزامنة' : 'احفظ تقدّمك في حساب', st.account.kind === 'account' ? (st.account.email ?? '') : 'اختياري — للمزامنة مع الويب وعدم فقدان التقدّم')}
     {item('reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`)}
-    {item('listening', 'التذكير اليومي والاستماع', st.prefs.reminder?.enabled ? 'التذكير مفعّل' : 'تذكير بالورد، والتلاوة مع قفل الشاشة')}
+    {item('listening', 'الإشعارات والاستماع', st.prefs.reminder?.enabled ? 'الإشعارات مفعّلة' : 'مواعيد الحفظ والمراجعة، آية اليوم، السؤال المفاجئ')}
     {item('journey', 'تخصيص رحلة جديدة', 'ابدأ مسار حفظ جديدًا من البداية، ويبقى ما حفظته')}
     {item('goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ')}
     {item('inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك')}
     {st.snap?.plan && !st.snap.exactLedger && item('legacy-inventory', 'محفوظ الصفحات (سابقًا)', 'إضافة صفحات إلى المراجعة وفق الخطة الحالية')}
     {item('date', 'التاريخ الهجري', `${hijriLabel(localToday(), st.prefs.hijriOffset ?? 0)}${st.prefs.hijriOffset ? ' (معدّل)' : ''}`)}
     {item('recordings', 'تسجيلاتي', 'على هذا الجهاز فقط')}
-    {item('about', 'عن رفيق', 'المصادر والحقوق والخصوصية')}
+    {item('about', 'عن رفيق', 'رسالة المطوّر، المصادر والحقوق والخصوصية')}
+    <Pressable testID="more-mahyay" accessibilityRole="link" onPress={() => void Linking.openURL(MAHYAY_APP.url)} style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: colors.line, gap: 2 }}>
+      <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '700', textAlign: 'right' }}>تطبيق {MAHYAY_APP.name} ↗</Text><Muted>{MAHYAY_APP.pitch}</Muted>
+    </Pressable>
     {process.env.EXPO_PUBLIC_RAFIQ_RELEASE !== 'production' && <Pressable testID="more-r1" accessibilityRole="link" onPress={() => void Linking.openURL(R1_LAB_URL)}
       style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: colors.line, gap: 2 }}>
       <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '700', textAlign: 'right' }}>تجربة: المصحف الخفي (بحث)</Text>
@@ -139,13 +142,15 @@ function AboutScreen({ back }: { back: () => void }) {
   const src = sourcesInfo();
   return <><Back onPress={back} />
     <Card title="عن رفيق">
-      <Body>رفيق تطبيق من Tech Bokra لمساعدة المتعلم على حفظ القرآن ومراجعته يوميًا: استمع، احفظ، سمّع لنفسك، راجع.</Body>
-      {APP_DEDICATION_AR.map(t => <Body key={t} bold>{t}</Body>)}
+      <Body>رفيق تطبيق لمساعدة المتعلم على حفظ القرآن ومراجعته يوميًا: استمع، احفظ، سمّع لنفسك، اختبر نفسك، راجع.</Body>
+      <Body bold testID="developer-message">رسالة المطوّر</Body>
+      <Body>{DEVELOPER_MESSAGE_AR}</Body>
+      {APP_DEDICATION_AR.slice(1).map(t => <Body key={t} bold>{t}</Body>)}
       <Muted>رحمهما الله وجعل هذا العمل في ميزان حسناتهما.</Muted>
       <Body bold>المصادر</Body>
       {CONTENT_SOURCES_AR.map(c => <Muted key={c.what}>{c.what}: {c.source} — {c.license} ({c.url.replace('https://', '')})</Muted>)}
       <Body bold>التلاوات</Body>
-      <Muted>تُبث التلاوات آية آية من {AUDIO_HOST_CREDIT['quran-foundation']} و{AUDIO_HOST_CREDIT.everyayah}، وحقوقها لأصحابها. تُستخدم للاستماع الشخصي والتعليمي دون مقابل، ويُذكر القارئ والمصدر عند كل تشغيل.</Muted>
+      <Muted>تُبث التلاوات من {AUDIO_HOST_CREDIT.mp3quran}{process.env.EXPO_PUBLIC_RAFIQ_RELEASE === 'production' ? '' : `، وفي نسخ الاختبار أيضًا من ${AUDIO_HOST_CREDIT['quran-foundation']} و${AUDIO_HOST_CREDIT.everyayah}`}، وحقوقها لأصحابها. تُستخدم للاستماع الشخصي والتعليمي دون مقابل، ويُذكر القارئ والمصدر عند كل تشغيل.</Muted>
       <Body bold>الخطوط والهوية</Body>
       <Muted>خط المصحف: Amiri Quran (رخصة SIL Open Font License 1.1). الشعار والهوية تصميم أصلي لرفيق.</Muted>
       <Body bold>الخصوصية</Body>
@@ -263,7 +268,6 @@ export function ImportOfferCard() {
   </Card>;
 }
 
-const REMINDER_TIMES: [number, number][] = [[5, 30], [7, 0], [13, 0], [17, 0], [20, 0], [21, 30]];
 /** 0.6 (from v0.4): background listening and an optional local daily reminder. */
 function ListeningSettings({ back }: { back: () => void }) {
   const st = useStore();
@@ -271,37 +275,60 @@ function ListeningSettings({ back }: { back: () => void }) {
   const [msg, setMsg] = React.useState<string | null>(null), [note, setNote] = React.useState<string | null>(null);
   const setReminder = (p: Partial<ReminderPrefs>) => st.setPrefs({ reminder: { ...r, ...p } });
   const time = (h: number, m: number) => `${arNum(h % 12 === 0 ? 12 : h % 12)}:${m ? arNum(m) : '٠٠'} ${h < 12 ? 'صباحًا' : 'مساءً'}`;
+  const times = r.times ?? [], ins = r.inspire ?? DEFAULT_INSPIRE, sp = r.surprise ?? DEFAULT_SURPRISE;
+  const setTime = (id: string, p: Partial<ReminderTime>) => setReminder({ times: times.map(t => t.id === id ? { ...t, ...p } : t) });
   return <>
     <Back onPress={back} />
     <Card title="الاستماع">
       <Row><Toggle testID="bg-play" title="متابعة التلاوة مع قفل الشاشة" selected={st.prefs.backgroundPlay !== false} onPress={() => void st.setPrefs({ backgroundPlay: st.prefs.backgroundPlay === false })} /></Row>
       <Muted>عند التشغيل تظهر أزرار التشغيل والإيقاف على شاشة القفل. التسجيل لا يعمل في الخلفية أبدًا.</Muted>
     </Card>
-    <Card title="تذكير يومي (اختياري)">
-      <Row><Toggle testID="reminder-toggle" title={r.enabled ? 'التذكير مفعّل' : 'التذكير متوقف'} selected={r.enabled} onPress={async () => {
+    <Card title="الإشعارات">
+      <Row><Toggle testID="reminder-toggle" title={r.enabled ? 'الإشعارات مفعّلة' : 'الإشعارات متوقفة'} selected={r.enabled} onPress={async () => {
         setMsg(null);
         if (r.enabled) { await setReminder({ enabled: false }); return; }
         const denied = 'لم يُسمح بالإشعارات. يمكنك السماح بها من إعدادات الهاتف ← التطبيقات ← رفيق ← الإشعارات، ثم المحاولة مجددًا.';
         try {
           const p = await requestReminderPermission();
-          if (p === 'granted') await setReminder({ enabled: true });
+          if (p === 'granted') await setReminder({ enabled: true, times: r.times?.length ? r.times : [{ id: 't' + Date.now().toString(36), kind: 'both', hour: r.hour, minute: r.minute }], inspire: r.inspire ?? DEFAULT_INSPIRE, surprise: r.surprise ?? DEFAULT_SURPRISE });
           else setMsg(denied);
         } catch (e) { console.warn('[reminders] permission request failed', String(e)); setMsg(denied); }
       }} /></Row>
-      {r.enabled && <><Muted>وقت التذكير:</Muted><Row>
-        {REMINDER_TIMES.map(([h, m]) => <Toggle key={`${h}-${m}`} testID={`reminder-${h}-${m}`} title={time(h, m)} selected={r.hour === h && r.minute === m} onPress={() => void setReminder({ hour: h, minute: m })} />)}
-      </Row>
-      <Muted>أو اختر وقتًا آخر: {time(r.hour, r.minute)}</Muted><Row>
-        <Btn small testID="reminder-hour-dec" title="− ساعة" onPress={() => void setReminder({ hour: (r.hour + 23) % 24 })} />
-        <Btn small testID="reminder-hour-inc" title="+ ساعة" onPress={() => void setReminder({ hour: (r.hour + 1) % 24 })} />
-        <Btn small testID="reminder-min-dec" title="− ١٥ دقيقة" onPress={() => void setReminder({ minute: (r.minute + 45) % 60 - ((r.minute + 45) % 60) % 15 })} />
-        <Btn small testID="reminder-min-inc" title="+ ١٥ دقيقة" onPress={() => void setReminder({ minute: (r.minute + 15) % 60 - ((r.minute + 15) % 60) % 15 })} />
-      </Row>
-      <Btn testID="reminder-test" small title="جرّب: تذكير بعد دقيقة" onPress={async () => { setMsg(null); setNote((await scheduleTestReminder().catch(() => false)) ? 'سيصلك تذكير تجريبي بعد دقيقة تقريبًا، حتى لو أغلقت التطبيق.' : null); }} />
-      {note && <Notice tone="ok">{note}</Notice>}</>}
-      <Muted>تذكير واحد في اليوم (في أيام الحفظ فقط إن ضبطت هدفًا). يعمل من هاتفك دون أي خادم ولا يُرسل شيئًا.</Muted>
+      <Muted>كل الإشعارات تُجدول على هاتفك دون أي خادم ولا يُرسل شيء.</Muted>
       {msg && <Notice tone="error">{msg}</Notice>}
     </Card>
+    {r.enabled && <>
+      <Card title="١. مواعيد المتابعة">
+        <Muted>مواعيد تضعها لنفسك للحفظ أو المراجعة. مواعيد الحفظ تأتي في أيام الحفظ فقط إن ضبطت خطة.</Muted>
+        {times.map(t => <View key={t.id} testID={`follow-${t.id}`} style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 10, gap: 6 }}>
+          <Row>{(['hifz', 'review', 'both'] as const).map(k => <Toggle key={k} title={FOLLOW_KIND_AR[k].title} selected={t.kind === k} onPress={() => void setTime(t.id, { kind: k })} />)}</Row>
+          <Row><Body bold>{time(t.hour, t.minute)}</Body>
+            <Btn small title="− ساعة" onPress={() => void setTime(t.id, { hour: (t.hour + 23) % 24 })} />
+            <Btn small title="+ ساعة" onPress={() => void setTime(t.id, { hour: (t.hour + 1) % 24 })} />
+            <Btn small title="± ٣٠ د" onPress={() => void setTime(t.id, { minute: t.minute === 30 ? 0 : 30 })} />
+            <Btn small kind="ghost" title="حذف" onPress={() => void setReminder({ times: times.filter(x => x.id !== t.id) })} /></Row>
+        </View>)}
+        <Row>
+          <Btn small testID="follow-add-hifz" title="+ موعد حفظ" disabled={times.length >= 6} onPress={() => void setReminder({ times: [...times, { id: 't' + Date.now().toString(36), kind: 'hifz', hour: 6, minute: 0 }] })} />
+          <Btn small testID="follow-add-review" title="+ موعد مراجعة" disabled={times.length >= 6} onPress={() => void setReminder({ times: [...times, { id: 't' + Date.now().toString(36), kind: 'review', hour: 21, minute: 0 }] })} />
+        </Row>
+        <Btn testID="reminder-test" small title="جرّب: تذكير بعد دقيقة" onPress={async () => { setMsg(null); setNote((await scheduleTestReminder().catch(() => false)) ? 'سيصلك تذكير تجريبي بعد دقيقة تقريبًا، حتى لو أغلقت التطبيق.' : 'تعذّر إرسال التذكير التجريبي. تأكد من السماح بالإشعارات.'); }} />
+        {note && <Notice tone="ok">{note}</Notice>}
+      </Card>
+      <Card title="٢. آية وحكمة كل يوم">
+        <Row><Toggle testID="inspire-toggle" title={ins.enabled ? 'مفعّلة' : 'متوقفة'} selected={ins.enabled} onPress={() => void setReminder({ inspire: { ...ins, enabled: !ins.enabled } })} /></Row>
+        <Muted>رسالة كل يوم من قائمة طويلة: آيات عن القرآن والصبر، وأحاديث صحيحة بمصادرها، ووصايا قصيرة تعينك على الحفظ والمراجعة.</Muted>
+        {ins.enabled && <Row><Body bold>{time(ins.hour, ins.minute)}</Body>
+          <Btn small title="− ساعة" onPress={() => void setReminder({ inspire: { ...ins, hour: (ins.hour + 23) % 24 } })} />
+          <Btn small title="+ ساعة" onPress={() => void setReminder({ inspire: { ...ins, hour: (ins.hour + 1) % 24 } })} /></Row>}
+      </Card>
+      <Card title="٣. سؤال مفاجئ من حفظك">
+        <Row><Toggle testID="surprise-toggle" title={sp.enabled ? 'مفعّل' : 'متوقف'} selected={sp.enabled} onPress={() => void setReminder({ surprise: { ...sp, enabled: !sp.enabled } })} /></Row>
+        <Muted>مرة كل يوم، في وقت عشوائي، يصلك إشعار بثلاثة أسئلة سريعة من محفوظك. يحتاج أن تكون حدّدت محفوظك.</Muted>
+        {sp.enabled && <Row>{([[8, 14, 'صباحًا'], [10, 21, 'طوال النهار'], [16, 22, 'مساءً']] as const).map(([f, t2, label]) =>
+          <Toggle key={label} testID={`surprise-${f}-${t2}`} title={label} selected={sp.fromHour === f && sp.toHour === t2} onPress={() => void setReminder({ surprise: { ...sp, fromHour: f, toHour: t2 } })} />)}</Row>}
+      </Card>
+    </>}
   </>;
 }
 

@@ -14,18 +14,22 @@ describe('audio rights gating (0.3.1)', () => {
       expect(['unverified', 'host-terms-pending', 'approved']).toContain(r.rights.status);
       if (r.rights.status === 'approved') expect(r.rights.approvedBy && r.rights.approvedOn && r.rights.evidence, r.id).toBeTruthy();
     }
-    // Attribution / non-commercial wording is not permission: nothing is approved today.
-    expect(RECITERS.filter(isProductionApproved)).toEqual([]);
+    // Only MP3Quran is approved (owner decision, 2 Jan 2027); attribution wording elsewhere is not permission.
+    expect(RECITERS.filter(isProductionApproved).every(r => r.host === 'mp3quran')).toBe(true);
+    expect(RECITERS.filter(r => r.host === 'mp3quran').every(isProductionApproved)).toBe(true);
+    expect(RECITERS.filter(r => r.host !== 'mp3quran').some(isProductionApproved)).toBe(false);
   });
   it('a production release would include no unapproved source', () => {
-    expect(recitersForRelease('production')).toEqual([]);
-    expect(audioReleaseProblems('production')).toHaveLength(RECITERS.length);
+    expect(recitersForRelease('production').every(isProductionApproved)).toBe(true);
+    expect(recitersForRelease('production').length).toBeGreaterThan(0);
+    expect(audioReleaseProblems('production')).toEqual([]);
     expect(audioReleaseProblems('internal')).toEqual([]);
     expect(recitersForRelease('internal')).toBe(RECITERS);
   });
   it('a production build refuses to build URLs for unapproved sources', () => {
     configureAudioRelease('production');
-    expect(availableReciters()).toEqual([]);
+    expect(availableReciters().every(r => r.host === 'mp3quran')).toBe(true);
+    expect(reciterById('husary-muallim').host).toBe('mp3quran');
     expect(() => buildPlaylist(RECITERS[0], { surah: 112, from: 1, to: 4 })).toThrow(AudioSourceNotApprovedError);
   });
   it('an approved source passes the gate', () => {
@@ -52,6 +56,9 @@ describe('audio access on the public dev portal (0.3.2)', () => {
     configureAudioAccess('allowlist');
     expect(canPlayAudio()).toBe(false);
     expect(() => buildPlaylist(RECITERS[0], { surah: 112, from: 1, to: 1 })).toThrow(AudioAccessRestrictedError);
+    // Approved MP3Quran sources play for everyone (owner, 2 Jan 2027); the list offers only them.
+    expect(availableReciters().every(r => r.host === 'mp3quran')).toBe(true);
+    expect(buildPlaylist(RECITERS.find(r => r.host === 'mp3quran')!, { surah: 112, from: 1, to: 1 }).length).toBe(2);
     setAudioListenerAllowed(true);                                   // tester/admin claim
     expect(buildPlaylist(RECITERS[0], { surah: 112, from: 1, to: 1 })).toHaveLength(2);
   });

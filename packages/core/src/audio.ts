@@ -65,7 +65,9 @@ export const AUDIO_HOST_CREDIT: Record<AudioHost, string> = {
   mp3quran: 'MP3Quran.net',
 };
 /** MP3Quran states on its site: «جميع الحقوق متاحة للجميع و يحق لأي زائر أو مطور استخدام اي مادة أو رابط من الموقع». The original producers' rights in each recording are not covered by that statement. */
-const MQ: AudioRights = { status: 'host-terms-pending', holder: 'MP3Quran.net (host; site states its material is open to any visitor or developer); recitation rights: reciter/estate/original publisher — not cleared', termsUrl: 'https://mp3quran.net/ar/privacy' };
+/** Owner decision, 2 Jan 2027 («اعتمد MP3Quran»): approved for release on the basis of MP3Quran's published statement. */
+const MQ: AudioRights = { status: 'approved', holder: 'MP3Quran.net (host; site states its material is open to any visitor or developer); recitation rights: reciter/estate/original publisher — not separately cleared', termsUrl: 'https://mp3quran.net/ar/privacy',
+  approvedBy: 'مالك المشروع — Tech Bokra', approvedOn: '2027-01-02', evidence: 'MP3Quran privacy page statement: «جميع الحقوق متاحة للجميع و يحق لأي زائر أو مطور استخدام اي مادة أو رابط من الموقع»; owner decision recorded in docs/AUDIO-RIGHTS-REGISTER.md' };
 const mq = (id: string, nameAr: string, styleAr: string, folder: string, read: number, forMemorization = true): Reciter =>
   ({ id, nameAr, styleAr: styleAr + ' (MP3Quran)', country: 'EG', base: 'https://cdn.mp3quran.net/audio/' + folder + '/', host: 'mp3quran', forMemorization, rights: MQ, timed: { read } });
 
@@ -98,13 +100,15 @@ export const recitersForRelease = (release: AudioRelease): readonly Reciter[] =>
   release === 'production' ? RECITERS.filter(isProductionApproved) : RECITERS;
 /** Problems that must block a production release (used by scripts/check-release.mjs and tests). */
 export const audioReleaseProblems = (release: AudioRelease): string[] =>
-  release !== 'production' ? [] : RECITERS.filter(r => !isProductionApproved(r)).map(r => `${r.id}: rights ${r.rights.status} (${r.base})`);
+  release !== 'production' ? [] : recitersForRelease('production').length ? [] : ['no audio source has an approved rights record'];
+/** Sources left out of a production build (kept for internal testing only). */
+export const excludedFromProduction = (): readonly Reciter[] => RECITERS.filter(r => !isProductionApproved(r));
 
 let audioRelease: AudioRelease = 'internal';
 /** Set once at app start from the build's release channel. Production refuses unapproved sources at URL level. */
 export function configureAudioRelease(release: AudioRelease) { audioRelease = release; }
-/** «الاستماع» (whole surahs from MP3Quran's catalogue) is internal-only until the owner approves those rights for production. */
-export const fullSurahListeningAllowed = () => audioRelease !== 'production';
+/** «الاستماع» (whole surahs from MP3Quran's catalogue): approved by the owner on 2 Jan 2027, so on in every build. */
+export const fullSurahListeningAllowed = () => true;
 export const currentAudioRelease = () => audioRelease;
 export class AudioSourceNotApprovedError extends Error { constructor(id: string) { super(`audio source not approved for production: ${id}`); } }
 
@@ -121,11 +125,13 @@ export function configureAudioAccess(mode: AudioAccess) { audioAccess = mode; }
 /** Set from the signed-in account's ID-token claims (tester/admin); false for guests. */
 export function setAudioListenerAllowed(allowed: boolean) { listenerAllowed = allowed; }
 export const canPlayAudio = () => audioAccess === 'open' || listenerAllowed;
+/** Approved sources (MP3Quran since 2 Jan 2027) play for everyone; the others only where the build or account allows. */
+export const reciterAllowed = (r: Reciter) => isProductionApproved(r) || canPlayAudio();
 export class AudioAccessRestrictedError extends Error { constructor() { super('audio playback is limited to approved testers on this build'); } }
 export const AUDIO_RESTRICTED_AR = 'الاستماع إلى التلاوات متاح في هذه النسخة التجريبية للمختبرين المعتمدين فقط، إلى أن تُعتمد حقوق التلاوات. يمكنك القراءة والحفظ وتسجيل تلاوتك كالمعتاد.';
 
 /** Reciters the learner can pick in this build. */
-export const availableReciters = () => recitersForRelease(audioRelease);
+export const availableReciters = () => recitersForRelease(audioRelease).filter(reciterAllowed);
 export const reciterById = (id: string | null | undefined): Reciter => {
   const list = availableReciters();
   return list.find(r => r.id === id) ?? list[0] ?? RECITERS.find(r => r.id === id) ?? RECITERS[0];
@@ -136,7 +142,7 @@ export function ayahUrl(r: Reciter, surah: number, ayah: number): string {
   if (!Number.isInteger(surah) || surah < 1 || surah > 114) throw new Error('surah out of range');
   if (!Number.isInteger(ayah) || ayah < 1 || ayah > SURAH_AYAH_COUNTS[surah - 1]) throw new Error('ayah out of range');
   if (audioRelease === 'production' && !isProductionApproved(r)) throw new AudioSourceNotApprovedError(r.id);
-  if (!canPlayAudio()) throw new AudioAccessRestrictedError();
+  if (!reciterAllowed(r)) throw new AudioAccessRestrictedError();
   return `${r.base}${pad3(surah)}${pad3(ayah)}.mp3`;
 }
 

@@ -9,7 +9,7 @@ import {
   createLearnerSession, DEFAULT_RECITER_ID, DEFAULT_REMINDER, type ReminderPrefs, guardedRepo, localRepo, localToday,
   type GuestStatus, type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot,
   accountDeletion, type ReauthInput, type DeletionStep,
-  type MushafListenOptions,
+  type MushafListenOptions, type AppConfig, APP_CONFIG_PATH, DEFAULT_APP_CONFIG, parseAppConfig,
 } from '@rafiq/core';
 import { clients, firebaseEnabled, mode } from './firebase';
 import { fileKV } from './kv';
@@ -22,7 +22,8 @@ import { syncReminders } from './reminders';
 export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; continuous: boolean; backgroundPlay: boolean; reminder: ReminderPrefs; rate: number;
   /** Mushaf (Omar 0.7): «ضع علامة» page, highlighted ayah ids, reading mode. */ bookmark: number | null; highlights: number[]; mushafMode: 'page' | 'continuous';
   /** Hijri adjustment (Mahyay): -1, 0 or +1 day. */ hijriOffset: number;
-  /** Listening inside the Mushaf (Mahyay). */ mushafListen?: MushafListenOptions }
+  /** Listening inside the Mushaf (Mahyay). */ mushafListen?: MushafListenOptions;
+  /** Day the surprise quiz was last taken. */ surpriseDoneOn?: string }
 const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, continuous: false, backgroundPlay: true, reminder: DEFAULT_REMINDER, rate: 1, bookmark: null, highlights: [], mushafMode: 'page', hijriOffset: 0 };
 const PREFS_KEY = 'rafiq.prefs.v1';
 const googleClientId = process.env.EXPO_PUBLIC_RAFIQ_GOOGLE_WEB_CLIENT_ID;
@@ -32,6 +33,7 @@ export type Account = { kind: 'guest' } | { kind: 'account'; uid: string; email:
 export interface ImportResult { pages: number; surahs: number; plan: boolean; inventoryAyahs?: number }
 
 interface Store {
+  /** Admin-managed settings (announcement, feature switches); defaults when offline. */ config: AppConfig;
   ready: boolean;
   account: Account;
   /** Cloud sync is only possible in Firebase-connected builds. */
@@ -75,6 +77,8 @@ const guestRepo = localRepo(fileKV, 'android');
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [account, setAccount] = useState<Account>({ kind: 'guest' });
   const [authReady, setAuthReady] = useState(!firebaseEnabled);
+  const [config, setConfig] = useState<AppConfig>(DEFAULT_APP_CONFIG);
+  useEffect(() => { if (firebaseEnabled) getDoc(doc(clients().db, APP_CONFIG_PATH)).then(d => setConfig(parseAppConfig(d.data())), () => undefined); }, []);
   const [prefs, setPrefsState] = useState<Prefs | null>(null);
   const cloud = useMemo(() => (firebaseEnabled ? firestoreRepo() : null), []);
   // One controller owns which data is shown and where saves go (see packages/core/src/learnerSession.ts).
@@ -116,8 +120,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Local reminders: rebuilt when the owner, plan or reminder preference changes (off unless the learner enabled them).
   useEffect(() => {
     if (!prefs || !started) return;
-    void syncReminders(snap?.plan ?? null, prefs.reminder ?? DEFAULT_REMINDER, localToday());
-  }, [started, ownerUid, snap?.plan?.startDate, snap?.plan?.studyDays?.join(','), prefs?.reminder?.enabled, prefs?.reminder?.hour, prefs?.reminder?.minute]);
+    const r = prefs.reminder ?? DEFAULT_REMINDER;
+    void syncReminders(snap ?? null, { ...r, ...(r.inspire ? { inspire: { ...r.inspire, enabled: r.inspire.enabled && config.features.inspire } } : {}), ...(r.surprise ? { surprise: { ...r.surprise, enabled: r.surprise.enabled && config.features.surpriseQuiz } } : {}) }, localToday());
+  }, [started, ownerUid, snap?.plan?.startDate, snap?.plan?.studyDays?.join(','), JSON.stringify(prefs?.reminder ?? null), !!snap?.memorizedInventory, !!snap?.exactLedger, config.features.inspire, config.features.surpriseQuiz]);
 
   const setPrefs = useCallback(async (p: Partial<Prefs>) => {
     setPrefsState(prev => {
@@ -129,7 +134,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const value: Store = {
     ready: authReady && prefs !== null && started,
-    account, canSync: firebaseEnabled, repo, uid, snap, stale: !snap || ownerUid !== uid, loadError, reload,
+    config, account, canSync: firebaseEnabled, repo, uid, snap, stale: !snap || ownerUid !== uid, loadError, reload,
     prefs: prefs ?? DEFAULT_PREFS, setPrefs, lastImport: ls?.lastImport ?? null,
     importOffer: ls?.importOffer && ls.importOffer.uid === uid ? ls.importOffer : null, importing: !!ls?.importing,
     async confirmImport() { await session.confirmImport(); },

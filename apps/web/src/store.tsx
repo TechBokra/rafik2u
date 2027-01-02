@@ -4,8 +4,8 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import {
-  canPlayAudio, createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday, setAudioListenerAllowed,
-  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot, type MushafListenOptions,
+  availableReciters, canPlayAudio, createLearnerSession, DEFAULT_RECITER_ID, guardedRepo, localRepo, localToday, setAudioListenerAllowed,
+  type ImportPreview, type LearnerState, type StudentRepo, type StudentSnapshot, type MushafListenOptions, type AppConfig, APP_CONFIG_PATH, DEFAULT_APP_CONFIG, parseAppConfig,
   accountDeletion, type ReauthInput, type DeletionStep,
 } from '@rafiq/core';
 import { browserKV, firebaseDeletionBackend, firestoreRepo, getFirebaseClients, GOOGLE_ERRORS_AR, signInGoogle } from '@rafiq/web-shared';
@@ -20,12 +20,14 @@ import { browserKV, firebaseDeletionBackend, firestoreRepo, getFirebaseClients, 
 export interface Prefs { onboarded: boolean; reciterId: string; repeatEach: number; repeatRange: number; lastPage: number; rate: number;
   /** Mushaf (Omar 0.7): «ضع علامة» page, highlighted ayah ids, reading mode. */ bookmark: number | null; highlights: number[]; mushafMode: 'page' | 'continuous';
   /** Hijri adjustment (Mahyay): -1, 0 or +1 day. */ hijriOffset: number;
-  /** Listening inside the Mushaf (Mahyay). */ mushafListen?: MushafListenOptions }
+  /** Listening inside the Mushaf (Mahyay). */ mushafListen?: MushafListenOptions;
+  /** Day the surprise quiz was last taken. */ surpriseDoneOn?: string }
 const DEFAULT_PREFS: Prefs = { onboarded: false, reciterId: DEFAULT_RECITER_ID, repeatEach: 3, repeatRange: 1, lastPage: 582, rate: 1, bookmark: null, highlights: [], mushafMode: 'page', hijriOffset: 0 };
 const PREFS_KEY = 'rafiq.prefs.v1';
 export type Account = { kind: 'guest' } | { kind: 'account'; uid: string; email: string | null; displayName: string | null };
 
 interface Store {
+  /** Admin-managed settings (announcement, feature switches); defaults when offline or in guest demo mode. */ config: AppConfig;
   ready: boolean; account: Account; canSync: boolean; repo: StudentRepo; uid: string;
   snap: StudentSnapshot | null;
   /** True while the shown data still belongs to the previous source (guest ↔ account switch). Saving waits. */
@@ -63,7 +65,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(!auth);
   const [prefs, setPrefsState] = useState<Prefs>(readPrefs);
   const [ls, setLs] = useState<LearnerState | null>(null);
-  const [canListen, setCanListen] = useState(canPlayAudio());
+  const [canListen, setCanListen] = useState(canPlayAudio() || availableReciters().length > 0);
+  const [config, setConfig] = useState<AppConfig>(DEFAULT_APP_CONFIG);
+  useEffect(() => { if (db) getDoc(doc(db, APP_CONFIG_PATH)).then(d => setConfig(parseAppConfig(d.data())), () => undefined); }, [db]);
   const session = useMemo(() => createLearnerSession({ guest: guestRepo, cloud, today: localToday, onChange: setLs }), [cloud]);
   const repo: StudentRepo = useMemo(() => guardedRepo(session), [session]);
   const uid = account.kind === 'account' ? account.uid : 'guest';
@@ -81,13 +85,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!auth || !db) return;
     return onIdTokenChanged(auth, async u => {
-      if (!u) { setAudioListenerAllowed(false); setCanListen(canPlayAudio()); setAccount({ kind: 'guest' }); setAuthReady(true); return; }
+      if (!u) { setAudioListenerAllowed(false); setCanListen(canPlayAudio() || availableReciters().length > 0); setAccount({ kind: 'guest' }); setAuthReady(true); return; }
       let allowed = false;
       try { const c = (await u.getIdTokenResult()).claims; allowed = c.tester === true || c.admin === true; } catch { /* deny */ }
       let name = u.displayName;
       try { name = ((await getDoc(doc(db, 'users', u.uid))).data()?.displayName as string) ?? name; } catch { /* no profile yet */ }
       if (auth.currentUser?.uid !== u.uid) return;
-      setAudioListenerAllowed(allowed); setCanListen(canPlayAudio());
+      setAudioListenerAllowed(allowed); setCanListen(canPlayAudio() || availableReciters().length > 0);
       setAccount({ kind: 'account', uid: u.uid, email: u.email, displayName: name });
       setAuthReady(true);
     });
@@ -95,7 +99,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const need = () => { if (!auth || !db) throw new Error('unavailable'); return { auth, db }; };
   const value: Store = {
-    ready: authReady && started, account, canSync: !!auth, repo, uid, snap, stale: !snap || ownerUid !== uid, loadError, reload, prefs,
+    config, ready: authReady && started, account, canSync: !!auth, repo, uid, snap, stale: !snap || ownerUid !== uid, loadError, reload, prefs,
     lastImport: ls?.lastImport ?? null,
     importOffer: ls?.importOffer && ls.importOffer.uid === uid ? ls.importOffer : null, importing: !!ls?.importing,
     async confirmImport() { await session.confirmImport(); }, declineImport() { session.declineImport(); },

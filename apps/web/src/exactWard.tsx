@@ -47,7 +47,7 @@ export function ExactWard({day,inventory,goal,testNow}:{day:string;inventory:()=
   {snap.exactLedger&&work&&<Card title={(work.kind==='new'?'حفظ جديد — ':'تسميع ومراجعة — ')+label(work.segment)}>
     <Passage {...work.segment} hidden={hidden}/><button className="rq-btn" disabled={busy} onClick={()=>setHidden(v=>!v)}>{hidden?'أظهر الآيات':'أخفِ الآيات'}</button>
     {!hidden&&<SimilarCard surah={work.segment.surah} from={work.segment.from} to={work.segment.to}/>}
-    {hidden&&<LiveText key={work.id} {...work.segment}/>}
+    {hidden&&st.config.features.liveText&&<LiveText key={work.id} {...work.segment}/>}
     <Listen {...work.segment}/><WebRecorder key={work.id} tag={work.id} beforeRecord={()=>player.stop()}/>
     <p className="rq-muted">{work.kind==='review'?'قيّم المقطع بعد التسميع: متقن = قرأته دون تعثر، فيه تردد = احتجت إلى تذكير، نسيت = لم تستطع إكماله. التقييم ذاتي.':'التأكيد ذاتي؛ لا يوجد تصحيح آلي للتلاوة.'}</p>
     {work.kind==='new'?<div className="rq-stack" data-testid="ward-done-question">

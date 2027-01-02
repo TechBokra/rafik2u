@@ -87,7 +87,7 @@ These are in `docs/drafts/rights-letters.md`. Each needs the owner's approval, t
 ## MP3Quran (added 23 Dec 2026, 0.7)
 - **Source:** https://www.mp3quran.net. One file per surah under `https://cdn.mp3quran.net/audio/<folder>/SSS.mp3`. Per-ayah timing comes from `https://www.mp3quran.net/api/v3/ayat_timing?surah=S&read=R` (milliseconds; ayah 0 is the basmala or opening). The server supports byte ranges, so seeking works.
 - **Statement on the site** (privacy page, section «الحقوق»): «جميع الحقوق متاحة للجميع و يحق لأي زائر أو مطور استخدام اي مادة أو رابط من الموقع». The page does not address commercial use explicitly.
-- **Status:** `host-terms-pending`, the same as Quran.Foundation. The statement is MP3Quran's own grant. The rights of each recording's original producer or estate are not covered and not cleared.
+- **Status:** `approved` since 2 Jan 2027 — **owner decision** («اعتمد MP3Quran», Tech Bokra, in the Rafiq project chat). Evidence: the statement above (MP3Quran's own grant). Residual risk, accepted by the owner: the rights of each recording's original producer or estate are not separately cleared. Before 2 Jan 2027 the status was `host-terms-pending`.
 - **Reciters in the app** (timing id → folder, read from the API on 23 Dec 2026):
 
   | Timing id | Folder | Reciter |
@@ -104,4 +104,4 @@ These are in `docs/drafts/rights-letters.md`. Each needs the owner's approval, t
 ### «الاستماع» — whole surahs from the MP3Quran catalogue (added 2 Jan 2027)
 - The reciter list comes from `https://www.mp3quran.net/api/v3/reciters?language=ar` at run time (cached 7 days); files play from MP3Quran's servers (`*.mp3quran.net`, https only).
 - Basis: MP3Quran's statement on its privacy page that any visitor or developer may use any material or link from the site. Producers' and reciters' rights are not separately cleared.
-- Gate: `fullSurahListeningAllowed()` is false in production builds, and the web shows it only to accounts allowed to play audio. **Owner decision needed before a store release.**
+- Gate: approved with the rest of MP3Quran on 2 Jan 2027 (owner decision). `fullSurahListeningAllowed()` is now true in every build, and on the web MP3Quran reciters play for everyone; Quran.Foundation and EveryAyah sources stay internal/allow-listed and are left out of production builds.

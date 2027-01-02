@@ -3,7 +3,8 @@ import { AppState, Image, Keyboard, Pressable, RefreshControl, ScrollView, Style
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { configureAudioRelease, localToday, type SurahAyahRange } from '@rafiq/core';
+import { configureAudioRelease, DEFAULT_SURPRISE, localToday, memorizedSegments, SURPRISE_COUNT, SURPRISE_TITLE_AR, surpriseDue, type SurahAyahRange } from '@rafiq/core';
+import * as Notifications from 'expo-notifications';
 import { loadContentMeta, loadPauseMarks, loadQuran, type ContentMeta, type PauseMarksData, type QuranData } from '@rafiq/quran-text';
 import contentMeta from '@rafiq/quran-text/content-meta';
 import pauseMarks from '@rafiq/quran-text/pause-marks';
@@ -22,7 +23,7 @@ import { QuizScreen } from './src/screens/quiz';
 import { CoverageScreen } from './src/screens/coverage';
 import { Onboarding } from './src/screens/goal';
 import { Loading, Notice } from './src/ui';
-import { HomeBanner, HomeTop, type HomeLink } from './src/home';
+import { HomeBanner, HomeTop, SurpriseCard, type HomeLink } from './src/home';
 
 loadQuran(quranData as unknown as QuranData);
 loadPauseMarks(pauseMarks as unknown as PauseMarksData);
@@ -93,7 +94,22 @@ function Shell() {
     requestAnimationFrame(() => requestAnimationFrame(() => console.log(`[nav] ${n.to} ${Date.now() - n.t} ms`)));
   }, [tab, inSession, moreSub]);
   const [quizPreset, setQuizPreset] = useState<readonly SurahAyahRange[] | null>(null);
-  const go = (t: Tab) => { mark(t); setTab(t); setQuizPreset(null); if (t !== 'today') setInSession(false); if (t === 'more') setMoreSub(null); };
+  const [quizSurprise, setQuizSurprise] = useState(false);
+  // Surprise quiz (owner, 2 Jan 2027): from its notification or the home card — three questions from what is memorized.
+  const openSurprise = () => {
+    const segs = memorizedSegments(st.snap, localToday());
+    go('quiz');
+    if (segs.length) { setQuizPreset(segs); setQuizSurprise(true); void st.setPrefs({ surpriseDoneOn: localToday() }); }
+  };
+  const surpriseRef = useRef(openSurprise); surpriseRef.current = openSurprise;
+  useEffect(() => {
+    if (!loaded) return;
+    const handle = (r: Notifications.NotificationResponse | null) => { if (r?.notification.request.content.data?.open === 'surprise') surpriseRef.current(); };
+    void Notifications.getLastNotificationResponseAsync().then(handle).catch(() => undefined);
+    const sub = Notifications.addNotificationResponseReceivedListener(handle);
+    return () => sub.remove();
+  }, [loaded]);
+  const go = (t: Tab) => { mark(t); setTab(t); setQuizPreset(null); setQuizSurprise(false); if (t !== 'today') setInSession(false); if (t === 'more') setMoreSub(null); };
   const openPage = (p: number) => { void st.setPrefs({ lastPage: p }); go('mushaf'); };
 
   const hasPlan = !!st.snap?.plan;
@@ -107,12 +123,12 @@ function Shell() {
   else if (tab === 'listen') body = <ListenAllScreen />;
   else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgressScreen day={day} openInventory={()=>go('hifz')} />;
   else if (tab === 'progress') body = <ProgressScreen openPage={openPage} startReview={() => { go('today'); mark('session'); setExtraSession(false); setInSession(true); }} />;
-  else if (tab === 'quiz') body = <QuizScreen key={st.uid+(quizPreset?.length?`-${quizPreset[0].surah}-${quizPreset[0].from}-${quizPreset.length}`:'')} preset={quizPreset} inventory={()=>go('hifz')} />;
+  else if (tab === 'quiz') body = <QuizScreen key={st.uid+(quizPreset?.length?`-${quizPreset[0].surah}-${quizPreset[0].from}-${quizPreset.length}`:'')} preset={quizPreset} count={quizSurprise ? SURPRISE_COUNT : undefined} title={quizSurprise ? SURPRISE_TITLE_AR : undefined} inventory={()=>go('hifz')} />;
   else if (tab === 'hifz') body = <CoverageScreen key={st.uid} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} goal={()=>{go('more');setMoreSub('goal');}} />;
   else if (tab === 'more') body = <MoreScreen sub={moreSub} setSub={setMoreSub} scrollToTop={()=>scroll.current?.scrollTo({y:0,animated:false})} />;
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<SessionScreen initialExtra={extraSession} onSaved={()=>scroll.current?.scrollTo({y:0,animated:true})} close={()=>setInSession(false)}/>:<><TodayHome openProgress={()=>go('progress')} start={extra=>{mark(extra?'session-extra':'session');setExtraSession(!!extra);setInSession(true);}}/><ExactWardSwitchScreen/></>;
   else body = <ExactWardScreen key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset([s]);}} />;
-  if (tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><HomeTop links={HOME_LINKS} resume={{ page: st.prefs.lastPage, openPage }} open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id as Tab); }} /><KhatmaCard openPage={openPage} /><WeakCard test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
+  if (tab === 'today' && (hasPlan || freeMode) && !inSession) body = <>{(() => { const now = new Date(); return st.config.features.surpriseQuiz && surpriseDue(day, now.getHours() * 60 + now.getMinutes(), st.prefs.surpriseDoneOn, st.prefs.reminder?.surprise ?? DEFAULT_SURPRISE) && memorizedSegments(st.snap, day).length > 0 ? <SurpriseCard open={openSurprise} /> : null; })()}{st.config.announcement.active && !!st.config.announcement.text && <Notice tone={st.config.announcement.tone === 'warn' ? 'error' : 'info'}>{st.config.announcement.text}</Notice>}<HomeTop links={HOME_LINKS} resume={{ page: st.prefs.lastPage, openPage }} open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id as Tab); }} /><KhatmaCard openPage={openPage} /><WeakCard test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
   const showTabs = loaded && !st.loadError && (hasPlan || freeMode);
   // Screen transitions including completion of onboarding need a fresh scroll offset.
   const scrollKey = showTabs ? `${st.uid}-${tab}-${inSession}-${moreSub ?? ''}` : `${st.uid}-onboarding-${accountFirst}`;

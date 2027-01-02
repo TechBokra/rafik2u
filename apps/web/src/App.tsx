@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { gregorianLabel, hijriLabel, homeTextFor, weekdayLabel, localToday, type SurahAyahRange } from '@rafiq/core';
+import { DEFAULT_SURPRISE, inspirationFor, inspirationText, memorizedSegments, SURPRISE_COUNT, SURPRISE_TITLE_AR, surpriseDue, gregorianLabel, hijriLabel, homeTextFor, weekdayLabel, localToday, type SurahAyahRange } from '@rafiq/core';
 import { arNum, Brand, ensureQuran } from '@rafiq/web-shared';
 import { getAyah, getPage, juzOfAyahId, surahs, toDisplayText } from '@rafiq/quran-text';
 import { useStore } from './store';
@@ -28,6 +28,11 @@ function HomeBanner({ day, hijriOffset }: { day: string; hijriOffset: number }) 
     <div data-testid="home-hadith"><div lang="ar" style={{ fontFamily: 'var(--rafiq-font-quran)', fontSize: t.kind === 'ayah' ? '1.6rem' : '1.35rem', lineHeight: 1.9 }}>{body}</div>
       <div style={{ color: 'var(--rafiq-gold)', fontSize: '.8rem' }}>{source}</div></div>
   </div>;
+}
+/** The daily inspiration (owner, 2 Jan 2027). On Android it also comes as a notification; the web shows it on the home page. */
+function Inspiration() {
+  const t = inspirationText(inspirationFor(localToday()), (s, a) => toDisplayText(getAyah(s, a).text), s => surahs()[s - 1].name);
+  return <div className="rq-card" data-testid="home-inspiration" style={{ marginBottom: 12 }}><strong className="rq-small" style={{ color: 'var(--rafiq-goldDeep)' }}>{t.title}</strong><p style={{ margin: '4px 0 0', lineHeight: 1.9 }}>{t.body}</p></div>;
 }
 /** Home: one button per page (Omar, 0.7 review), then «استكمل القراءة». */
 function HomeTop({ open, page, openPage }: { open: (id: Tab | 'journey') => void; page: number; openPage: (p: number) => void }) {
@@ -67,7 +72,9 @@ export function App() {
   const [moreSub, setMoreSub] = useState<Sub>(null);
   useEffect(() => { void ensureQuran().then(() => setQuran(true)); }, []);
   const [quizPreset, setQuizPreset] = useState<readonly SurahAyahRange[] | null>(null);
-  const go = (t: Tab) => { setTab(t); setQuizPreset(null); setInSession(false); if (t === 'more') setMoreSub(null); window.scrollTo(0, 0); };
+  const [quizSurprise, setQuizSurprise] = useState(false);
+  const openSurprise = () => { const segs = memorizedSegments(st.snap, localToday()); go('quiz'); if (segs.length) { setQuizPreset(segs); setQuizSurprise(true); st.setPrefs({ surpriseDoneOn: localToday() }); } };
+  const go = (t: Tab) => { setTab(t); setQuizPreset(null); setQuizSurprise(false); setInSession(false); if (t === 'more') setMoreSub(null); window.scrollTo(0, 0); };
   const openPage = (p: number) => { st.setPrefs({ lastPage: p }); go('mushaf'); };
   const loaded = quran && st.ready && (st.snap !== null || st.loadError !== null);
   const hasPlan = !!st.snap?.plan;
@@ -82,14 +89,17 @@ export function App() {
   else if (tab === 'listen') body = <ListenAll />;
   else if (tab === 'progress' && (!hasPlan || st.snap?.exactLedger)) body = <ExactProgress day={day} openInventory={()=>go('hifz')} />;
   else if (tab === 'progress') body = <Progress openPage={openPage} />;
-  else if (tab === 'quiz') body = <Quiz key={st.uid+(quizPreset?.length?`-${quizPreset[0].surah}-${quizPreset[0].from}-${quizPreset.length}`:'')} preset={quizPreset} inventory={()=>go('hifz')} />;
+  else if (tab === 'quiz') body = <Quiz key={st.uid+(quizPreset?.length?`-${quizPreset[0].surah}-${quizPreset[0].from}-${quizPreset.length}`:'')} preset={quizPreset} count={quizSurprise ? SURPRISE_COUNT : undefined} title={quizSurprise ? SURPRISE_TITLE_AR : undefined} inventory={()=>go('hifz')} />;
   else if (tab === 'hifz') body = <Coverage key={st.uid} goal={()=>{go('more');setMoreSub('goal');}} />;
   else if (tab === 'more') body = <More sub={moreSub} setSub={setMoreSub} />;
   else if (hasPlan && !st.snap?.memorizedInventory && !st.snap?.exactLedger) body=inSession?<Session initialExtra={extraSession} close={()=>setInSession(false)}/>:<><Home start={extra=>{setExtraSession(!!extra);setInSession(true);window.scrollTo(0,0);}}/><ExactWardSwitch/></>;
   else body = <ExactWard key={st.uid+'-'+day} day={day} inventory={()=>go('hifz')} goal={()=>{go('more');setMoreSub('goal');}} testNow={s=>{go('quiz');setQuizPreset([s]);}} />;
 
   // Only once the Quran data has loaded: the khatma and weak cards read pages (the intermittent blank page after reload).
-  if (loaded && !st.loadError && tab === 'today' && (hasPlan || freeMode) && !inSession) body = <><HomeTop page={st.prefs.lastPage} openPage={openPage} open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id); }} /><KhatmaCard key={st.uid} openPage={openPage} /><WeakCard key={'w'+st.uid} test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
+  if (loaded && !st.loadError && tab === 'today' && (hasPlan || freeMode) && !inSession) body = <>{(() => { const d = new Date(), today = localToday(); return st.config.features.surpriseQuiz && surpriseDue(today, d.getHours() * 60 + d.getMinutes(), st.prefs.surpriseDoneOn, DEFAULT_SURPRISE) && memorizedSegments(st.snap, today).length > 0
+      ? <button className="rq-resume" data-testid="home-surprise" onClick={openSurprise} style={{ marginBottom: 12 }}><span><span className="rq-small" style={{ color: 'var(--rafiq-goldDeep)', fontWeight: 700 }}>✦ سؤال مفاجئ من حفظك</span><br /><strong>ثلاثة أسئلة سريعة — هل تذكر ما حفظت؟</strong></span><span style={{ color: 'var(--rafiq-green)', fontWeight: 700 }}>ابدأ ←</span></button> : null; })()}
+      {st.config.announcement.active && st.config.announcement.text && <p className={st.config.announcement.tone === 'warn' ? 'rq-error' : 'rq-note'} role="status" data-testid="home-announcement">{st.config.announcement.text}</p>}
+      {st.config.features.inspire && <Inspiration />}<HomeTop page={st.prefs.lastPage} openPage={openPage} open={id => { if (id === 'journey') { go('more'); setMoreSub('journey'); } else go(id); }} /><KhatmaCard key={st.uid} openPage={openPage} /><WeakCard key={'w'+st.uid} test={w=>{go('quiz');setQuizPreset(w);}} />{body}</>;
   return <div className="rq-app">
     <header className="rq-top"><div className="rq-top__inner">
       <Brand subtitle="رفيقك في حفظ القرآن ومراجعته" />
@@ -100,6 +110,6 @@ export function App() {
       <button className="rq-btn" onClick={player.toggle}>{player.state.status === 'playing' ? '❚❚' : '▶'} {player.label}</button>
     </div>}
     <main className="rq-main">{loaded && !st.loadError && tab === 'today' && (hasPlan || freeMode) && !inSession && <HomeBanner day={localToday()} hijriOffset={st.prefs.hijriOffset ?? 0} />}{loaded && !st.loadError && <ImportOffer />}{body}</main>
-    <footer className="rq-footer">رفيق · Tech Bokra · نسخة تجريبية 0.7.1</footer>
+    <footer className="rq-footer">رفيق · Tech Bokra (تيك بكرة) · إهداء من عمر تامر الشافعي إلى روح جدّه إبراهيم مصطفى الحلو · نسخة تجريبية 0.7.2</footer>
   </div>;
 }
