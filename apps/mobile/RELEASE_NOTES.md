@@ -3,7 +3,14 @@
 Newest first. CI uses the first section as the App Distribution release notes.
 Synthetic test data only — not for real students.
 
-## 0.7.1 (in progress)
+## 0.7.2 (in progress)
+- Owner review, 2 Jan 2027:
+  - Home: today's text first (in turn: al-Qamar 17, «اقرأ وارتقِ» — Abu Dawud 1464, al-Tirmidhi 2914 — and «خيركم من تعلّم القرآن وعلّمه» — al-Bukhari 5027), with the Hijri and Gregorian date; «المزيد ← التاريخ الهجري» moves the Hijri date a day back or forward (as in Mahyay).
+  - Goals on the first screen: «أبدأ الحفظ», «أتابع حفظي وأراجعه» (declare what is memorized, then continue), «أتعهّد ما حفظت» (review only: pages a day over the scope, round length shown). Scope as in Mahyay: juz 'Amma, Tabarak, chosen juz, chosen surahs, or the whole Quran. New optional plan fields `mode`, `juzs`, `surahs`, `revisePagesPerDay` (Firestore rules and rules tests updated).
+  - Listening inside the Mushaf: «تلاوة» (continuous, to the end of the page or one ayah) or «تلقين» (each ayah 1–10 times, optional silence to repeat), ⏮ ⏭, reciter choice, and the page follows the recited ayah. Full-surah listening stays in «الاستماع».
+  - Quiz: levels (سهل / متوسط / متقن), quick choices (الكلمة التالية، اختر الآية التالية، رتّب الآيات)، أسئلة المتشابهات (from QUL similar ayahs; identical refrains are skipped), «من أي سورة؟» kept, a grade with the percentage, review of every mistake, «أعد الأخطاء فقط», exam history with the trend (on the device).
+
+## 0.7.1
 - «التسميع بالكتابة (تجريبي)» (Omar item 5, batch F): while reciting with the ayahs hidden (exact ward, and surah practice on Android), what the device hears appears as text, then a word count against the passage. Android uses `expo-speech-recognition` with `requiresOnDeviceRecognition` and the Arabic offline pack (offers to download it); the web only runs where Chrome can recognise on the device (`processLocally`) and otherwise says it is unavailable. Audio and text are never saved or sent, and nothing is graded. Privacy page updated.
 - «ختمتي» (Omar item 10, batch E): the khatma card now shows pages read of 604, the start date and the plan length; «قرأت حتى صفحة» with «سجّل»; «عدّل الخطة» (days, keeping the start and the pages read; never ending before today); «احذف الخطة» with a confirmation.
 - Memorization plan (Omar item 10, batch D; rules ported from Mahyay's plan engine M06): a specific juz (in pages), any daily amount (1–20 ayahs or 1–5 pages), and what happens after a missed study day — «أؤخّر موعد الإتمام», «أوزّع ما فاتني» (up to half a dose extra per study day) or «أعوّضه في أيام الراحة» (up to one dose). The daily portion follows the rule, and the plan screen shows the expected finish in Gregorian and Hijri (Umm al-Qura where the device supports it, otherwise marked «تقريبًا») and what was missed. The button reads «ابدأ الخطة». Firestore rules accept the new optional `catchUp` field (rules test added).
