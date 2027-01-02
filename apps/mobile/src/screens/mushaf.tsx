@@ -11,7 +11,9 @@ import { QURAN_FONT, surahName } from '../quran';
 import { arNum, Body, Btn, Card, Field, Muted, Notice, Row, Toggle } from '../ui';
 
 type Tab = 'surahs' | 'juz';
-const JUZ_PAGES: number[] = (() => { const out: number[] = []; for (let p = 1; p <= TOTAL_PAGES; p++) { const j = juzOfAyahId(getPage(p)[0].id); if (!out[j - 1]) out[j - 1] = p; } return out; })();
+// Built on first use: module evaluation runs before App.tsx loads the Quran data (a module-level call crashed at startup).
+let juzPagesCache: number[] | null = null;
+const juzPages = (): number[] => { if (!juzPagesCache) { const out: number[] = []; for (let p = 1; p <= TOTAL_PAGES; p++) { const j = juzOfAyahId(getPage(p)[0].id); if (!out[j - 1]) out[j - 1] = p; } juzPagesCache = out; } return juzPagesCache; };
 const SWIPE = 60;
 
 /** Omar 0.7: index by surah and juz, page header with juz and hizb quarters, ornamental frame, bookmark, continuous text,
@@ -61,7 +63,7 @@ export function MushafScreen() {
     {st.prefs.bookmark && <Btn testID="index-bookmark" small title={`★ العلامة: صفحة ${arNum(st.prefs.bookmark)}`} onPress={() => { setPage(st.prefs.bookmark!); setIndex(null); }} />}
     {index === 'surahs' ? surahs().map(x => <Pressable key={x.n} testID={`index-surah-${x.n}`} onPress={() => { setPage(firstPageOfSurah(x.n)); setIndex(null); }} style={st_.indexRow}>
       <Text style={st_.indexNum}>{arNum(x.n)}</Text><Text style={st_.indexName}>{x.name} <Text style={{ color: colors.muted, fontWeight: '400', fontSize: 13 }}>· {arNum(x.ayahs)} آية</Text></Text><Text style={st_.indexPage}>ص {arNum(firstPageOfSurah(x.n))}</Text>
-    </Pressable>) : JUZ_PAGES.map((pg, i) => <Pressable key={i} testID={`index-juz-${i + 1}`} onPress={() => { setPage(pg); setIndex(null); }} style={st_.indexRow}>
+    </Pressable>) : juzPages().map((pg, i) => <Pressable key={i} testID={`index-juz-${i + 1}`} onPress={() => { setPage(pg); setIndex(null); }} style={st_.indexRow}>
       <Text style={st_.indexNum}>{arNum(i + 1)}</Text><Text style={st_.indexName}>الجزء {arNum(i + 1)} <Text style={{ color: colors.muted, fontWeight: '400', fontSize: 13 }}>· {surahName(getPage(pg)[0].surah)}</Text></Text><Text style={st_.indexPage}>ص {arNum(pg)}</Text>
     </Pressable>)}
   </Card>;

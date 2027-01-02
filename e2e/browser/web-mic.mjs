@@ -27,7 +27,7 @@ const AUDIO_HOSTS = /everyayah\.com|quran\.foundation|qurancdn|islamic\.network/
 async function guestToRecorder(page, checkRestricted = false) {
   const audioRequests = [];
   page.on('request', r => { if (AUDIO_HOSTS.test(r.url())) audioRequests.push(r.url()); });
-  await page.goto(WEB, { waitUntil: 'networkidle' });
+  await page.goto(WEB, { waitUntil: 'load' }); // not networkidle: the app keeps a Firestore channel open (config/app)
   await page.getByTestId('goal-start').click();
   await page.getByTestId('ob-plan-next').click();
   await page.getByRole('button', { name: 'ابدأ الخطة' }).click();
