@@ -1,0 +1,105 @@
+name: Rafiq Android Google test (signing preparation)
+on:
+  push:
+    branches: [feature/foundation-completion]
+    paths: ['apps/mobile/**', 'packages/**', 'config/firebase-dev.json', '.github/workflows/android-google-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rafiq-google-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/feature/foundation-completion'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: firebase-dev
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      CI: 'true'
+      EXPO_PUBLIC_RAFIQ_FIREBASE_MODE: dev
+      EXPO_PUBLIC_RAFIQ_GOOGLE_TEST: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm dev project and variant
+        working-directory: .
+        run: |
+          C=config/firebase-dev.json
+          PROJECT=$(jq -r .projectId "$C")
+          [[ "$PROJECT" == rafiq-dev-techbokra ]] || exit 1
+          [[ "$(jq -r .androidGoogleTest.packageName "$C")" == com.techbokra.rafiq.dev.google ]] || exit 1
+          {
+            echo "PROJECT=$PROJECT"
+            echo "APP_ID=$(jq -r .androidGoogleTest.appId "$C")"
+            echo "WIF_PROVIDER=$(jq -r .ci.workloadIdentityProvider "$C")"
+            echo "DEPLOY_SA=$(jq -r .ci.serviceAccount "$C")"
+            echo "RAFIQ_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))"
+          } >> "$GITHUB_ENV"
+          # RAFIQ-14: Omar has build 101 installed; a lower or equal versionCode would not install over it.
+          VC=$((100 + GITHUB_RUN_NUMBER)); MIN_VERSION_CODE=102
+          if [ "$VC" -lt "$MIN_VERSION_CODE" ]; then echo "::error::versionCode $VC must be at least $MIN_VERSION_CODE (above installed build 101)"; exit 1; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+          token_format: access_token
+          access_token_lifetime: 1800s
+      - name: Fetch variant OAuth config (public client IDs only)
+        run: |
+          npx --yes firebase-tools@14.22.0 apps:sdkconfig ANDROID "$APP_ID" --project "$PROJECT" --out google-services.json >/dev/null
+          node - <<'NODE' >> "$GITHUB_ENV"
+          const c=require('./google-services.json');
+          const a=c.client.find(x=>x.client_info.android_client_info.package_name==='com.techbokra.rafiq.dev.google');
+          if(c.project_info.project_id!==process.env.PROJECT || !a || a.client_info.mobilesdk_app_id!==process.env.APP_ID) throw Error('Wrong Firebase registration');
+          const fingerprint='1067be144766c78f2f3b77aefca2bb108235cf37';
+          if(!a.oauth_client?.some(x=>x.client_type===1 && x.android_info?.certificate_hash?.toLowerCase()===fingerprint)) throw Error('Missing OAuth client for private signer');
+          const web=a.oauth_client?.find(x=>x.client_type===3)?.client_id;
+          if(!web || !/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(web)) throw Error('Missing web OAuth client');
+          console.log('EXPO_PUBLIC_RAFIQ_GOOGLE_WEB_CLIENT_ID='+web);
+          NODE
+      - run: npx expo install --check
+      - run: npx expo prebuild --platform android --no-install --clean
+      - name: Assemble intermediate APK (not for installation)
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Validate intermediate package
+        working-directory: apps/mobile/android/app/build/outputs/apk/release
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mv "$(ls *.apk | head -1)" rafiq-google-INTERMEDIATE.apk
+          "$BT/aapt2" dump badging rafiq-google-INTERMEDIATE.apk | grep -q "package: name='com.techbokra.rafiq.dev.google'"
+          sha256sum rafiq-google-INTERMEDIATE.apk > sha256.txt
+          echo 'Intermediate only. Must be re-signed with the registered private Tech Bokra dev test certificate before installation or distribution.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rafiq-google-signing-intermediate-NOT-FOR-INSTALL
+          path: |
+            apps/mobile/android/app/build/outputs/apk/release/rafiq-google-INTERMEDIATE.apk
+            apps/mobile/android/app/build/outputs/apk/release/sha256.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove config
+        if: always()
+        run: rm -f google-services.json

@@ -1,0 +1,6 @@
+# RAFIQ-15B.2 — account synchronization (review only)
+Stacked on PR #34. Adds the exact same inventory document for Android and web, version 1, 6,236 ASCII bits, server timestamp. Both adapters use transactions over fresh inventory, so retries are idempotent and disjoint additions survive. Account owner alone may write; established admin read-only support remains. Tombstone freezes inventory writes and permits deletion; owner-run deletion includes this collection.
+
+Guest transfer requires explicit confirmation and a matching preview fingerprint. The account's existing explicit coverage is never overwritten by a transfer. Transfer failures leave the journal claimed by that account, and archive/reset waits for verification that every declared bit exists on the account. Existing plan/progress transfer behavior is retained. UI preview reports unique declared ayahs separately. No user-facing declaration screen is enabled yet.
+
+Release gate: run complete core, mobile and web typechecks/tests and **emulator** rules tests (including deletion and transactional concurrency); deploy rules to dev before any new client reads the document; complete cross-tab guest locking, inventory selection, actual review scheduling, Android APK and web browser tests. No production, data reset or release in this PR.

@@ -1,0 +1,124 @@
+name: Rafiq 15 inventory release checks
+on:
+  push:
+    branches: [feature/foundation-completion, feature/rafiq-15b-inventory-sync, feature/rafiq-15c-learner-ui, feature/rafiq-15d-exact-ward, feature/rafiq-18-review-fixes, feature/rafiq-19-sources, feature/rafiq-20-depth, feature/rafiq-21-r1-measure, feature/rafiq-22-tester-round, feature/rafiq-23-pause-marks, feature/rafiq-24-store-prep, feature/rafiq-25-omar-batch-a, feature/rafiq-26-mushaf, feature/rafiq-27-home-goals, feature/rafiq-28-admin-notify]
+  pull_request:
+    branches: [feature/rafiq-15b-inventory-storage, feature/rafiq-15b-inventory-sync]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rafiq-inventory-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: packages/core/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run bundle
+  firestore-emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: firebase
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run verify
+
+  browser-guest:
+    if: github.ref == 'refs/heads/feature/foundation-completion' || github.ref == 'refs/heads/feature/rafiq-15c-learner-ui' || github.head_ref == 'feature/rafiq-15c-learner-ui' || github.ref == 'refs/heads/feature/rafiq-15d-exact-ward' || github.head_ref == 'feature/rafiq-15d-exact-ward' || github.ref == 'refs/heads/feature/rafiq-18-review-fixes' || github.ref == 'refs/heads/feature/rafiq-19-sources' || github.ref == 'refs/heads/feature/rafiq-20-depth' || github.ref == 'refs/heads/feature/rafiq-21-r1-measure' || github.ref == 'refs/heads/feature/rafiq-22-tester-round' || github.ref == 'refs/heads/feature/rafiq-23-pause-marks' || github.ref == 'refs/heads/feature/rafiq-24-store-prep' || github.ref == 'refs/heads/feature/rafiq-25-omar-batch-a' || github.ref == 'refs/heads/feature/rafiq-26-mushaf' || github.ref == 'refs/heads/feature/rafiq-27-home-goals' || github.ref == 'refs/heads/feature/rafiq-28-admin-notify'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build local guest UI (no Firebase connection)
+        working-directory: apps/web
+        env:
+          VITE_RAFIQ_FIREBASE_MODE: demo
+        run: |
+          npm ci --no-audit --no-fund && npm run build
+          # Listening inside the Mushaf needs audio open; audio files are mocked by the test (no network audio).
+          VITE_RAFIQ_AUDIO_ACCESS=open npx vite build --outDir /tmp/web-open
+          (cd ../admin && npm ci --no-audit --no-fund && npm run build)
+      - name: Run local web coverage tests
+        working-directory: e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          (cd ../apps/web && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort) > /tmp/rafiq-preview.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          node browser/inventory-guest.mjs
+          node browser/r1-lab.mjs
+          node browser/home-journey.mjs
+          (cd /tmp/web-open && python3 -m http.server 4174 --bind 127.0.0.1) > /tmp/rafiq-open.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:4174/ >/dev/null && break; sleep 1; done
+          BASE_URL=http://127.0.0.1:4174 node browser/mushaf-listen.mjs
+          (cd ../apps/admin/dist && python3 -m http.server 4175 --bind 127.0.0.1) > /tmp/rafiq-admin.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:4175/ >/dev/null && break; sleep 1; done
+          ADMIN_URL=http://127.0.0.1:4175 node browser/admin-dashboard.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rafiq-inventory-browser-evidence
+          path: e2e/browser/artifacts/inventory-*.png
+          if-no-files-found: ignore

@@ -1,0 +1,14 @@
+# RAFIQ-14 E: switch tabs repeatedly; the app logs "[nav] <tab> <ms>" for each switch.
+appId: com.techbokra.rafiq.dev
+---
+- repeat:
+    times: 6
+    commands:
+      - tapOn: { id: "nav-mushaf" }
+      - waitForAnimationToEnd
+      - tapOn: { id: "nav-progress" }
+      - waitForAnimationToEnd
+      - tapOn: { id: "nav-more" }
+      - waitForAnimationToEnd
+      - tapOn: { id: "nav-today" }
+      - waitForAnimationToEnd

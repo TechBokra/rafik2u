@@ -1,0 +1,12 @@
+{
+  "web": "http://127.0.0.1:4173",
+  "checks": [
+    "✔ guest on the public portal: no Quran playback offered (tester allowlist notice shown)",
+    "✔ browser-enforced policy allows the microphone on the student portal (allowsFeature=true)",
+    "✔ recorded ~3 s with the (fake) microphone; take saved in the page only",
+    "✔ the recording decodes and plays back",
+    "✔ the recording is deleted",
+    "✔ no request to any Quran audio host during the whole guest session",
+    "✔ microphone denied → Arabic guidance to allow it in the browser settings"
+  ]
+}
