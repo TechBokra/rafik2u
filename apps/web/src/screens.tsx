@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { SimilarCard } from './similar';
 import {
-  HIDE_LEVEL_AR,
+  HIDE_LEVEL_AR, hijriLabel, weekdayLabel,
   maskAyahWords, APP_DEDICATION_AR, CONTENT_SOURCES_AR, segmentCue, passagePlaylist,
   ayahRangeFromSurah, exactCoverage, ledgerEvidence, unionAyahRanges, countAyahRanges, inventoryRangeFromInput, normalizeAyahRanges, rangesToSurahSegments, subtractAyahRanges, TOTAL_AYAH_IDS, type AyahIdRange, type SurahAyahRange,
   attributionAr, AUDIO_HOST_CREDIT, AUDIO_RESTRICTED_AR, buildDailyTasks, buildExtraMemorizationTasks, buildPlaylist, defaultPlan, effectiveSurahDone, goalPagesInOrder, goalSurahsInOrder,
@@ -308,7 +308,7 @@ function Reciters() {
 }
 
 // ─────────────── More ───────────────
-export type Sub = null | 'account' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'journey' | 'about';
+export type Sub = null | 'account' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'journey' | 'about' | 'date';
 export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   const st = useStore();
   const back = <button className="rq-btn rq-btn--ghost" style={{ justifySelf: 'start' }} onClick={() => setSub(null)}>→ رجوع</button>;
@@ -319,11 +319,16 @@ export function More({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   if (sub === 'legacy-inventory' && st.snap?.plan && !st.snap.exactLedger) return <>{back}<Inventory /></>;
   if (sub === 'journey') return <Onboarding renew done={() => setSub(null)} />;
   if (sub === 'about') return <>{back}<About /></>;
+  if (sub === 'date') { const off = st.prefs.hijriOffset ?? 0, today = localToday(); return <>{back}<Card title="التاريخ الهجري">
+    <p className="rq-note">التقويم: أم القرى. إن اختلف عن رؤية الهلال في بلدك فاضبطه يومًا.</p>
+    <div className="rq-seg">{([[-1, 'يوم ناقص'], [0, 'بلا تعديل'], [1, 'يوم زائد']] as const).map(([v, t]) =>
+      <button key={v} data-testid={'hijri-' + v} aria-pressed={off === v} onClick={() => st.setPrefs({ hijriOffset: v })}>{t}</button>)}</div>
+    <p data-testid="hijri-preview">اليوم: {weekdayLabel(today)} {hijriLabel(today, off)}</p></Card></>; }
   const r = reciterById(st.prefs.reciterId);
   const items: [Sub, string, string][] = [
     ['account', st.account.kind === 'account' ? 'حسابي والمزامنة' : 'احفظ تقدّمك في حساب', st.account.kind === 'account' ? st.account.email ?? '' : 'اختياري — للمزامنة مع أندرويد'],
     ['reciter', 'القارئ', `${r.nameAr} — ${r.styleAr}`], ['goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ'],
-    ['journey', 'تخصيص رحلة جديدة', 'ابدأ مسار حفظ جديدًا من البداية، ويبقى ما حفظته'], ['inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك'], ['about', 'عن رفيق', 'المصادر والحقوق والخصوصية'],
+    ['journey', 'تخصيص رحلة جديدة', 'ابدأ مسار حفظ جديدًا من البداية، ويبقى ما حفظته'], ['inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك'], ['date', 'التاريخ الهجري', hijriLabel(localToday(), st.prefs.hijriOffset ?? 0) + (st.prefs.hijriOffset ? ' (معدّل)' : '')], ['about', 'عن رفيق', 'المصادر والحقوق والخصوصية'],
   ];
   if (st.snap?.plan && !st.snap.exactLedger) items.splice(4,0,['legacy-inventory','محفوظ الصفحات (سابقًا)','إضافة صفحات إلى المراجعة وفق الخطة الحالية']);
   return <Card><ul className="rq-list">{items.map(([id, t, s]) => <li key={String(id)} onClick={() => setSub(id)} style={{ cursor: 'pointer' }}><div><div className="rq-list__t">{t}</div><div className="rq-list__s">{s}</div></div><span>←</span></li>)}</ul></Card>;

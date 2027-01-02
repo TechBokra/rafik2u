@@ -1,21 +1,30 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { HOME_HADITH_AR } from '@rafiq/core';
-import { getPage, juzOfAyahId } from '@rafiq/quran-text';
+import { gregorianLabel, hijriLabel, homeTextFor, weekdayLabel } from '@rafiq/core';
+import { getAyah, getPage, juzOfAyahId, toDisplayText } from '@rafiq/quran-text';
 import { arNum } from './ui';
 import { surahName } from './quran';
 import { colors } from './theme';
 import { QURAN_FONT } from './quran';
 
 export type HomeLink = { id: string; label: string; icon: string; sub: string };
-/** Top of the home screen (Omar, 0.7 review): the hadith, then one button per page of the app. */
+/** First thing on the home page (owner, 2 Jan 2027): today's text (an ayah or a hadith, in turn) and the date. */
+export function HomeBanner({ day, hijriOffset }: { day: string; hijriOffset: number }) {
+  const t = homeTextFor(day);
+  const body = t.kind === 'ayah' ? `﴿${toDisplayText(getAyah(t.surah, t.ayah).text)}﴾` : t.text;
+  const source = t.kind === 'ayah' ? `سورة ${surahName(t.surah)} · ${arNum(t.ayah)}` : t.source;
+  const date = `${weekdayLabel(day)} ${hijriLabel(day, hijriOffset)} · ${gregorianLabel(day)}`;
+  return <View testID="home-banner" style={{ backgroundColor: colors.green, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 16, gap: 6 }}>
+    <Text testID="home-date" style={{ color: '#E9F2EE', fontSize: 13, textAlign: 'center' }}>{date}</Text>
+    <View testID="home-hadith" accessible accessibilityLabel={`${body}، ${source}`} style={{ gap: 4 }}>
+      <Text style={{ color: '#FFFFFF', fontFamily: QURAN_FONT, fontSize: t.kind === 'ayah' ? 24 : 20, lineHeight: t.kind === 'ayah' ? 44 : 36, textAlign: 'center' }}>{body}</Text>
+      <Text style={{ color: colors.gold, fontSize: 12, textAlign: 'center' }}>{source}</Text>
+    </View>
+  </View>;
+}
+/** Home: one button per page of the app (Omar, 0.7 review), then «استكمل القراءة». */
 export function HomeTop({ links, open, resume }: { links: readonly HomeLink[]; open: (id: string) => void; resume?: { page: number; openPage: (p: number) => void } }) {
   return <View style={{ gap: 12 }}>
-    <View testID="home-hadith" accessible accessibilityLabel={`${HOME_HADITH_AR.text}، ${HOME_HADITH_AR.source}`}
-      style={{ backgroundColor: colors.green, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 16, gap: 4 }}>
-      <Text style={{ color: '#FFFFFF', fontFamily: QURAN_FONT, fontSize: 20, lineHeight: 36, textAlign: 'center' }}>{HOME_HADITH_AR.text}</Text>
-      <Text style={{ color: colors.gold, fontSize: 12, textAlign: 'center' }}>{HOME_HADITH_AR.source}</Text>
-    </View>
     <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
       {links.map(l => <Pressable key={l.id} testID={`home-link-${l.id}`} accessibilityRole="button" accessibilityLabel={l.label} onPress={() => open(l.id)}
         style={({ pressed }) => ({ flexBasis: '31%', flexGrow: 1, backgroundColor: pressed ? colors.greenSoft : colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center', gap: 2 })}>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { doc, getDoc, setDoc } from '@react-native-firebase/firestore';
-import { AUDIO_HOST_CREDIT, APP_DEDICATION_AR, CONTENT_SOURCES_AR, DEFAULT_REMINDER, type ReminderPrefs, reciterById } from '@rafiq/core';
+import { AUDIO_HOST_CREDIT, APP_DEDICATION_AR, CONTENT_SOURCES_AR, DEFAULT_REMINDER, type ReminderPrefs, reciterById, hijriLabel, localToday, weekdayLabel } from '@rafiq/core';
 import { sourcesInfo } from '@rafiq/quran-text';
 import { useAudioPlayer } from 'expo-audio';
 import { colors } from '../theme';
@@ -17,7 +17,7 @@ import { requestReminderPermission, scheduleTestReminder } from '../reminders';
 /** Research track R1 runs in the browser (on-device recognition); internal builds link to it. */
 const R1_LAB_URL = 'https://rafiq-dev-techbokra.web.app/#r1';
 
-export type Sub = null | 'listening' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'account' | 'recordings' | 'journey' | 'about' | 'testers';
+export type Sub = null | 'listening' | 'reciter' | 'goal' | 'inventory' | 'legacy-inventory' | 'account' | 'recordings' | 'journey' | 'about' | 'testers' | 'date';
 
 /** The open sub-screen is kept by the Shell, so a reload (e.g. after signing in) returns to the same place. */
 export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s: Sub) => void; scrollToTop?: () => void }) {
@@ -32,6 +32,7 @@ export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s:
   if (sub === 'recordings') return <RecordingsScreen back={back} />;
   if (sub === 'journey') return <Onboarding renew done={back} />;
   if (sub === 'about') return <AboutScreen back={back} />;
+  if (sub === 'date') return <DateSettings back={back} />;
   if (sub === 'testers') return <TesterTools back={back} />;
   const r = reciterById(st.prefs.reciterId);
   const item = (id: Sub, title: string, sub: string) => <Pressable key={String(id)} testID={`more-${id}`} accessibilityRole="button" onPress={() => setSub(id)}
@@ -46,6 +47,7 @@ export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s:
     {item('goal', 'هدف الحفظ', 'السور، المقدار اليومي، أيام الحفظ')}
     {item('inventory', 'محفوظي', 'حدّد سورًا وآيات ثم راجعها بنفسك')}
     {st.snap?.plan && !st.snap.exactLedger && item('legacy-inventory', 'محفوظ الصفحات (سابقًا)', 'إضافة صفحات إلى المراجعة وفق الخطة الحالية')}
+    {item('date', 'التاريخ الهجري', `${hijriLabel(localToday(), st.prefs.hijriOffset ?? 0)}${st.prefs.hijriOffset ? ' (معدّل)' : ''}`)}
     {item('recordings', 'تسجيلاتي', 'على هذا الجهاز فقط')}
     {item('about', 'عن رفيق', 'المصادر والحقوق والخصوصية')}
     {process.env.EXPO_PUBLIC_RAFIQ_RELEASE !== 'production' && <Pressable testID="more-r1" accessibilityRole="link" onPress={() => void Linking.openURL(R1_LAB_URL)}
@@ -55,6 +57,17 @@ export function MoreScreen({ sub, setSub, scrollToTop }: { sub: Sub; setSub: (s:
     </Pressable>}
     {firebaseEnabled && item('testers', 'أدوات المختبرين', 'لفريق الاختبار فقط')}
   </Card>;
+}
+
+/** Hijri adjustment as in Mahyay: one day back or forward to follow the local moon sighting. */
+function DateSettings({ back }: { back: () => void }) {
+  const st = useStore(); const off = st.prefs.hijriOffset ?? 0; const today = localToday();
+  return <><Back onPress={back} /><Card title="التاريخ الهجري">
+    <Muted>التقويم: أم القرى. إن اختلف عن رؤية الهلال في بلدك فاضبطه يومًا.</Muted>
+    <Row>{([[-1, 'يوم ناقص'], [0, 'بلا تعديل'], [1, 'يوم زائد']] as const).map(([v, t]) =>
+      <Toggle key={v} testID={`hijri-${v}`} title={t} selected={off === v} onPress={() => void st.setPrefs({ hijriOffset: v })} />)}</Row>
+    <Body testID="hijri-preview">اليوم: {weekdayLabel(today)} {hijriLabel(today, off)}</Body>
+  </Card></>;
 }
 
 // ─────────────── Account & sync ───────────────
